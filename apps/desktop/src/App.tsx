@@ -15,6 +15,7 @@ import {
 } from '@vet360/shared-domain';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import { VisitsWorkspace } from '@vet360/module-m01';
+import { InventoryWorkspace } from '@vet360/module-m03';
 import { OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
 import {
   Badge,
@@ -201,6 +202,7 @@ export const App: React.FC = () => {
   const navItems: NavItem[] = [
     { id: 'dashboard', label: 'Přehled dne' },
     ...(modules.M01 ? [{ id: 'm01', label: 'Klinické návštěvy' }] : []),
+    ...(modules.M03 ? [{ id: 'm03', label: 'Sklad léčiv & Auto' }] : []),
     { id: 'clients', label: 'Klienti a farmy', badge: clients.length },
     { id: 'patients', label: 'Katalog zvířat', badge: patients.length },
     { id: 'catalog', label: 'Ceník & ÚSKVBL', badge: catalog.length },
@@ -300,6 +302,7 @@ export const App: React.FC = () => {
       )}
 
       {tab === 'm01' && modules.M01 && <VisitsWorkspace api={api} patients={patients} />}
+      {tab === 'm03' && modules.M03 && <InventoryWorkspace api={api} patients={patients} />}
 
       {tab === 'clients' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

@@ -11,6 +11,7 @@
     "@vet360/shared-domain": "*",
     "@vet360/module-sdk": "*",
     "@vet360/module-m01": "*",
+    "@vet360/module-m03": "*",
     "@vet360/offline-sync": "*",
     "@vet360/ui": "*",
     "react": "^19.0.0",
