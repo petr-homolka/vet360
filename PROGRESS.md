@@ -15,7 +15,8 @@ Větev `main` je ponechána čistě s dokumentací (`vetdokumentace.md` v2.8) a 
 - [x] **`feat/m03-inventory` → sloučeno do `dev`** (Sklad léčiv, šarže, Auto & ÚSKVBL: blokace prošlých šarží a otevřených lahviček, ochranné lhůty vč. off-label kaskády 28/7/7, převodky do Auta, léková kniha, automatický odečet přes EventBus při potvrzení návštěvy)
 - [x] **`feat/m04-billing` → sloučeno do `dev`** (Účtenky, faktury, SPAYD QR, EET 2.0 vč. offline fronty a EET OFF, párování banky dle VS, export CSV a Pohoda XML)
 - [x] **`feat/m02-calendars-routes` → sloučeno do `dev`** (8vrstvý kalendář, blokace volna, schvalování žádostí o výjezd z portálu s prioritami, OSRM/Haversine optimalizace tras, dělení výjezdného ve stáji, `.ics` export)
-- [ ] **`feat/m11-ai-assistant`** (Vypínatelný AI asistent: diktování, AI příjem z fotky krabičky/dodáku, import cizích zpráv, klinická doporučení) – probíhá
+- [x] **`feat/m11-ai-assistant` → sloučeno do `dev`** (Vypínatelný AI asistent: diktování, AI příjem léků vyfocením krabičky/dodáku s napojením na ÚSKVBL, AI import cizích zpráv, klinická doporučení se zdroji; výchozí stav OFF)
+- [ ] **Další připravené moduly pro příští iteraci:** `feat/m05-mailorder` (zásilkový výdej), `feat/m06-comms` (SMS/E-mail připomínky), `feat/m08-labs` (laboratoře), `feat/m09-registries` (CEP/ÚEHz/CITES), `feat/m10-hospitalization`, `feat/m12-analytics`, `feat/m13-team`
 
 ## Rychlé spuštění lokálně (po přepnutí na větev `dev`)
 1. `npm install` (pokud ještě neproběhlo)
