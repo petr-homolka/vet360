@@ -1,0 +1,82 @@
+import http from 'node:http';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createVet360App } from './app.js';
+import { registerM01Module } from './modules/m01Visits.js';
+
+async function jsonReq(baseUrl: string, method: string, p: string, token?: string, body?: unknown) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const res = await fetch(`${baseUrl}${p}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, data: await res.json() };
+}
+
+describe('M01 Visits API & strict module independence', () => {
+  let server: http.Server;
+  let baseUrl: string;
+  let emittedEvents: string[] = [];
+
+  beforeAll(async () => {
+    const { bus, handler } = createVet360App({
+      dbPath: ':memory:',
+      registerModules: (db, b, router) => {
+        registerM01Module(db, b, router);
+        b.on('visit.confirmed', (payload) => {
+          emittedEvents.push(payload.visitId);
+        });
+      },
+    });
+    expect(bus).toBeDefined();
+    server = http.createServer(handler);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address() as { port: number };
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+  });
+
+  it('strips privateNotes for client_portal, tracks overdue reviews, emits event, and respects M01 toggle', async () => {
+    const vet = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const vetToken = vet.data.token as string;
+
+    const client = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'klient@vet360.cz',
+      password: 'vet360-demo',
+    });
+
+    const clientVisits = await jsonReq(baseUrl, 'GET', '/api/v1/m01/visits', client.data.token);
+    expect(clientVisits.status).toBe(200);
+    expect(clientVisits.data.visits[0].privateNotes).toBeUndefined();
+
+    const overdue = await jsonReq(baseUrl, 'GET', '/api/v1/m01/overdue-reviews', vetToken);
+    expect(overdue.data.overdue.length).toBeGreaterThanOrEqual(1);
+
+    const created = await jsonReq(baseUrl, 'POST', '/api/v1/m01/visits', vetToken, {
+      patientId: 'pat_3',
+      caseId: 'case_1',
+      diagnosisText: 'Akutní spazmus',
+      clientInstructions: 'Klid v boxe.',
+      privateNotes: 'Interní poznámka',
+      prescriptions: [
+        { medicineName: 'Buscopan', dosage: '10 ml', frequency: '1x', duration: '1 den' },
+      ],
+    });
+    expect(created.status).toBe(201);
+    expect(emittedEvents).toContain(created.data.visit.id);
+
+    // Disable M01 -> M01 routes return 403, Core /patients still works!
+    await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', vetToken, { M01: false });
+    const disabledM01 = await jsonReq(baseUrl, 'GET', '/api/v1/m01/visits', vetToken);
+    expect(disabledM01.status).toBe(403);
+    const coreStillWorks = await jsonReq(baseUrl, 'GET', '/api/v1/patients', vetToken);
+    expect(coreStillWorks.status).toBe(200);
+  });
+});

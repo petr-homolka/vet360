@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createVet360App } from './app.js';
+import { registerM01Module } from './modules/m01Visits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -9,7 +10,13 @@ const dbPath = process.env.VET360_DB_PATH ?? path.join(repoRoot, '.local-data', 
 const usvkblDir = path.join(repoRoot, 'data', 'usvkbl-vetmeds');
 const port = Number(process.env.PORT ?? 3001);
 
-const { handler } = createVet360App({ dbPath, usvkblDir });
+const { handler } = createVet360App({
+  dbPath,
+  usvkblDir,
+  registerModules: (db, bus, router) => {
+    registerM01Module(db, bus, router);
+  },
+});
 const server = http.createServer(handler);
 
 server.listen(port, () => {
