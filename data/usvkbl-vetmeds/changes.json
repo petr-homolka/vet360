@@ -1,0 +1,3860 @@
+{
+    "events": [
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78008ddfd",
+            "preparation_id_before": "0910f7c78008ddfd",
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "ALFATRIM  Alfasan",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "holder_id",
+                    "before": "2",
+                    "after": "340"
+                },
+                {
+                    "field": "holder_name",
+                    "before": "Alfasan International B.V.",
+                    "after": "Kepro B.V."
+                },
+                {
+                    "field": "registration_date",
+                    "before": "2000-04-11T5:13:46+0000",
+                    "after": "2000-04-11T6:49:07+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-27T7:14:54+0000",
+                    "after": "2026-12-03T7:28:39+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78008e854",
+            "preparation_id_before": "0910f7c78008e854",
+            "preparation_id_after": "0910f7c78008e854",
+            "display_name": "Buscopan compositum",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2000-08-28T11:24:34+0000",
+                    "after": "2000-08-28T10:6:03+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78008e891",
+            "preparation_id_before": "0910f7c78008e891",
+            "preparation_id_after": "0910f7c78008e891",
+            "display_name": "Aureomulin",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1998-11-20T15:49:30+0000",
+                    "after": "1998-11-20T11:30:29+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780091258",
+            "preparation_id_before": "0910f7c780091258",
+            "preparation_id_after": "0910f7c780091258",
+            "display_name": "Enroxil",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1995-07-27T8:49:58+0000",
+                    "after": "1995-07-27T10:27:23+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780091297",
+            "preparation_id_before": "0910f7c780091297",
+            "preparation_id_after": "0910f7c780091297",
+            "display_name": "Enroxil Max",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2008-10-09T9:25:46+0000",
+                    "after": "2008-10-09T10:25:11+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780092758",
+            "preparation_id_before": "0910f7c780092758",
+            "preparation_id_after": "0910f7c780092758",
+            "display_name": "FATROXIMIN",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1997-09-19T7:3:25+0000",
+                    "after": "1997-09-19T10:57:24+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800980a4",
+            "preparation_id_before": "0910f7c7800980a4",
+            "preparation_id_after": "0910f7c7800980a4",
+            "display_name": "NOROSTREP",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1994-04-13T8:41:02+0000",
+                    "after": "1994-04-13T9:11:59+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009b21f",
+            "preparation_id_before": "0910f7c78009b21f",
+            "preparation_id_after": "0910f7c78009b21f",
+            "display_name": "RIFEN",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2008-03-18T12:28:32+0000",
+                    "after": "2008-03-18T11:39:53+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009b9b3",
+            "preparation_id_before": "0910f7c78009b9b3",
+            "preparation_id_after": "0910f7c78009b9b3",
+            "display_name": "OTOMAX",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2000-07-12T9:11:49+0000",
+                    "after": "2000-07-12T10:37:25+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009eb6e",
+            "preparation_id_before": "0910f7c78009eb6e",
+            "preparation_id_after": "0910f7c78009eb6e",
+            "display_name": "VETALGIN",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1995-08-22T5:44:29+0000",
+                    "after": "1995-08-22T9:56:22+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009f3c4",
+            "preparation_id_before": "0910f7c78009f3c4",
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "VITAMIN AD3E Alfasan",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "holder_id",
+                    "before": "2",
+                    "after": "340"
+                },
+                {
+                    "field": "holder_name",
+                    "before": "Alfasan International B.V.",
+                    "after": "Kepro B.V."
+                },
+                {
+                    "field": "registration_date",
+                    "before": "2000-04-11T5:55:02+0000",
+                    "after": "2000-04-11T6:51:12+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T9:31:43+0000",
+                    "after": "2026-12-03T7:50:26+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800def37",
+            "preparation_id_before": "0910f7c7800def37",
+            "preparation_id_after": "0910f7c7800def37",
+            "display_name": "Dinalgen",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2010-08-06T8:1:00+0000",
+                    "after": "2010-08-06T10:34:53+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f9458",
+            "preparation_id_before": "0910f7c7800f9458",
+            "preparation_id_after": "0910f7c7800f9458",
+            "display_name": "Forthyron Flavoured",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2012-01-23T6:24:28+0000",
+                    "after": "2012-01-23T11:15:20+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780174d89",
+            "preparation_id_before": "0910f7c780174d89",
+            "preparation_id_after": "0910f7c780174d89",
+            "display_name": "Forthyron Flavoured",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2012-01-23T6:25:02+0000",
+                    "after": "2012-01-23T11:12:36+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780174d93",
+            "preparation_id_before": "0910f7c780174d93",
+            "preparation_id_after": "0910f7c780174d93",
+            "display_name": "Forthyron Flavoured",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2012-01-23T6:25:30+0000",
+                    "after": "2012-01-23T11:13:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780174da1",
+            "preparation_id_before": "0910f7c780174da1",
+            "preparation_id_after": "0910f7c780174da1",
+            "display_name": "Forthyron Flavoured",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2012-01-23T6:26:05+0000",
+                    "after": "2012-01-23T11:11:02+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7802db597",
+            "preparation_id_before": "0910f7c7802db597",
+            "preparation_id_after": "0910f7c7802db597",
+            "display_name": "Canergy",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2016-04-01T6:49:17+0000",
+                    "after": "2016-04-01T8:37:24+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78032673b",
+            "preparation_id_before": "0910f7c78032673b",
+            "preparation_id_after": "0910f7c78032673b",
+            "display_name": "Spasmium compositum",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2015-10-13T8:27:21+0000",
+                    "after": "2015-10-13T9:35:59+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7808f8652",
+            "preparation_id_before": "0910f7c7808f8652",
+            "preparation_id_after": "0910f7c7808f8652",
+            "display_name": "Baytril One",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-03-16T8:19:22+0000",
+                    "after": "2018-03-16T10:59:47+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781322734",
+            "preparation_id_before": "0910f7c781322734",
+            "preparation_id_after": "0910f7c781322734",
+            "display_name": "Meloxicam Bioveta",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2019-03-29T9:40:55+0000",
+                    "after": "2019-03-29T11:8:05+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7813c0124",
+            "preparation_id_before": "0910f7c7813c0124",
+            "preparation_id_after": "0910f7c7813c0124",
+            "display_name": "Selehold pro kočky 7,6-10kg",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-12-18T6:49:13+0000",
+                    "after": "2018-12-18T10:20:35+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7813c0126",
+            "preparation_id_before": "0910f7c7813c0126",
+            "preparation_id_after": "0910f7c7813c0126",
+            "display_name": "Selehold pro psy 40,1-60kg",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-12-18T6:51:51+0000",
+                    "after": "2018-12-18T10:24:46+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7813c0127",
+            "preparation_id_before": "0910f7c7813c0127",
+            "preparation_id_after": "0910f7c7813c0127",
+            "display_name": "Selehold pro psy 20,1-40kg",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-12-18T6:51:18+0000",
+                    "after": "2018-12-18T10:30:46+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7813c0128",
+            "preparation_id_before": "0910f7c7813c0128",
+            "preparation_id_after": "0910f7c7813c0128",
+            "display_name": "Selehold pro psy 10,1-20kg",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-12-18T11:34:50+0000",
+                    "after": "2018-12-18T10:32:47+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7813c0129",
+            "preparation_id_before": "0910f7c7813c0129",
+            "preparation_id_after": "0910f7c7813c0129",
+            "display_name": "Selehold pro psy 5,1-10kg",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-12-18T6:52:21+0000",
+                    "after": "2018-12-18T10:29:39+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7813c01ab",
+            "preparation_id_before": "0910f7c7813c01ab",
+            "preparation_id_after": "0910f7c7813c01ab",
+            "display_name": "Selehold pro psy 2,6-5kg",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-12-18T6:50:48+0000",
+                    "after": "2018-12-18T10:31:45+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7814fdbda",
+            "preparation_id_before": "0910f7c7814fdbda",
+            "preparation_id_after": "0910f7c7814fdbda",
+            "display_name": "Rivalgin",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2019-08-14T11:4:42+0000",
+                    "after": "2019-08-14T10:42:36+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78155aa1f",
+            "preparation_id_before": "0910f7c78155aa1f",
+            "preparation_id_after": "0910f7c78155aa1f",
+            "display_name": "Spasmalgan compositum",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2020-05-05T8:16:09+0000",
+                    "after": "2020-05-05T9:39:47+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7815668c7",
+            "preparation_id_before": "0910f7c7815668c7",
+            "preparation_id_after": "0910f7c7815668c7",
+            "display_name": "Hemosilate",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2020-02-26T7:49:10+0000",
+                    "after": "2020-02-26T11:19:33+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7815fe48f",
+            "preparation_id_before": "0910f7c7815fe48f",
+            "preparation_id_after": "0910f7c7815fe48f",
+            "display_name": "Tullavis",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2020-11-10T13:0:50+0000",
+                    "after": "2020-11-10T9:46:11+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78174b930",
+            "preparation_id_before": "0910f7c78174b930",
+            "preparation_id_after": "0910f7c78174b930",
+            "display_name": "Pergosafe",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2021-08-18T11:35:45+0000",
+                    "after": "2021-08-18T10:17:38+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a1f9ad",
+            "preparation_id_before": "0910f7c781a1f9ad",
+            "preparation_id_after": "0910f7c781a1f9ad",
+            "display_name": "Hydrotrim",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2023-12-06T7:24:00+0000",
+                    "after": "2023-12-06T11:22:08+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b128f7",
+            "preparation_id_before": "0910f7c781b128f7",
+            "preparation_id_after": "0910f7c781b128f7",
+            "display_name": "Daxton",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-09-16T13:33:57+0000",
+                    "after": "2024-09-16T10:32:28+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b57a30",
+            "preparation_id_before": "0910f7c781b57a30",
+            "preparation_id_after": "0910f7c781b57a30",
+            "display_name": "Seliverm",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-07-30T11:53:45+0000",
+                    "after": "2024-07-30T9:44:43+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b583dc",
+            "preparation_id_before": "0910f7c781b583dc",
+            "preparation_id_after": "0910f7c781b583dc",
+            "display_name": "Seliverm",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-07-30T11:54:48+0000",
+                    "after": "2024-07-30T9:43:37+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b583dd",
+            "preparation_id_before": "0910f7c781b583dd",
+            "preparation_id_after": "0910f7c781b583dd",
+            "display_name": "Seliverm",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-07-30T11:55:47+0000",
+                    "after": "2024-07-30T9:42:03+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b583de",
+            "preparation_id_before": "0910f7c781b583de",
+            "preparation_id_after": "0910f7c781b583de",
+            "display_name": "Seliverm",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-07-30T11:58:52+0000",
+                    "after": "2024-07-30T9:47:16+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b583df",
+            "preparation_id_before": "0910f7c781b583df",
+            "preparation_id_after": "0910f7c781b583df",
+            "display_name": "Seliverm",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-07-30T12:0:59+0000",
+                    "after": "2024-07-30T9:45:57+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781ba96f9",
+            "preparation_id_before": "0910f7c781ba96f9",
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "Evoctin",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "holder_id",
+                    "before": "303",
+                    "after": "339"
+                },
+                {
+                    "field": "holder_name",
+                    "before": "Adoh B.V.",
+                    "after": "PASTEUR FILIALA FILIPESTI S.A"
+                },
+                {
+                    "field": "registration_date",
+                    "before": "2024-12-03T6:41:08+0000",
+                    "after": "2024-12-03T7:54:40+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-12-10T10:32:27+0000",
+                    "after": "2026-12-03T7:53:17+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781c3443e",
+            "preparation_id_before": "0910f7c781c3443e",
+            "preparation_id_after": "0910f7c781c3443e",
+            "display_name": "Evoctin Plus",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "holder_id",
+                    "before": "303",
+                    "after": "339"
+                },
+                {
+                    "field": "holder_name",
+                    "before": "Adoh B.V.",
+                    "after": "PASTEUR FILIALA FILIPESTI S.A"
+                },
+                {
+                    "field": "registration_date",
+                    "before": "2025-08-28T5:35:04+0000",
+                    "after": "2025-08-28T6:57:27+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "docx",
+                    "after": "doc"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2025-09-02T11:8:52+0000",
+                    "after": "2026-12-03T7:55:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781c8473f",
+            "preparation_id_before": "0910f7c781c8473f",
+            "preparation_id_after": "0910f7c781c8473f",
+            "display_name": "Tulathromycin Bioveta",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2025-02-19T13:24:38+0000",
+                    "after": "2025-02-19T9:48:39+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781fa4373",
+            "preparation_id_before": "0910f7c781fa4373",
+            "preparation_id_after": "0910f7c781fa4373",
+            "display_name": "Release",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-12-02T14:14:47+0000",
+                    "after": "2026-12-03T6:35:24+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7820247d5",
+            "preparation_id_before": "0910f7c7820247d5",
+            "preparation_id_after": "0910f7c7820247d5",
+            "display_name": "ORNI AE",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2026-11-26T13:12:14+0000",
+                    "after": "2026-11-26T9:16:24+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9700069",
+            "preparation_id_before": "0910f7c781c3443e",
+            "preparation_id_after": "0910f7c781c3443e",
+            "display_name": "9700069",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-18T9:37:38+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9700070",
+            "preparation_id_before": "0910f7c781c3443e",
+            "preparation_id_after": "0910f7c781c3443e",
+            "display_name": "9700070",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-18T9:37:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9700071",
+            "preparation_id_before": "0910f7c781c3443e",
+            "preparation_id_after": "0910f7c781c3443e",
+            "display_name": "9700071",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-18T9:38:13+0000"
+                }
+            ]
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701089",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "9701089",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701089",
+                "display_package_code": "9701089",
+                "preparation_id": "0910f7c781ba96f9",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701090",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "9701090",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701090",
+                "display_package_code": "9701090",
+                "preparation_id": "0910f7c781ba96f9",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701091",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "9701091",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701091",
+                "display_package_code": "9701091",
+                "preparation_id": "0910f7c781ba96f9",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701092",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "9701092",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701092",
+                "display_package_code": "9701092",
+                "preparation_id": "0910f7c781ba96f9",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701093",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781c3443e",
+            "display_name": "9701093",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701093",
+                "display_package_code": "9701093",
+                "preparation_id": "0910f7c781c3443e",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701094",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781c3443e",
+            "display_name": "9701094",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701094",
+                "display_package_code": "9701094",
+                "preparation_id": "0910f7c781c3443e",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701095",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781c3443e",
+            "display_name": "9701095",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701095",
+                "display_package_code": "9701095",
+                "preparation_id": "0910f7c781c3443e",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701096",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9701096",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701096",
+                "display_package_code": "9701096",
+                "preparation_id": "0910f7c78009f3c4",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701097",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9701097",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701097",
+                "display_package_code": "9701097",
+                "preparation_id": "0910f7c78009f3c4",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701098",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9701098",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701098",
+                "display_package_code": "9701098",
+                "preparation_id": "0910f7c78009f3c4",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701099",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9701099",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701099",
+                "display_package_code": "9701099",
+                "preparation_id": "0910f7c78009f3c4",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701100",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9701100",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701100",
+                "display_package_code": "9701100",
+                "preparation_id": "0910f7c78009f3c4",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701101",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9701101",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701101",
+                "display_package_code": "9701101",
+                "preparation_id": "0910f7c78009f3c4",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701102",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9701102",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701102",
+                "display_package_code": "9701102",
+                "preparation_id": "0910f7c78008ddfd",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701103",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9701103",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701103",
+                "display_package_code": "9701103",
+                "preparation_id": "0910f7c78008ddfd",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701104",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9701104",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701104",
+                "display_package_code": "9701104",
+                "preparation_id": "0910f7c78008ddfd",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701105",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9701105",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701105",
+                "display_package_code": "9701105",
+                "preparation_id": "0910f7c78008ddfd",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701106",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9701106",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701106",
+                "display_package_code": "9701106",
+                "preparation_id": "0910f7c78008ddfd",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701107",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9701107",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701107",
+                "display_package_code": "9701107",
+                "preparation_id": "0910f7c78008ddfd",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9911292",
+            "preparation_id_before": "0910f7c781ba96f9",
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "9911292",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-18T8:19:15+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9911293",
+            "preparation_id_before": "0910f7c781ba96f9",
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "9911293",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-18T8:19:31+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9911294",
+            "preparation_id_before": "0910f7c781ba96f9",
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "9911294",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-18T8:19:42+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9911295",
+            "preparation_id_before": "0910f7c781ba96f9",
+            "preparation_id_after": "0910f7c781ba96f9",
+            "display_name": "9911295",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-18T8:19:55+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938810",
+            "preparation_id_before": "0910f7c78008ddfd",
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9938810",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:42:46+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938811",
+            "preparation_id_before": "0910f7c78008ddfd",
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9938811",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:43:10+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938812",
+            "preparation_id_before": "0910f7c78008ddfd",
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9938812",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:44:16+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938813",
+            "preparation_id_before": "0910f7c78008ddfd",
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9938813",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:42:57+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938814",
+            "preparation_id_before": "0910f7c78008ddfd",
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9938814",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:43:22+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938815",
+            "preparation_id_before": "0910f7c78008ddfd",
+            "preparation_id_after": "0910f7c78008ddfd",
+            "display_name": "9938815",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:44:27+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938826",
+            "preparation_id_before": "0910f7c78009f3c4",
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9938826",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:3:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938827",
+            "preparation_id_before": "0910f7c78009f3c4",
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9938827",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:4:12+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938828",
+            "preparation_id_before": "0910f7c78009f3c4",
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9938828",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:4:27+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938829",
+            "preparation_id_before": "0910f7c78009f3c4",
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9938829",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:4:39+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938830",
+            "preparation_id_before": "0910f7c78009f3c4",
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9938830",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:4:52+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9938831",
+            "preparation_id_before": "0910f7c78009f3c4",
+            "preparation_id_after": "0910f7c78009f3c4",
+            "display_name": "9938831",
+            "observed_at": "2026-12-04T14:04:29Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-12-01T8:5:04+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780091e9e",
+            "preparation_id_before": "0910f7c780091e9e",
+            "preparation_id_after": "0910f7c780091e9e",
+            "display_name": "CORTIZEME",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2003-05-13T8:40:48+0000",
+                    "after": "2003-05-13T6:13:28+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780093b05",
+            "preparation_id_before": "0910f7c780093b05",
+            "preparation_id_after": "0910f7c780093b05",
+            "display_name": "GAMMAVIT BIO",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2001-12-27T12:26:26+0000",
+                    "after": "2001-12-27T7:10:33+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780097ccd",
+            "preparation_id_before": "0910f7c780097ccd",
+            "preparation_id_after": "0910f7c780097ccd",
+            "display_name": "Nobivac RL",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1994-02-25T10:15:18+0000",
+                    "after": "1994-02-25T7:22:01+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780098084",
+            "preparation_id_before": "0910f7c780098084",
+            "preparation_id_after": "0910f7c780098084",
+            "display_name": "Noromectin",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2000-11-20T9:43:45+0000",
+                    "after": "2000-11-20T7:20:57+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78018c8d7",
+            "preparation_id_before": "0910f7c78018c8d7",
+            "preparation_id_after": "0910f7c78018c8d7",
+            "display_name": "Peptizole 37 % pasta pro koně",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2014-04-02T9:23:27+0000",
+                    "after": "2014-04-02T6:11:35+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780339d9c",
+            "preparation_id_before": "0910f7c780339d9c",
+            "preparation_id_after": "0910f7c780339d9c",
+            "display_name": "Enrobactin",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2016-09-13T8:58:48+0000",
+                    "after": "2016-09-13T7:0:25+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7803c5654",
+            "preparation_id_before": "0910f7c7803c5654",
+            "preparation_id_after": "0910f7c7803c5654",
+            "display_name": "Thyronorm",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2016-07-28T8:52:14+0000",
+                    "after": "2016-07-28T8:14:06+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7804b7eb0",
+            "preparation_id_before": "0910f7c7804b7eb0",
+            "preparation_id_after": "0910f7c7804b7eb0",
+            "display_name": "Recicort Ear Drops",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2017-01-23T10:25:33+0000",
+                    "after": "2017-01-23T7:12:26+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78128c202",
+            "preparation_id_before": "0910f7c78128c202",
+            "preparation_id_after": "0910f7c78128c202",
+            "display_name": "Avishield ND B1",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-04-18T14:31:58+0000",
+                    "after": "2018-04-18T6:19:32+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a1f9ad",
+            "preparation_id_before": "0910f7c781a1f9ad",
+            "preparation_id_after": "0910f7c781a1f9ad",
+            "display_name": "Hydrotrim",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2023-12-06T15:14:38+0000",
+                    "after": "2023-12-06T7:24:00+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781e723c2",
+            "preparation_id_before": "0910f7c781e723c2",
+            "preparation_id_after": "0910f7c781e723c2",
+            "display_name": "AviGate S. Infantis vaccine",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2026-04-27T9:14:48+0000",
+                    "after": "2026-04-27T12:16:20+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781e723c7",
+            "preparation_id_before": "0910f7c781e723c7",
+            "preparation_id_after": "0910f7c781e723c7",
+            "display_name": "AviGate S. Typhimurium",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2026-11-04T8:1:48+0000",
+                    "after": "2026-11-04T13:17:03+0000"
+                }
+            ]
+        },
+        {
+            "type": "added",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781fa4373",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781fa4373",
+            "display_name": "Release",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [],
+            "record": {
+                "preparation_id": "0910f7c781fa4373",
+                "name": "Release",
+                "registration_number": "96/054/26-C",
+                "holder_id": "237",
+                "holder_name": "WDT-Wirtschaftsgenossenschaft deutscher Tierarzte eG",
+                "registration_date": "2026-11-26T4:2:20+0000",
+                "spc_id": "0910f7c781fa4372",
+                "spc_extension": "docx",
+                "spc_modified_date": "2026-12-02T14:14:47+0000"
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701108",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781fa4373",
+            "display_name": "9701108",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701108",
+                "display_package_code": "9701108",
+                "preparation_id": "0910f7c781fa4373",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701109",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781fa4373",
+            "display_name": "9701109",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701109",
+                "display_package_code": "9701109",
+                "preparation_id": "0910f7c781fa4373",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9906903",
+            "preparation_id_before": "0910f7c7803c5654",
+            "preparation_id_after": "0910f7c7803c5654",
+            "display_name": "9906903",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": "2026-11-11T12:14:06+0000",
+                    "after": "2026-11-11T9:12:54+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9906904",
+            "preparation_id_before": "0910f7c7803c5654",
+            "preparation_id_after": "0910f7c7803c5654",
+            "display_name": "9906904",
+            "observed_at": "2026-12-03T08:05:42Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": "2026-11-11T12:16:14+0000",
+                    "after": "2026-11-11T9:12:43+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780091684",
+            "preparation_id_before": "0910f7c780091684",
+            "preparation_id_after": "0910f7c780091684",
+            "display_name": "SET-VAC",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2004-04-15T13:8:11+0000",
+                    "after": "2004-04-15T11:30:29+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T8:57:27+0000",
+                    "after": "2026-12-01T12:30:48+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780093b05",
+            "preparation_id_before": "0910f7c780093b05",
+            "preparation_id_after": "0910f7c780093b05",
+            "display_name": "GAMMAVIT BIO",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2001-12-27T7:36:20+0000",
+                    "after": "2001-12-27T12:26:26+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780093f96",
+            "preparation_id_before": "0910f7c780093f96",
+            "preparation_id_after": "0910f7c780093f96",
+            "display_name": "HEPAGEN",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1998-12-08T10:26:22+0000",
+                    "after": "1998-12-08T12:23:28+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T7:33:39+0000",
+                    "after": "2026-12-01T12:25:50+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009a375",
+            "preparation_id_before": "0910f7c78009a375",
+            "preparation_id_after": "0910f7c78009a375",
+            "display_name": "Rafendazol",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1985-08-26T9:0:03+0000",
+                    "after": "1985-08-26T11:18:48+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-11-05T10:6:11+0000",
+                    "after": "2026-12-01T12:19:07+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009a382",
+            "preparation_id_before": "0910f7c78009a382",
+            "preparation_id_after": "0910f7c78009a382",
+            "display_name": "Rafendazol",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2004-08-19T9:2:27+0000",
+                    "after": "2004-08-19T11:12:09+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-11-05T10:9:20+0000",
+                    "after": "2026-12-01T12:12:30+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009cd2d",
+            "preparation_id_before": "0910f7c78009cd2d",
+            "preparation_id_after": "0910f7c78009cd2d",
+            "display_name": "OTOPET THERAPY",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2000-03-06T9:40:12+0000",
+                    "after": "2000-03-06T12:33:08+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T8:22:27+0000",
+                    "after": "2026-12-01T12:33:27+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800c714e",
+            "preparation_id_before": "0910f7c7800c714e",
+            "preparation_id_after": "0910f7c7800c714e",
+            "display_name": "Erytromycina",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1994-11-23T10:26:56+0000",
+                    "after": "1994-11-23T12:3:47+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T7:12:34+0000",
+                    "after": "2026-12-01T12:4:21+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78013a853",
+            "preparation_id_before": "0910f7c78013a853",
+            "preparation_id_after": "0910f7c78013a853",
+            "display_name": "Amix vet T",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2014-10-31T7:6:09+0000",
+                    "after": "2014-10-31T12:8:33+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T5:59:03+0000",
+                    "after": "2026-12-01T12:9:35+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78025ece9",
+            "preparation_id_before": "0910f7c78025ece9",
+            "preparation_id_after": "0910f7c78025ece9",
+            "display_name": "Amprosid",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-05-16T12:43:43+0000",
+                    "after": "2018-05-16T11:0:27+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T6:2:09+0000",
+                    "after": "2026-12-01T12:0:48+0000"
+                }
+            ]
+        },
+        {
+            "type": "added",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781e723c7",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781e723c7",
+            "display_name": "AviGate S. Typhimurium",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [],
+            "record": {
+                "preparation_id": "0910f7c781e723c7",
+                "name": "AviGate S. Typhimurium",
+                "registration_number": "EU/2/26/375",
+                "holder_id": "117",
+                "holder_name": "Huvepharma NV",
+                "registration_date": "2026-11-04T8:1:48+0000",
+                "spc_id": "0910f7c781e723c6",
+                "spc_extension": "pdf",
+                "spc_modified_date": "2026-12-01T8:54:58+0000"
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78214d420",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78214d420",
+            "display_name": "Bovilis Lumpyvax",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [],
+            "record": {
+                "preparation_id": "0910f7c78214d420",
+                "name": "Bovilis Lumpyvax",
+                "registration_number": "EU/2/26/376",
+                "holder_id": "42",
+                "holder_name": "Intervet International, B.V.",
+                "registration_date": "2026-11-16T13:41:40+0000",
+                "spc_id": "0910f7c78214d41f",
+                "spc_extension": "pdf",
+                "spc_modified_date": "2026-11-27T7:48:47+0000"
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701119",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78214d420",
+            "display_name": "9701119",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701119",
+                "display_package_code": "9701119",
+                "preparation_id": "0910f7c78214d420",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701120",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c78214d420",
+            "display_name": "9701120",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701120",
+                "display_package_code": "9701120",
+                "preparation_id": "0910f7c78214d420",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701121",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781e723c7",
+            "display_name": "9701121",
+            "observed_at": "2026-12-02T03:23:57Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701121",
+                "display_package_code": "9701121",
+                "preparation_id": "0910f7c781e723c7",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f3b77",
+            "preparation_id_before": "0910f7c7800f3b77",
+            "preparation_id_after": "0910f7c7800f3b77",
+            "display_name": "Novem",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2004-03-02T11:57:50+0000",
+                    "after": "2004-03-02T10:22:02+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f3b7a",
+            "preparation_id_before": "0910f7c7800f3b7a",
+            "preparation_id_after": "0910f7c7800f3b7a",
+            "display_name": "Novem",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2004-03-02T10:57:28+0000",
+                    "after": "2004-03-02T10:21:10+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f3c7e",
+            "preparation_id_before": "0910f7c7800f3c7e",
+            "preparation_id_after": "0910f7c7800f3c7e",
+            "display_name": "ProteqFlu",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2003-03-06T14:8:15+0000",
+                    "after": "2003-03-06T10:8:38+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780142e92",
+            "preparation_id_before": "0910f7c780142e92",
+            "preparation_id_after": "0910f7c780142e92",
+            "display_name": "Proteq West Nile",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2011-08-05T12:49:46+0000",
+                    "after": "2011-08-05T9:8:00+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7802fe3f8",
+            "preparation_id_before": "0910f7c7802fe3f8",
+            "preparation_id_after": "0910f7c7802fe3f8",
+            "display_name": "Orilan",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2015-04-07T9:40:15+0000",
+                    "after": "2015-04-07T13:19:31+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7812d107b",
+            "preparation_id_before": "0910f7c7812d107b",
+            "preparation_id_after": "0910f7c7812d107b",
+            "display_name": "Novem",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2004-03-02T11:48:57+0000",
+                    "after": "2004-03-02T10:21:36+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78195a08c",
+            "preparation_id_before": "0910f7c78195a08c",
+            "preparation_id_after": "0910f7c78195a08c",
+            "display_name": "Azaporc",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2022-10-04T9:12:58+0000",
+                    "after": "2022-10-04T6:27:43+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781d33ffc",
+            "preparation_id_before": "0910f7c781d33ffc",
+            "preparation_id_after": "0910f7c781d33ffc",
+            "display_name": "Mcepe",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2025-09-08T5:30:24+0000",
+                    "after": "2025-09-08T8:51:43+0000"
+                }
+            ]
+        },
+        {
+            "type": "added",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7820247d5",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c7820247d5",
+            "display_name": "ORNI AE",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [],
+            "record": {
+                "preparation_id": "0910f7c7820247d5",
+                "name": "ORNI AE",
+                "registration_number": "97/053/26-C",
+                "holder_id": "14",
+                "holder_name": "Bioveta, a.s.",
+                "registration_date": "2026-11-26T13:12:14+0000",
+                "spc_id": "0910f7c7820247d4",
+                "spc_extension": "docx",
+                "spc_modified_date": "2026-11-30T12:41:01+0000"
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701117",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c7820247d5",
+            "display_name": "9701117",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701117",
+                "display_package_code": "9701117",
+                "preparation_id": "0910f7c7820247d5",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701118",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c7820247d5",
+            "display_name": "9701118",
+            "observed_at": "2026-11-30T19:39:28Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701118",
+                "display_package_code": "9701118",
+                "preparation_id": "0910f7c7820247d5",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800c707e",
+            "preparation_id_before": "0910f7c7800c707e",
+            "preparation_id_after": "0910f7c7800c707e",
+            "display_name": "Betamox LA",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1994-04-13T8:36:41+0000",
+                    "after": "1994-04-13T7:51:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f3ab4",
+            "preparation_id_before": "0910f7c7800f3ab4",
+            "preparation_id_after": "0910f7c7800f3ab4",
+            "display_name": "Loxicom",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-02-15T9:24:31+0000",
+                    "after": "2026-11-27T7:1:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f3ab7",
+            "preparation_id_before": "0910f7c7800f3ab7",
+            "preparation_id_after": "0910f7c7800f3ab7",
+            "display_name": "Loxicom",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-02-15T9:24:31+0000",
+                    "after": "2026-11-27T7:1:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f3aba",
+            "preparation_id_before": "0910f7c7800f3aba",
+            "preparation_id_after": "0910f7c7800f3aba",
+            "display_name": "Loxicom",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-02-15T9:24:31+0000",
+                    "after": "2026-11-27T7:1:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f3b4f",
+            "preparation_id_before": "0910f7c7800f3b4f",
+            "preparation_id_after": "0910f7c7800f3b4f",
+            "display_name": "Nobilis IB 4-91",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-01-08T12:33:26+0000",
+                    "after": "2026-11-27T7:33:50+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78013db17",
+            "preparation_id_before": "0910f7c78013db17",
+            "preparation_id_after": "0910f7c78013db17",
+            "display_name": "Loxicom",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-02-15T9:24:31+0000",
+                    "after": "2026-11-27T7:1:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7801c22cb",
+            "preparation_id_before": "0910f7c7801c22cb",
+            "preparation_id_after": "0910f7c7801c22cb",
+            "display_name": "Loxicom",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-02-15T9:24:31+0000",
+                    "after": "2026-11-27T7:1:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "missing_from_export",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7804951c9",
+            "preparation_id_before": "0910f7c7804951c9",
+            "preparation_id_after": null,
+            "display_name": "Eravac",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [],
+            "record": {
+                "preparation_id": "0910f7c7804951c9",
+                "name": "Eravac",
+                "registration_number": "EU/2/16/199",
+                "holder_id": "49",
+                "holder_name": "Laboratorios Hipra S.A.",
+                "registration_date": "2016-09-22T8:42:08+0000",
+                "spc_id": "0910f7c7804951c8",
+                "spc_extension": "pdf",
+                "spc_modified_date": "2024-01-05T12:55:47+0000"
+            }
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b0d576",
+            "preparation_id_before": "0910f7c781b0d576",
+            "preparation_id_after": "0910f7c781b0d576",
+            "display_name": "Vectormune HVT-AIV",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-07-23T8:1:57+0000",
+                    "after": "2026-11-27T7:19:30+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781cae875",
+            "preparation_id_before": "0910f7c781cae875",
+            "preparation_id_after": "0910f7c781cae875",
+            "display_name": "Innovax-ND-H5",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-07-31T8:0:16+0000",
+                    "after": "2026-11-27T6:57:34+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781f798f9",
+            "preparation_id_before": "0910f7c781f798f9",
+            "preparation_id_after": "0910f7c781f798f9",
+            "display_name": "VAXXINACT H5",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-07-31T8:8:49+0000",
+                    "after": "2026-11-27T7:12:37+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78206c1eb",
+            "preparation_id_before": "0910f7c78206c1eb",
+            "preparation_id_after": "0910f7c78206c1eb",
+            "display_name": "Loxicom_",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-02-15T9:24:31+0000",
+                    "after": "2026-11-27T7:1:58+0000"
+                }
+            ]
+        },
+        {
+            "type": "missing_from_export",
+            "entity_type": "package",
+            "entity_id": "9905770",
+            "preparation_id_before": "0910f7c7804951c9",
+            "preparation_id_after": null,
+            "display_name": "9905770",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [],
+            "record": {
+                "package_code": "9905770",
+                "display_package_code": "9905770",
+                "preparation_id": "0910f7c7804951c9",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "missing_from_export",
+            "entity_type": "package",
+            "entity_id": "9905771",
+            "preparation_id_before": "0910f7c7804951c9",
+            "preparation_id_after": null,
+            "display_name": "9905771",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [],
+            "record": {
+                "package_code": "9905771",
+                "display_package_code": "9905771",
+                "preparation_id": "0910f7c7804951c9",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "missing_from_export",
+            "entity_type": "package",
+            "entity_id": "9906440",
+            "preparation_id_before": "0910f7c7804951c9",
+            "preparation_id_after": null,
+            "display_name": "9906440",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [],
+            "record": {
+                "package_code": "9906440",
+                "display_package_code": "9906440",
+                "preparation_id": "0910f7c7804951c9",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "missing_from_export",
+            "entity_type": "package",
+            "entity_id": "9909454",
+            "preparation_id_before": "0910f7c7804951c9",
+            "preparation_id_after": null,
+            "display_name": "9909454",
+            "observed_at": "2026-11-27T16:55:45Z",
+            "changes": [],
+            "record": {
+                "package_code": "9909454",
+                "display_package_code": "9909454",
+                "preparation_id": "0910f7c7804951c9",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7801f9b0b",
+            "preparation_id_before": "0910f7c7801f9b0b",
+            "preparation_id_after": "0910f7c7801f9b0b",
+            "display_name": "Metomotyl",
+            "observed_at": "2026-11-26T17:15:16Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2015-06-10T6:39:39+0000",
+                    "after": "2015-06-10T7:34:44+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7801f9c4a",
+            "preparation_id_before": "0910f7c7801f9c4a",
+            "preparation_id_after": "0910f7c7801f9c4a",
+            "display_name": "Metomotyl",
+            "observed_at": "2026-11-26T17:15:16Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2015-06-10T6:39:05+0000",
+                    "after": "2015-06-10T7:30:49+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781ddb6c0",
+            "preparation_id_before": "0910f7c781ddb6c0",
+            "preparation_id_after": "0910f7c781ddb6c0",
+            "display_name": "Salicifarm",
+            "observed_at": "2026-11-26T17:15:16Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2025-11-13T10:3:07+0000",
+                    "after": "2025-11-13T10:58:38+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781e51d88",
+            "preparation_id_before": "0910f7c781e51d88",
+            "preparation_id_after": "0910f7c781e51d88",
+            "display_name": "Avigate ND QV4",
+            "observed_at": "2026-11-26T17:15:16Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2026-01-22T8:46:27+0000",
+                    "after": "2026-01-22T11:13:04+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009d348",
+            "preparation_id_before": "0910f7c78009d348",
+            "preparation_id_after": "0910f7c78009d348",
+            "display_name": "SURAMOX",
+            "observed_at": "2026-11-25T17:32:40Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2021-08-30T12:2:29+0000",
+                    "after": "2026-11-25T11:36:46+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78184eb12",
+            "preparation_id_before": "0910f7c78184eb12",
+            "preparation_id_after": "0910f7c78184eb12",
+            "display_name": "Otisur",
+            "observed_at": "2026-11-25T17:32:40Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2023-01-11T14:10:34+0000",
+                    "after": "2026-11-25T11:45:46+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781e9bbf8",
+            "preparation_id_before": "0910f7c781e9bbf8",
+            "preparation_id_after": "0910f7c781e9bbf8",
+            "display_name": "Laxasan",
+            "observed_at": "2026-11-25T17:32:40Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2026-11-10T12:17:01+0000",
+                    "after": "2026-11-10T9:20:20+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78008e451",
+            "preparation_id_before": "0910f7c78008e451",
+            "preparation_id_after": "0910f7c78008e451",
+            "display_name": "Bovaclox DC Xtra",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2000-07-17T12:6:50+0000",
+                    "after": "2000-07-17T14:55:47+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780090804",
+            "preparation_id_before": "0910f7c780090804",
+            "preparation_id_after": "0910f7c780090804",
+            "display_name": "ENROGAL",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2003-04-04T7:59:20+0000",
+                    "after": "2003-04-04T7:41:24+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800f3304",
+            "preparation_id_before": "0910f7c7800f3304",
+            "preparation_id_after": "0910f7c7800f3304",
+            "display_name": "Easotic",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2023-09-06T8:21:40+0000",
+                    "after": "2026-11-24T8:49:57+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7801731b3",
+            "preparation_id_before": "0910f7c7801731b3",
+            "preparation_id_after": "0910f7c7801731b3",
+            "display_name": "Efex",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2013-06-18T13:58:26+0000",
+                    "after": "2013-06-18T13:10:31+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7801731d2",
+            "preparation_id_before": "0910f7c7801731d2",
+            "preparation_id_after": "0910f7c7801731d2",
+            "display_name": "Efex",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2013-06-18T13:59:51+0000",
+                    "after": "2013-06-18T13:16:09+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7801731e6",
+            "preparation_id_before": "0910f7c7801731e6",
+            "preparation_id_after": "0910f7c7801731e6",
+            "display_name": "Efex",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2013-06-18T14:1:14+0000",
+                    "after": "2013-06-18T13:16:52+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78025f4d1",
+            "preparation_id_before": "0910f7c78025f4d1",
+            "preparation_id_after": "0910f7c78025f4d1",
+            "display_name": "Vectra 3D",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-07-23T12:11:46+0000",
+                    "after": "2026-11-24T9:29:08+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780280ce2",
+            "preparation_id_before": "0910f7c780280ce2",
+            "preparation_id_after": "0910f7c780280ce2",
+            "display_name": "Vectra 3D",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-07-23T12:11:46+0000",
+                    "after": "2026-11-24T9:29:08+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780280ce4",
+            "preparation_id_before": "0910f7c780280ce4",
+            "preparation_id_after": "0910f7c780280ce4",
+            "display_name": "Vectra 3D",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-07-23T12:11:46+0000",
+                    "after": "2026-11-24T9:29:08+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780280ce6",
+            "preparation_id_before": "0910f7c780280ce6",
+            "preparation_id_after": "0910f7c780280ce6",
+            "display_name": "Vectra 3D",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-07-23T12:11:46+0000",
+                    "after": "2026-11-24T9:29:08+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780280dc2",
+            "preparation_id_before": "0910f7c780280dc2",
+            "preparation_id_after": "0910f7c780280dc2",
+            "display_name": "Vectra 3D",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-07-23T12:11:46+0000",
+                    "after": "2026-11-24T9:29:08+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7806dca70",
+            "preparation_id_before": "0910f7c7806dca70",
+            "preparation_id_after": "0910f7c7806dca70",
+            "display_name": "Galliprant",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-01-29T7:50:10+0000",
+                    "after": "2026-11-24T8:25:06+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78074059b",
+            "preparation_id_before": "0910f7c78074059b",
+            "preparation_id_after": "0910f7c78074059b",
+            "display_name": "Credelio",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-29T10:58:14+0000",
+                    "after": "2026-11-24T8:41:05+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7808da14f",
+            "preparation_id_before": "0910f7c7808da14f",
+            "preparation_id_after": "0910f7c7808da14f",
+            "display_name": "Rabitec perorální suspenze, návnada pro lišky a psíky mývalovité",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-09-25T8:23:45+0000",
+                    "after": "2026-11-24T9:20:51+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7812cc843",
+            "preparation_id_before": "0910f7c7812cc843",
+            "preparation_id_after": "0910f7c7812cc843",
+            "display_name": "Credelio",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-29T10:58:14+0000",
+                    "after": "2026-11-24T8:41:05+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7812ccda0",
+            "preparation_id_before": "0910f7c7812ccda0",
+            "preparation_id_after": "0910f7c7812ccda0",
+            "display_name": "Credelio",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-29T10:58:14+0000",
+                    "after": "2026-11-24T8:41:05+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7812ccda2",
+            "preparation_id_before": "0910f7c7812ccda2",
+            "preparation_id_after": "0910f7c7812ccda2",
+            "display_name": "Credelio",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-29T10:58:14+0000",
+                    "after": "2026-11-24T8:41:05+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7812ccda3",
+            "preparation_id_before": "0910f7c7812ccda3",
+            "preparation_id_after": "0910f7c7812ccda3",
+            "display_name": "Credelio",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-29T10:58:14+0000",
+                    "after": "2026-11-24T8:41:05+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78149f8fd",
+            "preparation_id_before": "0910f7c78149f8fd",
+            "preparation_id_after": "0910f7c78149f8fd",
+            "display_name": "Galliprant",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-01-29T7:50:10+0000",
+                    "after": "2026-11-24T8:25:06+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78149f8fe",
+            "preparation_id_before": "0910f7c78149f8fe",
+            "preparation_id_after": "0910f7c78149f8fe",
+            "display_name": "Galliprant",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-01-29T7:50:10+0000",
+                    "after": "2026-11-24T8:25:06+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78149ff50",
+            "preparation_id_before": "0910f7c78149ff50",
+            "preparation_id_after": "0910f7c78149ff50",
+            "display_name": "Credelio",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-29T10:58:14+0000",
+                    "after": "2026-11-24T8:41:05+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78149ff51",
+            "preparation_id_before": "0910f7c78149ff51",
+            "preparation_id_after": "0910f7c78149ff51",
+            "display_name": "Credelio",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-29T10:58:14+0000",
+                    "after": "2026-11-24T8:41:05+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7818a53f1",
+            "preparation_id_before": "0910f7c7818a53f1",
+            "preparation_id_after": "0910f7c7818a53f1",
+            "display_name": "Fencovis",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2022-06-30T9:36:55+0000",
+                    "after": "2022-06-30T13:17:21+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a0b41e",
+            "preparation_id_before": "0910f7c781a0b41e",
+            "preparation_id_after": "0910f7c781a0b41e",
+            "display_name": "AdTab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-09T12:19:15+0000",
+                    "after": "2026-11-24T8:43:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a0b41f",
+            "preparation_id_before": "0910f7c781a0b41f",
+            "preparation_id_after": "0910f7c781a0b41f",
+            "display_name": "AdTab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-09T12:19:15+0000",
+                    "after": "2026-11-24T8:43:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a0b420",
+            "preparation_id_before": "0910f7c781a0b420",
+            "preparation_id_after": "0910f7c781a0b420",
+            "display_name": "AdTab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-09T12:19:15+0000",
+                    "after": "2026-11-24T8:43:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a0b421",
+            "preparation_id_before": "0910f7c781a0b421",
+            "preparation_id_after": "0910f7c781a0b421",
+            "display_name": "AdTab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-09T12:19:15+0000",
+                    "after": "2026-11-24T8:43:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a0b422",
+            "preparation_id_before": "0910f7c781a0b422",
+            "preparation_id_after": "0910f7c781a0b422",
+            "display_name": "AdTab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-09T12:19:15+0000",
+                    "after": "2026-11-24T8:43:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a0b423",
+            "preparation_id_before": "0910f7c781a0b423",
+            "preparation_id_after": "0910f7c781a0b423",
+            "display_name": "AdTab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-09T12:19:15+0000",
+                    "after": "2026-11-24T8:43:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781a0b424",
+            "preparation_id_before": "0910f7c781a0b424",
+            "preparation_id_after": "0910f7c781a0b424",
+            "display_name": "AdTab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-01-09T12:19:15+0000",
+                    "after": "2026-11-24T8:43:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781c6cf1c",
+            "preparation_id_before": "0910f7c781c6cf1c",
+            "preparation_id_after": "0910f7c781c6cf1c",
+            "display_name": "Milbetab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2025-06-04T12:17:38+0000",
+                    "after": "2025-06-04T11:42:36+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2025-06-13T8:18:43+0000",
+                    "after": "2026-11-24T12:42:52+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781c6cf1d",
+            "preparation_id_before": "0910f7c781c6cf1d",
+            "preparation_id_after": "0910f7c781c6cf1d",
+            "display_name": "Milbetab",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2025-06-04T9:3:00+0000",
+                    "after": "2025-06-04T11:45:16+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2025-06-13T8:27:59+0000",
+                    "after": "2026-11-24T12:45:33+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781dfdf03",
+            "preparation_id_before": "0910f7c781dfdf03",
+            "preparation_id_after": "0910f7c781dfdf03",
+            "display_name": "Rabitec perorální suspenze, návnada pro psy",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-09-25T8:23:45+0000",
+                    "after": "2026-11-24T9:20:51+0000"
+                }
+            ]
+        },
+        {
+            "type": "added",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781e51f91",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781e51f91",
+            "display_name": "Quinox",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [],
+            "record": {
+                "preparation_id": "0910f7c781e51f91",
+                "name": "Quinox",
+                "registration_number": "96/051/26-C",
+                "holder_id": "117",
+                "holder_name": "Huvepharma NV",
+                "registration_date": "2026-11-06T12:3:59+0000",
+                "spc_id": "0910f7c781e51f54",
+                "spc_extension": "docx",
+                "spc_modified_date": "2026-11-24T12:5:01+0000"
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781e9bbf8",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781e9bbf8",
+            "display_name": "Laxasan",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [],
+            "record": {
+                "preparation_id": "0910f7c781e9bbf8",
+                "name": "Laxasan",
+                "registration_number": "96/052/26-C",
+                "holder_id": "290",
+                "holder_name": "Alfasan Nederland B.V.",
+                "registration_date": "2026-11-10T12:17:01+0000",
+                "spc_id": "0910f7c781e9bbf7",
+                "spc_extension": "docx",
+                "spc_modified_date": "2026-11-24T12:20:14+0000"
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701083",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781e51f91",
+            "display_name": "9701083",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701083",
+                "display_package_code": "9701083",
+                "preparation_id": "0910f7c781e51f91",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701084",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781e51f91",
+            "display_name": "9701084",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701084",
+                "display_package_code": "9701084",
+                "preparation_id": "0910f7c781e51f91",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701085",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781e9bbf8",
+            "display_name": "9701085",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701085",
+                "display_package_code": "9701085",
+                "preparation_id": "0910f7c781e9bbf8",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701086",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c781e9bbf8",
+            "display_name": "9701086",
+            "observed_at": "2026-11-24T18:10:17Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701086",
+                "display_package_code": "9701086",
+                "preparation_id": "0910f7c781e9bbf8",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780091684",
+            "preparation_id_before": "0910f7c780091684",
+            "preparation_id_after": "0910f7c780091684",
+            "display_name": "SET-VAC",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2004-04-15T9:39:47+0000",
+                    "after": "2004-04-15T13:8:11+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800a284d",
+            "preparation_id_before": "0910f7c7800a284d",
+            "preparation_id_after": "0910f7c7800a284d",
+            "display_name": "SUROLAN",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1992-05-07T21:17:33+0000",
+                    "after": "1992-05-07T10:30:25+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780193a36",
+            "preparation_id_before": "0910f7c780193a36",
+            "preparation_id_after": "0910f7c780193a36",
+            "display_name": "Noromectin Praziquantel Duo",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2014-03-25T12:52:43+0000",
+                    "after": "2014-03-25T11:38:34+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2025-09-16T11:53:01+0000",
+                    "after": "2026-11-23T11:38:54+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7803c5654",
+            "preparation_id_before": "0910f7c7803c5654",
+            "preparation_id_after": "0910f7c7803c5654",
+            "display_name": "Thyronorm",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "name",
+                    "before": "Apelka",
+                    "after": "Thyronorm"
+                },
+                {
+                    "field": "registration_date",
+                    "before": "2016-07-28T10:27:24+0000",
+                    "after": "2016-07-28T8:52:14+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "docx",
+                    "after": "doc"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2026-10-02T10:28:26+0000",
+                    "after": "2026-11-23T9:55:52+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7804991a1",
+            "preparation_id_before": "0910f7c7804991a1",
+            "preparation_id_after": "0910f7c7804991a1",
+            "display_name": "Cevac Mass L",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2016-03-11T11:43:04+0000",
+                    "after": "2016-03-11T12:1:06+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-25T8:45:05+0000",
+                    "after": "2026-11-23T12:1:22+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7804bc9ac",
+            "preparation_id_before": "0910f7c7804bc9ac",
+            "preparation_id_after": "0910f7c7804bc9ac",
+            "display_name": "Cevac MD HVT",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2016-11-25T9:6:13+0000",
+                    "after": "2016-11-25T11:57:16+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-25T8:45:22+0000",
+                    "after": "2026-11-23T11:57:31+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780847811",
+            "preparation_id_before": "0910f7c780847811",
+            "preparation_id_after": "0910f7c780847811",
+            "display_name": "Curofen",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2017-05-26T6:2:32+0000",
+                    "after": "2017-05-26T9:38:19+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2024-02-19T12:50:21+0000",
+                    "after": "2026-11-23T10:38:36+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b3fa0d",
+            "preparation_id_before": "0910f7c781b3fa0d",
+            "preparation_id_after": "0910f7c781b3fa0d",
+            "display_name": "Biosuis Entero",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-03-22T12:25:49+0000",
+                    "after": "2024-03-22T12:50:53+0000"
+                }
+            ]
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701087",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c7803c5654",
+            "display_name": "9701087",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701087",
+                "display_package_code": "9701087",
+                "preparation_id": "0910f7c7803c5654",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "added",
+            "entity_type": "package",
+            "entity_id": "9701088",
+            "preparation_id_before": null,
+            "preparation_id_after": "0910f7c7803c5654",
+            "display_name": "9701088",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [],
+            "record": {
+                "package_code": "9701088",
+                "display_package_code": "9701088",
+                "preparation_id": "0910f7c7803c5654",
+                "package_size": "",
+                "issue_class_id": "2",
+                "issue_class_name": "Na předpis",
+                "package_invalid_date": null
+            }
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9906903",
+            "preparation_id_before": "0910f7c7803c5654",
+            "preparation_id_after": "0910f7c7803c5654",
+            "display_name": "9906903",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-11T12:14:06+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "package",
+            "entity_id": "9906904",
+            "preparation_id_before": "0910f7c7803c5654",
+            "preparation_id_after": "0910f7c7803c5654",
+            "display_name": "9906904",
+            "observed_at": "2026-11-23T18:41:18Z",
+            "changes": [
+                {
+                    "field": "package_invalid_date",
+                    "before": null,
+                    "after": "2026-11-11T12:16:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78008dda5",
+            "preparation_id_before": "0910f7c78008dda5",
+            "preparation_id_after": "0910f7c78008dda5",
+            "display_name": "Aldifal",
+            "observed_at": "2026-11-21T14:53:41Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1992-11-17T13:23:47+0000",
+                    "after": "1992-11-17T8:24:24+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78008d576",
+            "preparation_id_before": "0910f7c78008d576",
+            "preparation_id_after": "0910f7c78008d576",
+            "display_name": "Bimoxyl LA",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2000-10-13T11:28:16+0000",
+                    "after": "2000-10-13T12:17:22+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78008e946",
+            "preparation_id_before": "0910f7c78008e946",
+            "preparation_id_after": "0910f7c78008e946",
+            "display_name": "AUREOZÁSYP",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1996-08-22T5:14:54+0000",
+                    "after": "1996-08-22T7:28:14+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T6:8:22+0000",
+                    "after": "2026-11-19T8:29:17+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780096427",
+            "preparation_id_before": "0910f7c780096427",
+            "preparation_id_after": "0910f7c780096427",
+            "display_name": "Mastiplan LC",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2007-05-30T5:35:35+0000",
+                    "after": "2007-05-30T14:10:33+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c780096e87",
+            "preparation_id_before": "0910f7c780096e87",
+            "preparation_id_after": "0910f7c780096e87",
+            "display_name": "MEGACAL–M BVP",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2004-04-30T12:19:05+0000",
+                    "after": "2004-04-29T11:22:53+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009b269",
+            "preparation_id_before": "0910f7c78009b269",
+            "preparation_id_after": "0910f7c78009b269",
+            "display_name": "RILEXINE",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2001-11-12T10:58:51+0000",
+                    "after": "2001-11-12T8:6:42+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T8:47:28+0000",
+                    "after": "2026-11-19T8:7:00+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009b335",
+            "preparation_id_before": "0910f7c78009b335",
+            "preparation_id_after": "0910f7c78009b335",
+            "display_name": "RILEXINE",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2000-05-18T9:52:40+0000",
+                    "after": "2000-05-18T7:3:37+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T8:48:00+0000",
+                    "after": "2026-11-19T8:3:56+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78009b355",
+            "preparation_id_before": "0910f7c78009b355",
+            "preparation_id_after": "0910f7c78009b355",
+            "display_name": "RILEXINE",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2001-11-12T10:54:45+0000",
+                    "after": "2001-11-12T8:9:05+0000"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T8:48:10+0000",
+                    "after": "2026-11-19T8:9:20+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7800a1017",
+            "preparation_id_before": "0910f7c7800a1017",
+            "preparation_id_after": "0910f7c7800a1017",
+            "display_name": "Amix  vet T",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "1998-12-14T10:4:05+0000",
+                    "after": "1998-12-14T8:31:55+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2022-10-26T5:56:27+0000",
+                    "after": "2026-11-19T8:32:14+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78015de5a",
+            "preparation_id_before": "0910f7c78015de5a",
+            "preparation_id_after": "0910f7c78015de5a",
+            "display_name": "Diacef",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2013-11-14T13:35:21+0000",
+                    "after": "2013-11-14T14:47:33+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78030ef93",
+            "preparation_id_before": "0910f7c78030ef93",
+            "preparation_id_after": "0910f7c78030ef93",
+            "display_name": "MASTIVIA",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2020-10-29T7:16:00+0000",
+                    "after": "2020-10-29T8:21:49+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "doc",
+                    "after": "docx"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2023-06-08T13:22:39+0000",
+                    "after": "2026-11-19T8:22:06+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7808bdcc3",
+            "preparation_id_before": "0910f7c7808bdcc3",
+            "preparation_id_after": "0910f7c7808bdcc3",
+            "display_name": "Alphalben",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-03-26T7:36:04+0000",
+                    "after": "2018-03-26T8:0:40+0000"
+                },
+                {
+                    "field": "spc_extension",
+                    "before": "docx",
+                    "after": "doc"
+                },
+                {
+                    "field": "spc_modified_date",
+                    "before": "2025-04-30T12:33:56+0000",
+                    "after": "2026-11-19T9:2:09+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c78122823e",
+            "preparation_id_before": "0910f7c78122823e",
+            "preparation_id_after": "0910f7c78122823e",
+            "display_name": "Sevotek",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2018-03-16T12:32:19+0000",
+                    "after": "2018-03-16T15:17:44+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c7815e2126",
+            "preparation_id_before": "0910f7c7815e2126",
+            "preparation_id_after": "0910f7c7815e2126",
+            "display_name": "Lismay",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2020-02-06T13:2:22+0000",
+                    "after": "2020-02-06T14:32:28+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781651545",
+            "preparation_id_before": "0910f7c781651545",
+            "preparation_id_after": "0910f7c781651545",
+            "display_name": "Vetbromide",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2021-01-29T13:32:21+0000",
+                    "after": "2021-01-29T7:17:59+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781aaf903",
+            "preparation_id_before": "0910f7c781aaf903",
+            "preparation_id_after": "0910f7c781aaf903",
+            "display_name": "Oxitovet",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-06-12T10:58:22+0000",
+                    "after": "2024-06-12T14:27:27+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781b71192",
+            "preparation_id_before": "0910f7c781b71192",
+            "preparation_id_after": "0910f7c781b71192",
+            "display_name": "Dophatyl-ject",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2024-05-29T9:7:36+0000",
+                    "after": "2024-05-29T14:1:30+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781cff0da",
+            "preparation_id_before": "0910f7c781cff0da",
+            "preparation_id_after": "0910f7c781cff0da",
+            "display_name": "Ventiquin",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2025-10-13T6:20:38+0000",
+                    "after": "2025-10-13T13:54:31+0000"
+                }
+            ]
+        },
+        {
+            "type": "updated",
+            "entity_type": "preparation",
+            "entity_id": "0910f7c781edb02c",
+            "preparation_id_before": "0910f7c781edb02c",
+            "preparation_id_after": "0910f7c781edb02c",
+            "display_name": "Ketiva",
+            "observed_at": "2026-11-20T15:42:21Z",
+            "changes": [
+                {
+                    "field": "registration_date",
+                    "before": "2026-03-17T12:5:47+0000",
+                    "after": "2026-03-17T7:39:54+0000"
+                }
+            ]
+        }
+    ],
+    "schema_version": 1,
+    "snapshot_id": "9fa73671b8dc72412f11f67781ef18973d3595c20447e0f34f64ae440fbdecbc"
+}
