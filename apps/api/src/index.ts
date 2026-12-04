@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createVet360App } from './app.js';
 import { registerM01Module } from './modules/m01Visits.js';
 import { registerM03Module } from './modules/m03Inventory.js';
+import { registerM04Module } from './modules/m04Billing.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -17,6 +18,7 @@ const { handler } = createVet360App({
   registerModules: (db, bus, router) => {
     registerM01Module(db, bus, router);
     registerM03Module(db, bus, router);
+    registerM04Module(db, bus, router);
   },
 });
 const server = http.createServer(handler);
