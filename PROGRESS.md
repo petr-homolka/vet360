@@ -12,8 +12,8 @@ Větev `main` je ponechána čistě s dokumentací (`vetdokumentace.md` v2.8) a 
   - `@vet360/api` (Node 26 `node:sqlite`) + `backend-php/` (Webglobe PHP 8.3 + `schema.mysql.sql`): auth, vzdálené odhlášení ztraceného zařízení, ARES 2 lookup, 2 269 přípravků ÚSKVBL, 8vrstvý kalendář, export zálohy včetně samostatného `prohlizec.html`.
   - 4 samostatné PWA aplikace: `apps/desktop` (5171), `apps/mobile` (5172), `apps/tablet` (5173), `apps/portal` (5174).
 - [x] **`feat/m01-visits` → sloučeno do `dev`** (Klinická dokumentace a návštěvy: SOAP, případy, dávkování, fronta zmeškaných kontrol, marný výjezd, dvouvrstvé šablony rad, soukromé poznámky skryté v portálu, emituje `visit.confirmed`)
-- [ ] **`feat/m03-inventory`** (Sklad léčiv, šarže, Auto & ÚSKVBL) – probíhá
-- [ ] **`feat/m04-billing`** (Účtenky, faktury, SPAYD QR, EET 2.0 & účetnictví) – čeká
+- [x] **`feat/m03-inventory` → sloučeno do `dev`** (Sklad léčiv, šarže, Auto & ÚSKVBL: blokace prošlých šarží a otevřených lahviček, ochranné lhůty vč. off-label kaskády 28/7/7, převodky do Auta, léková kniha, automatický odečet přes EventBus při potvrzení návštěvy)
+- [ ] **`feat/m04-billing`** (Účtenky, faktury, SPAYD QR, EET 2.0 & účetnictví) – probíhá
 - [ ] **`feat/m02-calendars-routes`** (8vrstvý kalendář, dostupnost, schvalování & OSRM trasy) – čeká
 
 ## Rychlé spuštění lokálně (po přepnutí na větev `dev`)
