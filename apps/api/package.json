@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@vet360/shared-domain": "*",
-    "@vet360/module-sdk": "*"
+    "@vet360/module-sdk": "*",
+    "@vet360/module-m02": "*"
   }
 }

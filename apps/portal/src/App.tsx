@@ -6,8 +6,10 @@ import {
   type Client,
   type Patient,
   type Practice,
+  type PracticeModuleFlags,
   type User,
 } from '@vet360/shared-domain';
+import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import {
   Badge,
   Button,
@@ -26,11 +28,15 @@ export const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<User | null>(null);
   const [practice, setPractice] = useState<Practice | null>(null);
+  const [modules, setModules] = useState<PracticeModuleFlags>(DEFAULT_MODULE_FLAGS);
   const [client, setClient] = useState<Client | null>(null);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [newName, setNewName] = useState('');
   const [speciesCode, setSpeciesCode] = useState('PES');
+  const [reqDate, setReqDate] = useState('2026-12-12');
+  const [reqPrio, setReqPrio] = useState<'normal' | 'today' | 'urgent'>('normal');
+  const [reqReason, setReqReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
   const api = useMemo(
@@ -45,9 +51,10 @@ export const App: React.FC = () => {
   const loadData = useCallback(async () => {
     if (!token) return;
     try {
-      const me = await api.get<{ user: User; practice: Practice }>('/api/v1/auth/me');
+      const me = await api.get<{ user: User; practice: Practice; modules: PracticeModuleFlags }>('/api/v1/auth/me');
       setUser(me.user);
       setPractice(me.practice);
+      setModules(me.modules);
       const [cRes, pRes, calRes] = await Promise.all([
         api.get<{ clients: Client[] }>('/api/v1/clients'),
         api.get<{ patients: Patient[] }>('/api/v1/patients'),
@@ -91,6 +98,22 @@ export const App: React.FC = () => {
     setNewName('');
     setNotice('Karta nového zvířete byla předvyplněna. Paní veterinářka ji potvrdí při návštěvě.');
     await loadData();
+  };
+
+  const handleRequestVisit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.post('/api/v1/m02/visit-requests', {
+        patientId: patients[0]?.id,
+        preferredDate: reqDate,
+        priority: reqPrio,
+        reason: reqReason,
+      });
+      setReqReason('');
+      setNotice('Žádost o výjezd byla odeslána paní veterinářce ke schválení.');
+    } catch (err: any) {
+      setNotice(err?.message ?? 'Nepodařilo se odeslat žádost.');
+    }
   };
 
   if (!token || !user) {
@@ -226,6 +249,33 @@ export const App: React.FC = () => {
             <Button type="submit">Předvyplnit kartu</Button>
           </form>
         </Card>
+
+        {modules.M02 && (
+          <Card title="Požádat o výjezd paní veterinářky">
+            <form onSubmit={handleRequestVisit} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+              <div style={{ flex: '1 1 160px' }}>
+                <Field label="Preferované datum">
+                  <Input type="date" value={reqDate} onChange={(e) => setReqDate(e.target.value)} required />
+                </Field>
+              </div>
+              <div style={{ flex: '1 1 160px' }}>
+                <Field label="Naléhavost">
+                  <Select value={reqPrio} onChange={(e) => setReqPrio(e.target.value as any)}>
+                    <option value="normal">Běžné plánování</option>
+                    <option value="today">Dnes</option>
+                    <option value="urgent">Akutní stav</option>
+                  </Select>
+                </Field>
+              </div>
+              <div style={{ flex: '2 1 260px' }}>
+                <Field label="Důvod výjezdu">
+                  <Input value={reqReason} onChange={(e) => setReqReason(e.target.value)} placeholder="Např. očkování, kulhání…" required />
+                </Field>
+              </div>
+              <Button type="submit">Odeslat žádost</Button>
+            </form>
+          </Card>
+        )}
       </main>
     </div>
   );
