@@ -7,6 +7,7 @@
   "references": [
     { "path": "../../packages/shared-domain" },
     { "path": "../../packages/module-sdk" },
+    { "path": "../../packages/module-m01" },
     { "path": "../../packages/offline-sync" },
     { "path": "../../packages/ui" }
   ],
