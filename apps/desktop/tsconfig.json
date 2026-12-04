@@ -11,6 +11,7 @@
     { "path": "../../packages/module-m02" },
     { "path": "../../packages/module-m03" },
     { "path": "../../packages/module-m04" },
+    { "path": "../../packages/module-m11" },
     { "path": "../../packages/offline-sync" },
     { "path": "../../packages/ui" }
   ],

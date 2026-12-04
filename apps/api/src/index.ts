@@ -6,6 +6,7 @@ import { registerM01Module } from './modules/m01Visits.js';
 import { registerM02Module } from './modules/m02Calendars.js';
 import { registerM03Module } from './modules/m03Inventory.js';
 import { registerM04Module } from './modules/m04Billing.js';
+import { registerM11Module } from './modules/m11Ai.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -21,6 +22,7 @@ const { handler } = createVet360App({
     registerM02Module(db, bus, router);
     registerM03Module(db, bus, router);
     registerM04Module(db, bus, router);
+    registerM11Module(db, bus, router);
   },
 });
 const server = http.createServer(handler);

@@ -14,6 +14,7 @@
     "@vet360/module-m02": "*",
     "@vet360/module-m03": "*",
     "@vet360/module-m04": "*",
+    "@vet360/module-m11": "*",
     "@vet360/offline-sync": "*",
     "@vet360/ui": "*",
     "react": "^19.0.0",
