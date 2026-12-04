@@ -1,0 +1,32 @@
+# Vet360 – Průběh vývoje po modulárních větvích
+
+Větev `main` je ponechána čistě s dokumentací (`vetdokumentace.md` v2.8) a lokální zálohou ÚSKVBL dat (`data/usvkbl-vetmeds/`). Veškerý vývoj probíhá v samostatných modulových větvích slučovaných do `dev`.
+
+## Stav modulů a větví
+
+- [x] **`feat/core` → sloučeno do `dev`** (Jádro systému + 4 samostatné PWA aplikace + Webglobe PHP/MySQL schéma)
+  - `@vet360/shared-domain`: typy (multi-tenant `practiceId`), neměnné `UID` + QR URL, DPH/ceník, ochranné lhůty vč. off-label kaskády (28/7/7), SPAYD QR, česká typografie, 5 kategorií zvířat + ITIS taxonomie.
+  - `@vet360/module-sdk`: `EventBus` a `ModuleRegistry` pro striktní nezávislost modulů.
+  - `@vet360/offline-sync`: `OutboxQueue`, detekce konfliktů, AES-GCM šifrované koncepty.
+  - `@vet360/ui`: přepínatelné Design Tokeny (`brevo` výchozí vzdušný / `stripe` kompaktní), sdílené tabulky, QR karty, layouty.
+  - `@vet360/api` (Node 26 `node:sqlite`) + `backend-php/` (Webglobe PHP 8.3 + `schema.mysql.sql`): auth, vzdálené odhlášení ztraceného zařízení, ARES 2 lookup, 2 269 přípravků ÚSKVBL, 8vrstvý kalendář, export zálohy včetně samostatného `prohlizec.html`.
+  - 4 samostatné PWA aplikace: `apps/desktop` (5171), `apps/mobile` (5172), `apps/tablet` (5173), `apps/portal` (5174).
+- [ ] **`feat/m01-visits`** (Klinická dokumentace a návštěvy) – připravuje se
+- [ ] **`feat/m03-inventory`** (Sklad léčiv, šarže, Auto & ÚSKVBL) – čeká
+- [ ] **`feat/m04-billing`** (Účtenky, faktury, SPAYD QR, EET 2.0 & účetnictví) – čeká
+- [ ] **`feat/m02-calendars-routes`** (8vrstvý kalendář, dostupnost, schvalování & OSRM trasy) – čeká
+
+## Rychlé spuštění lokálně (po přepnutí na větev `dev`)
+1. `npm install` (pokud ještě neproběhlo)
+2. V jednom terminálu: `npm run dev:api` (REST API na `http://localhost:3001`)
+3. V dalším terminálu podle aplikace:
+   - Desktop: `npm run dev:desktop` (`http://localhost:5171`)
+   - Mobil: `npm run dev:mobile` (`http://localhost:5172`)
+   - Tablet: `npm run dev:tablet` (`http://localhost:5173`)
+   - Klientský portál: `npm run dev:portal` (`http://localhost:5174`)
+4. Demo účty (heslo pro všechny: `vet360-demo`):
+   - Veterinářka: `jana@vet360.cz`
+   - Asistentka: `sestra@vet360.cz`
+   - Účetní: `ucetni@vet360.cz`
+   - Klientský portál (majitelka): `klient@vet360.cz`
+   - Superadmin: `superadmin@vet360.cz`

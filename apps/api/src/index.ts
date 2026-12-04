@@ -1,0 +1,17 @@
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createVet360App } from './app.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+const dbPath = process.env.VET360_DB_PATH ?? path.join(repoRoot, '.local-data', 'vet360.sqlite');
+const usvkblDir = path.join(repoRoot, 'data', 'usvkbl-vetmeds');
+const port = Number(process.env.PORT ?? 3001);
+
+const { handler } = createVet360App({ dbPath, usvkblDir });
+const server = http.createServer(handler);
+
+server.listen(port, () => {
+  console.log(`Vet360 Core API běží na http://localhost:${port}`);
+});

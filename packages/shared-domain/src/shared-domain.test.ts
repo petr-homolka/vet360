@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyCzechTypography,
+  buildCzechSpaydQr,
+  buildPatientQrUrl,
+  buildPatientUid,
+  calculateDocumentTotals,
+  calculateWithdrawalDates,
+} from './index.js';
+
+describe('shared-domain core helpers', () => {
+  it('generates immutable patient UID and QR URL', () => {
+    const uid = buildPatientUid('kon', 2026, 42);
+    expect(uid).toBe('VET-KON-2600042');
+    expect(buildPatientQrUrl('https://vet360.cz/', uid)).toBe(
+      'https://vet360.cz/p/VET-KON-2600042'
+    );
+  });
+
+  it('calculates document totals for VAT payer and non-VAT payer', () => {
+    const items = [
+      {
+        code: 'VYJ-01',
+        name: 'Výjezd do 15 km',
+        itemType: 'VISIT_FEE' as const,
+        quantity: 1,
+        unit: 'výjezd',
+        unitPriceNet: 450,
+        vatRate: 21 as const,
+      },
+      {
+        code: 'MED-01',
+        name: 'Meloxidyl',
+        itemType: 'MEDICATION' as const,
+        quantity: 2,
+        unit: 'ml',
+        unitPriceNet: 100,
+        vatRate: 12 as const,
+      },
+    ];
+
+    const vatTotals = calculateDocumentTotals(items, true);
+    expect(vatTotals.totalNet).toBe(650);
+    expect(vatTotals.totalVat).toBe(118.5);
+    expect(vatTotals.totalGross).toBe(768.5);
+
+    const nonVatTotals = calculateDocumentTotals(items, false);
+    expect(nonVatTotals.totalVat).toBe(0);
+    expect(nonVatTotals.totalGross).toBe(650);
+  });
+
+  it('enforces EU 2019/6 cascade minimum withdrawal periods for off-label food-producing animals', () => {
+    expect(() =>
+      calculateWithdrawalDates({
+        visitDate: '2026-12-04',
+        isFoodProducing: true,
+        isOffLabel: true,
+        offLabelJustification: '',
+        daysMeat: 5,
+        daysMilk: 2,
+        daysEggs: 0,
+      })
+    ).toThrow();
+
+    const res = calculateWithdrawalDates({
+      visitDate: '2026-12-04',
+      isFoodProducing: true,
+      isOffLabel: true,
+      offLabelJustification: 'Jediná dostupná účinná látka pro kozu.',
+      daysMeat: 5,
+      daysMilk: 2,
+      daysEggs: 0,
+    });
+    expect(res.daysMeat).toBe(28);
+    expect(res.daysMilk).toBe(7);
+    expect(res.daysEggs).toBe(7);
+    expect(res.endDateMeat).toBe('2027-01-01');
+  });
+
+  it('returns zero withdrawals for non-food-producing animals', () => {
+    const res = calculateWithdrawalDates({
+      visitDate: '2026-12-04',
+      isFoodProducing: false,
+      isOffLabel: true,
+      daysMeat: 14,
+      daysMilk: 0,
+      daysEggs: 0,
+    });
+    expect(res.daysMeat).toBe(0);
+    expect(res.endDateMeat).toBeUndefined();
+  });
+
+  it('applies Czech non-breaking spaces and builds SPAYD QR', () => {
+    expect(applyCzechTypography('Výjezd k pacientovi s horečkou v sobotu')).toBe(
+      'Výjezd k\u00A0pacientovi s\u00A0horečkou v\u00A0sobotu'
+    );
+    expect(
+      buildCzechSpaydQr({
+        iban: 'CZ65 0800 0000 1920 0014 5399',
+        amountCzk: 768.5,
+        variableSymbol: '202600042',
+        message: 'Faktura č. 42',
+      })
+    ).toBe(
+      'SPD*1.0*ACC:CZ6508000000192000145399*AM:768.50*CC:CZK*X-VS:202600042*MSG:Faktura c. 42'
+    );
+  });
+});

@@ -1,0 +1,8 @@
+{
+  "name": "Vet360 Terén (Mobil)",
+  "short_name": "Vet360 Terén",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F9F8",
+  "theme_color": "#0B6E4F"
+}

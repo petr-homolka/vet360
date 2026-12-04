@@ -1,0 +1,205 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS practices (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  ico TEXT,
+  dic TEXT,
+  is_vat_payer INTEGER NOT NULL DEFAULT 1,
+  iban TEXT,
+  phone TEXT,
+  email TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS practice_modules (
+  practice_id TEXT NOT NULL,
+  module_id TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (practice_id, module_id),
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  client_id TEXT,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  practice_id TEXT NOT NULL,
+  device_label TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS locations (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  address TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
+);
+
+CREATE TABLE IF NOT EXISTS clients (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  ico TEXT,
+  dic TEXT,
+  farm_number TEXT,
+  billing_address_json TEXT NOT NULL,
+  field_address_json TEXT,
+  gps_lat REAL,
+  gps_lng REAL,
+  arrival_note TEXT,
+  phone TEXT NOT NULL,
+  email TEXT,
+  notes TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_clients_practice ON clients(practice_id);
+
+CREATE TABLE IF NOT EXISTS patients (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  uid TEXT NOT NULL UNIQUE,
+  qr_payload_url TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  is_food_producing INTEGER NOT NULL DEFAULT 0,
+  equine_passport_status TEXT NOT NULL DEFAULT 'NOT_APPLICABLE',
+  species_code TEXT NOT NULL,
+  species_name TEXT NOT NULL,
+  latin_name TEXT,
+  family_name TEXT,
+  itis_tsn TEXT,
+  breed TEXT,
+  sex TEXT NOT NULL DEFAULT 'UNKNOWN',
+  birth_date TEXT,
+  is_birth_date_approx INTEGER NOT NULL DEFAULT 0,
+  is_group INTEGER NOT NULL DEFAULT 0,
+  animal_count INTEGER NOT NULL DEFAULT 1,
+  group_or_location_tag TEXT,
+  external_ids_json TEXT NOT NULL DEFAULT '[]',
+  clinical_alerts_json TEXT NOT NULL DEFAULT '[]',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  husbandry_notes TEXT,
+  wildlife_origin_note TEXT,
+  wildlife_outcome TEXT,
+  owner_history_json TEXT NOT NULL DEFAULT '[]',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (practice_id) REFERENCES practices(id),
+  FOREIGN KEY (client_id) REFERENCES clients(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_patients_practice ON patients(practice_id);
+CREATE INDEX IF NOT EXISTS idx_patients_client ON patients(client_id);
+
+CREATE TABLE IF NOT EXISTS catalog_items (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  item_type TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  unit_price_net REAL NOT NULL,
+  vat_rate INTEGER NOT NULL DEFAULT 21,
+  uskvbl_preparation_id TEXT,
+  uskvbl_registration_number TEXT,
+  issue_class_name TEXT,
+  dispensing_mode TEXT,
+  active_substance TEXT,
+  atc_vet TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_catalog_practice ON catalog_items(practice_id);
+
+CREATE TABLE IF NOT EXISTS calendar_events (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  layer TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  start_at TEXT NOT NULL,
+  end_at TEXT NOT NULL,
+  all_day INTEGER NOT NULL DEFAULT 0,
+  client_id TEXT,
+  patient_id TEXT,
+  location_id TEXT,
+  assigned_user_id TEXT,
+  travel_minutes_before INTEGER,
+  priority TEXT,
+  status TEXT NOT NULL DEFAULT 'scheduled',
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_calendar_practice_start ON calendar_events(practice_id, start_at);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  actor_user_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_practice ON audit_logs(practice_id, created_at);
+
+-- Official Czech USKVBL veterinary medicine registry tables (platform-level)
+CREATE TABLE IF NOT EXISTS uskvbl_preparations (
+  preparation_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  registration_number TEXT,
+  holder_name TEXT,
+  registration_date TEXT,
+  spc_id TEXT,
+  spc_extension TEXT,
+  target_species_json TEXT NOT NULL DEFAULT '[]',
+  substances_json TEXT NOT NULL DEFAULT '[]',
+  atc_json TEXT NOT NULL DEFAULT '[]',
+  cancelled_info TEXT
+);
+
+CREATE TABLE IF NOT EXISTS uskvbl_packages (
+  package_code TEXT PRIMARY KEY,
+  preparation_id TEXT NOT NULL,
+  package_size TEXT,
+  issue_class_id TEXT,
+  issue_class_name TEXT,
+  package_invalid_date TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_uskvbl_prep_name ON uskvbl_preparations(name);
+CREATE INDEX IF NOT EXISTS idx_uskvbl_pkg_prep ON uskvbl_packages(preparation_id);
