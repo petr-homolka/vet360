@@ -13,8 +13,9 @@ Větev `main` je ponechána čistě s dokumentací (`vetdokumentace.md` v2.8) a 
   - 4 samostatné PWA aplikace: `apps/desktop` (5171), `apps/mobile` (5172), `apps/tablet` (5173), `apps/portal` (5174).
 - [x] **`feat/m01-visits` → sloučeno do `dev`** (Klinická dokumentace a návštěvy: SOAP, případy, dávkování, fronta zmeškaných kontrol, marný výjezd, dvouvrstvé šablony rad, soukromé poznámky skryté v portálu, emituje `visit.confirmed`)
 - [x] **`feat/m03-inventory` → sloučeno do `dev`** (Sklad léčiv, šarže, Auto & ÚSKVBL: blokace prošlých šarží a otevřených lahviček, ochranné lhůty vč. off-label kaskády 28/7/7, převodky do Auta, léková kniha, automatický odečet přes EventBus při potvrzení návštěvy)
-- [ ] **`feat/m04-billing`** (Účtenky, faktury, SPAYD QR, EET 2.0 & účetnictví) – probíhá
-- [ ] **`feat/m02-calendars-routes`** (8vrstvý kalendář, dostupnost, schvalování & OSRM trasy) – čeká
+- [x] **`feat/m04-billing` → sloučeno do `dev`** (Účtenky, faktury, SPAYD QR, EET 2.0 vč. offline fronty a EET OFF, párování banky dle VS, export CSV a Pohoda XML)
+- [ ] **`feat/m02-calendars-routes`** (8vrstvý kalendář, dostupnost, schvalování & OSRM trasy) – probíhá
+- [ ] **`feat/m11-ai-assistant`** (Vypínatelný AI asistent: diktování, AI příjem z fotky krabičky/dodáku, import zpráv) – čeká
 
 ## Rychlé spuštění lokálně (po přepnutí na větev `dev`)
 1. `npm install` (pokud ještě neproběhlo)
