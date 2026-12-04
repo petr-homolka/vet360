@@ -1,0 +1,50 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export function openDatabase(dbPath: string): DatabaseSync {
+  if (dbPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  }
+  const db = new DatabaseSync(dbPath);
+  if (dbPath !== ':memory:') {
+    db.exec('PRAGMA journal_mode = WAL;');
+  }
+  db.exec('PRAGMA foreign_keys = ON;');
+
+  const coreSql = fs.readFileSync(path.join(__dirname, 'schema.sqlite.sql'), 'utf8');
+  db.exec(coreSql);
+  return db;
+}
+
+export function writeAuditLog(
+  db: DatabaseSync,
+  entry: {
+    practiceId: string;
+    actorUserId: string;
+    actorName: string;
+    entityType: string;
+    entityId: string;
+    action: string;
+    summary: string;
+  }
+): void {
+  const id = `aud_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  db.prepare(
+    `INSERT INTO audit_logs (id, practice_id, actor_user_id, actor_name, entity_type, entity_id, action, summary, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    entry.practiceId,
+    entry.actorUserId,
+    entry.actorName,
+    entry.entityType,
+    entry.entityId,
+    entry.action,
+    entry.summary,
+    new Date().toISOString()
+  );
+}

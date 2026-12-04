@@ -1,0 +1,658 @@
+import type { DatabaseSync } from 'node:sqlite';
+import {
+  buildPatientQrUrl,
+  buildPatientUid,
+  type Client,
+  type ModuleId,
+  type Patient,
+  type PracticeModuleFlags,
+} from '@vet360/shared-domain';
+import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
+import {
+  createSession,
+  revokeAllUserSessions,
+  verifyPassword,
+} from '../auth.js';
+import { writeAuditLog } from '../db/connection.js';
+import {
+  requireAuth,
+  requireClinicalStaff,
+  requireStaff,
+  sendJson,
+  type ApiRouter,
+} from '../router.js';
+import { buildStandaloneProhlizecHtml } from '../backupViewer.js';
+
+function mapClientRow(row: Record<string, unknown>): Client {
+  return {
+    id: String(row.id),
+    practiceId: String(row.practice_id),
+    type: row.type as Client['type'],
+    displayName: String(row.display_name),
+    ico: row.ico ? String(row.ico) : undefined,
+    dic: row.dic ? String(row.dic) : undefined,
+    farmNumber: row.farm_number ? String(row.farm_number) : undefined,
+    billingAddress: JSON.parse(String(row.billing_address_json)),
+    fieldAddress: row.field_address_json ? JSON.parse(String(row.field_address_json)) : undefined,
+    gpsLat: row.gps_lat !== null && row.gps_lat !== undefined ? Number(row.gps_lat) : undefined,
+    gpsLng: row.gps_lng !== null && row.gps_lng !== undefined ? Number(row.gps_lng) : undefined,
+    arrivalNote: row.arrival_note ? String(row.arrival_note) : undefined,
+    phone: String(row.phone),
+    email: row.email ? String(row.email) : undefined,
+    notes: row.notes ? String(row.notes) : undefined,
+    isActive: Boolean(row.is_active),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+function mapPatientRow(row: Record<string, unknown>): Patient {
+  return {
+    id: String(row.id),
+    practiceId: String(row.practice_id),
+    uid: String(row.uid),
+    qrPayloadUrl: String(row.qr_payload_url),
+    clientId: String(row.client_id),
+    name: String(row.name),
+    category: row.category as Patient['category'],
+    isFoodProducing: Boolean(row.is_food_producing),
+    equinePassportStatus: row.equine_passport_status as Patient['equinePassportStatus'],
+    speciesCode: String(row.species_code),
+    speciesName: String(row.species_name),
+    latinName: row.latin_name ? String(row.latin_name) : undefined,
+    familyName: row.family_name ? String(row.family_name) : undefined,
+    itisTsn: row.itis_tsn ? String(row.itis_tsn) : undefined,
+    breed: row.breed ? String(row.breed) : undefined,
+    sex: row.sex as Patient['sex'],
+    birthDate: row.birth_date ? String(row.birth_date) : undefined,
+    isBirthDateApprox: Boolean(row.is_birth_date_approx),
+    isGroup: Boolean(row.is_group),
+    animalCount: Number(row.animal_count),
+    groupOrLocationTag: row.group_or_location_tag ? String(row.group_or_location_tag) : undefined,
+    externalIds: JSON.parse(String(row.external_ids_json)),
+    clinicalAlerts: JSON.parse(String(row.clinical_alerts_json)),
+    tags: JSON.parse(String(row.tags_json)),
+    husbandryNotes: row.husbandry_notes ? String(row.husbandry_notes) : undefined,
+    wildlifeOriginNote: row.wildlife_origin_note ? String(row.wildlife_origin_note) : undefined,
+    wildlifeOutcome: row.wildlife_outcome ? String(row.wildlife_outcome) : undefined,
+    ownerHistory: JSON.parse(String(row.owner_history_json)),
+    isActive: Boolean(row.is_active),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export function getPracticeModules(db: DatabaseSync, practiceId: string): PracticeModuleFlags {
+  const rows = db
+    .prepare('SELECT module_id, enabled FROM practice_modules WHERE practice_id = ?')
+    .all(practiceId) as Array<{ module_id: ModuleId; enabled: number }>;
+  const flags: PracticeModuleFlags = { ...DEFAULT_MODULE_FLAGS };
+  for (const r of rows) {
+    flags[r.module_id] = Boolean(r.enabled);
+  }
+  return flags;
+}
+
+export function registerCoreRoutes(router: ApiRouter): void {
+  // Health
+  router.add('GET', '/api/v1/health', ({ res }) => {
+    sendJson(res, 200, { ok: true, service: 'vet360-api', version: '0.1.0' });
+  });
+
+  // Auth
+  router.add('POST', '/api/v1/auth/login', ({ db, body, res }) => {
+    const payload = (body ?? {}) as { email?: string; password?: string; deviceLabel?: string };
+    const email = payload.email?.trim().toLowerCase();
+    const password = payload.password ?? '';
+    if (!email || !password) {
+      return sendJson(res, 400, { error: 'Zadejte e-mail a heslo.' });
+    }
+    const user = db
+      .prepare('SELECT * FROM users WHERE LOWER(email) = ? AND is_active = 1')
+      .get(email) as
+      | {
+          id: string;
+          practice_id: string;
+          client_id: string | null;
+          email: string;
+          password_hash: string;
+          full_name: string;
+          role: string;
+        }
+      | undefined;
+
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      return sendJson(res, 401, { error: 'Neplatný e-mail nebo heslo.' });
+    }
+
+    const token = createSession(db, user, payload.deviceLabel ?? 'web');
+    const modules = getPracticeModules(db, user.practice_id);
+    const practice = db
+      .prepare('SELECT * FROM practices WHERE id = ?')
+      .get(user.practice_id);
+
+    sendJson(res, 200, {
+      token,
+      user: {
+        id: user.id,
+        practiceId: user.practice_id,
+        clientId: user.client_id ?? undefined,
+        email: user.email,
+        fullName: user.full_name,
+        role: user.role,
+      },
+      practice,
+      modules,
+    });
+  });
+
+  router.add('GET', '/api/v1/auth/me', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const modules = getPracticeModules(ctx.db, s.practiceId);
+    const practice = ctx.db
+      .prepare('SELECT * FROM practices WHERE id = ?')
+      .get(s.practiceId);
+    sendJson(ctx.res, 200, { user: s, practice, modules });
+  });
+
+  router.add('POST', '/api/v1/auth/logout', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    ctx.db.prepare('DELETE FROM sessions WHERE token = ?').run(s.token);
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  router.add('POST', '/api/v1/auth/revoke-all', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const revoked = revokeAllUserSessions(ctx.db, s.userId);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'session',
+      entityId: s.userId,
+      action: 'REVOKE_ALL_SESSIONS',
+      summary: `Vzdáleně odhlášena všechna zařízení (${revoked} relací).`,
+    });
+    sendJson(ctx.res, 200, { ok: true, revokedCount: revoked });
+  });
+
+  // Modules & Locations
+  router.add('GET', '/api/v1/modules', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    sendJson(ctx.res, 200, { modules: getPracticeModules(ctx.db, s.practiceId) });
+  });
+
+  router.add('PATCH', '/api/v1/modules', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Pouze správce praxe nebo Superadmin může měnit moduly.' });
+    }
+    const patch = (ctx.body ?? {}) as Partial<Record<ModuleId, boolean>>;
+    const now = new Date().toISOString();
+    const stmt = ctx.db.prepare(
+      `INSERT INTO practice_modules (practice_id, module_id, enabled, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(practice_id, module_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at`
+    );
+    for (const [modId, val] of Object.entries(patch)) {
+      if (typeof val === 'boolean') {
+        stmt.run(s.practiceId, modId, val ? 1 : 0, now);
+      }
+    }
+    const updated = getPracticeModules(ctx.db, s.practiceId);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'practice_modules',
+      entityId: s.practiceId,
+      action: 'UPDATE_MODULES',
+      summary: `Upraveno nastavení modulů: ${JSON.stringify(patch)}`,
+    });
+    sendJson(ctx.res, 200, { modules: updated });
+  });
+
+  router.add('GET', '/api/v1/locations', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const rows = ctx.db
+      .prepare('SELECT * FROM locations WHERE practice_id = ? AND is_active = 1')
+      .all(s.practiceId);
+    sendJson(ctx.res, 200, { locations: rows });
+  });
+
+  // Clients
+  router.add('GET', '/api/v1/clients', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role === 'client_portal') {
+      const row = ctx.db
+        .prepare('SELECT * FROM clients WHERE practice_id = ? AND id = ? AND is_active = 1')
+        .get(s.practiceId, s.clientId ?? '') as Record<string, unknown> | undefined;
+      return sendJson(ctx.res, 200, { clients: row ? [mapClientRow(row)] : [] });
+    }
+    const rows = ctx.db
+      .prepare('SELECT * FROM clients WHERE practice_id = ? AND is_active = 1 ORDER BY display_name')
+      .all(s.practiceId) as Record<string, unknown>[];
+    sendJson(ctx.res, 200, { clients: rows.map(mapClientRow) });
+  });
+
+  router.add('POST', '/api/v1/clients', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as Partial<Client>;
+    if (!b.displayName?.trim() || !b.phone?.trim()) {
+      return sendJson(resOr400(ctx.res), 400, { error: 'Jméno/název klienta a telefon jsou povinné.' });
+    }
+    const id = `cli_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+    const billing = b.billingAddress ?? { street: '', city: '', zip: '', country: 'CZ' };
+    ctx.db
+      .prepare(
+        `INSERT INTO clients (id, practice_id, type, display_name, ico, dic, farm_number, billing_address_json, field_address_json, gps_lat, gps_lng, arrival_note, phone, email, notes, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+      )
+      .run(
+        id,
+        s.practiceId,
+        b.type ?? 'person',
+        b.displayName.trim(),
+        b.ico ?? null,
+        b.dic ?? null,
+        b.farmNumber ?? null,
+        JSON.stringify(billing),
+        b.fieldAddress ? JSON.stringify(b.fieldAddress) : null,
+        b.gpsLat ?? null,
+        b.gpsLng ?? null,
+        b.arrivalNote ?? null,
+        b.phone.trim(),
+        b.email ?? null,
+        b.notes ?? null,
+        now,
+        now
+      );
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'client',
+      entityId: id,
+      action: 'CREATE_CLIENT',
+      summary: `Založen klient ${b.displayName.trim()}`,
+    });
+
+    const created = ctx.db.prepare('SELECT * FROM clients WHERE id = ?').get(id) as Record<string, unknown>;
+    sendJson(ctx.res, 201, { client: mapClientRow(created) });
+  });
+
+  // ARES 2 lookup (real Czech Ministry of Finance endpoint with safe offline fallback)
+  router.add('GET', '/api/v1/ares/:ico', async (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const ico = (ctx.params.ico ?? '').replace(/\D/g, '');
+    if (ico.length !== 8) {
+      return sendJson(ctx.res, 400, { error: 'IČO musí mít přesně 8 číslic.' });
+    }
+    try {
+      const resp = await fetch(
+        `https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/${ico}`,
+        { signal: AbortSignal.timeout(4000) }
+      );
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          obchodniJmeno?: string;
+          dic?: string;
+          sidlo?: { nazevUlice?: string; cisloDomovni?: number; nazevObce?: string; psc?: number };
+        };
+        return sendJson(ctx.res, 200, {
+          source: 'ares2-live',
+          ico,
+          displayName: data.obchodniJmeno ?? '',
+          dic: data.dic,
+          address: {
+            street: [data.sidlo?.nazevUlice, data.sidlo?.cisloDomovni].filter(Boolean).join(' '),
+            city: data.sidlo?.nazevObce ?? '',
+            zip: data.sidlo?.psc ? String(data.sidlo.psc) : '',
+            country: 'CZ',
+          },
+        });
+      }
+    } catch {
+      // Fallback when offline
+    }
+    sendJson(ctx.res, 200, {
+      source: 'offline-fallback',
+      ico,
+      displayName: `Subjekt IČO ${ico} (doplnit ručně – offline)`,
+      address: { street: '', city: '', zip: '', country: 'CZ' },
+    });
+  });
+
+  // Patients
+  router.add('GET', '/api/v1/patients', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const q = (ctx.query.get('q') ?? '').trim().toLowerCase();
+    let rows: Record<string, unknown>[];
+    if (s.role === 'client_portal') {
+      rows = ctx.db
+        .prepare('SELECT * FROM patients WHERE practice_id = ? AND client_id = ? AND is_active = 1 ORDER BY name')
+        .all(s.practiceId, s.clientId ?? '') as Record<string, unknown>[];
+    } else {
+      rows = ctx.db
+        .prepare('SELECT * FROM patients WHERE practice_id = ? AND is_active = 1 ORDER BY name')
+        .all(s.practiceId) as Record<string, unknown>[];
+    }
+    let patients = rows.map(mapPatientRow);
+    if (q) {
+      patients = patients.filter((p) =>
+        [p.uid, p.name, p.speciesName, p.latinName ?? '', JSON.stringify(p.externalIds)]
+          .join(' ')
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+    sendJson(ctx.res, 200, { patients });
+  });
+
+  router.add('GET', '/api/v1/patients/by-uid/:uid', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const row = ctx.db
+      .prepare('SELECT * FROM patients WHERE practice_id = ? AND uid = ?')
+      .get(s.practiceId, ctx.params.uid) as Record<string, unknown> | undefined;
+    if (!row) return sendJson(ctx.res, 404, { error: 'Pacient s tímto UID nebyl nalezen.' });
+    const patient = mapPatientRow(row);
+    if (s.role === 'client_portal' && patient.clientId !== s.clientId) {
+      return sendJson(ctx.res, 403, { error: 'Přístup k cizímu zvířeti je zakázán.' });
+    }
+    sendJson(ctx.res, 200, { patient });
+  });
+
+  router.add('POST', '/api/v1/patients', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as Partial<Patient>;
+    const effectiveClientId = s.role === 'client_portal' ? s.clientId : b.clientId;
+    if (!effectiveClientId || !b.name?.trim() || !b.speciesCode || !b.speciesName) {
+      return sendJson(ctx.res, 400, { error: 'Chybí majitel, jméno nebo druh zvířete.' });
+    }
+
+    const clientRow = ctx.db
+      .prepare('SELECT id, display_name FROM clients WHERE id = ? AND practice_id = ?')
+      .get(effectiveClientId, s.practiceId) as { id: string; display_name: string } | undefined;
+    if (!clientRow) {
+      return sendJson(ctx.res, 404, { error: 'Majitel v této praxi neexistuje.' });
+    }
+
+    const countRow = ctx.db
+      .prepare('SELECT COUNT(*) AS cnt FROM patients WHERE practice_id = ?')
+      .get(s.practiceId) as { cnt: number };
+
+    const seq = countRow.cnt + 1;
+    const year = new Date().getUTCFullYear();
+    const uid = buildPatientUid(b.speciesCode, year, seq);
+    const qrPayloadUrl = buildPatientQrUrl('https://vet360.cz', uid);
+    const id = `pat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+
+    ctx.db
+      .prepare(
+        `INSERT INTO patients
+         (id, practice_id, uid, qr_payload_url, client_id, name, category, is_food_producing, equine_passport_status, species_code, species_name, latin_name, family_name, itis_tsn, breed, sex, birth_date, is_birth_date_approx, is_group, animal_count, group_or_location_tag, external_ids_json, clinical_alerts_json, tags_json, husbandry_notes, wildlife_origin_note, wildlife_outcome, owner_history_json, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+      )
+      .run(
+        id,
+        s.practiceId,
+        uid,
+        qrPayloadUrl,
+        effectiveClientId,
+        b.name.trim(),
+        b.category ?? 'COMPANION',
+        b.isFoodProducing ? 1 : 0,
+        b.equinePassportStatus ?? 'NOT_APPLICABLE',
+        b.speciesCode.toUpperCase(),
+        b.speciesName,
+        b.latinName ?? null,
+        b.familyName ?? null,
+        b.itisTsn ?? null,
+        b.breed ?? null,
+        b.sex ?? 'UNKNOWN',
+        b.birthDate ?? null,
+        b.isBirthDateApprox ? 1 : 0,
+        b.isGroup ? 1 : 0,
+        b.animalCount ?? 1,
+        b.groupOrLocationTag ?? null,
+        JSON.stringify(b.externalIds ?? []),
+        JSON.stringify(b.clinicalAlerts ?? []),
+        JSON.stringify(b.tags ?? []),
+        b.husbandryNotes ?? null,
+        b.wildlifeOriginNote ?? null,
+        b.wildlifeOutcome ?? null,
+        JSON.stringify([{ clientId: effectiveClientId, clientName: clientRow.display_name, fromDate: now.slice(0, 10) }]),
+        now,
+        now
+      );
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'patient',
+      entityId: id,
+      action: s.role === 'client_portal' ? 'CLIENT_PREFILL_PATIENT' : 'CREATE_PATIENT',
+      summary: `Založen pacient ${b.name.trim()} (${uid})`,
+    });
+
+    const created = ctx.db.prepare('SELECT * FROM patients WHERE id = ?').get(id) as Record<string, unknown>;
+    sendJson(ctx.res, 201, { patient: mapPatientRow(created) });
+  });
+
+  // Catalog + USKVBL search
+  router.add('GET', '/api/v1/catalog', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const rows = ctx.db
+      .prepare('SELECT * FROM catalog_items WHERE practice_id = ? AND is_active = 1 ORDER BY item_type, name')
+      .all(s.practiceId) as Array<Record<string, unknown>>;
+    const items = rows.map((r) => ({
+      id: String(r.id),
+      practiceId: String(r.practice_id),
+      code: String(r.code),
+      name: String(r.name),
+      itemType: String(r.item_type),
+      unit: String(r.unit),
+      unitPriceNet: Number(r.unit_price_net),
+      vatRate: Number(r.vat_rate),
+      uskvblPreparationId: r.uskvbl_preparation_id ? String(r.uskvbl_preparation_id) : undefined,
+      uskvblRegistrationNumber: r.uskvbl_registration_number ? String(r.uskvbl_registration_number) : undefined,
+      issueClassName: r.issue_class_name ? String(r.issue_class_name) : undefined,
+      dispensingMode: r.dispensing_mode ? String(r.dispensing_mode) : undefined,
+      activeSubstance: r.active_substance ? String(r.active_substance) : undefined,
+      atcVet: r.atc_vet ? String(r.atc_vet) : undefined,
+      isActive: Boolean(r.is_active),
+      updatedAt: String(r.updated_at),
+    }));
+    sendJson(ctx.res, 200, { items });
+  });
+
+  router.add('GET', '/api/v1/uskvbl/search', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const q = (ctx.query.get('q') ?? '').trim();
+    if (!q) return sendJson(ctx.res, 200, { preparations: [] });
+    const rows = ctx.db
+      .prepare(
+        `SELECT * FROM uskvbl_preparations
+         WHERE LOWER(name) LIKE ? OR LOWER(substances_json) LIKE ? OR registration_number LIKE ?
+         ORDER BY name LIMIT 25`
+      )
+      .all(`%${q.toLowerCase()}%`, `%${q.toLowerCase()}%`, `%${q}%`) as Array<Record<string, unknown>>;
+
+    const preparations = rows.map((r) => {
+      const pkgs = ctx.db
+        .prepare('SELECT * FROM uskvbl_packages WHERE preparation_id = ? LIMIT 10')
+        .all(String(r.preparation_id));
+      return {
+        preparationId: String(r.preparation_id),
+        name: String(r.name),
+        registrationNumber: r.registration_number ? String(r.registration_number) : undefined,
+        holderName: r.holder_name ? String(r.holder_name) : undefined,
+        targetSpecies: JSON.parse(String(r.target_species_json)),
+        substances: JSON.parse(String(r.substances_json)),
+        atc: JSON.parse(String(r.atc_json)),
+        cancelledInfo: r.cancelled_info ? String(r.cancelled_info) : undefined,
+        packages: pkgs,
+      };
+    });
+    sendJson(ctx.res, 200, { preparations });
+  });
+
+  // Calendar events (Core timeline)
+  router.add('GET', '/api/v1/calendar', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    let rows: Array<Record<string, unknown>>;
+    if (s.role === 'client_portal') {
+      rows = ctx.db
+        .prepare(
+          `SELECT * FROM calendar_events WHERE practice_id = ? AND client_id = ? ORDER BY start_at ASC`
+        )
+        .all(s.practiceId, s.clientId ?? '') as Array<Record<string, unknown>>;
+    } else {
+      rows = ctx.db
+        .prepare(`SELECT * FROM calendar_events WHERE practice_id = ? ORDER BY start_at ASC`)
+        .all(s.practiceId) as Array<Record<string, unknown>>;
+    }
+    const events = rows.map((r) => ({
+      id: String(r.id),
+      practiceId: String(r.practice_id),
+      layer: String(r.layer),
+      title: String(r.title),
+      description: r.description ? String(r.description) : undefined,
+      startAt: String(r.start_at),
+      endAt: String(r.end_at),
+      allDay: Boolean(r.all_day),
+      clientId: r.client_id ? String(r.client_id) : undefined,
+      patientId: r.patient_id ? String(r.patient_id) : undefined,
+      locationId: r.location_id ? String(r.location_id) : undefined,
+      assignedUserId: r.assigned_user_id ? String(r.assigned_user_id) : undefined,
+      travelMinutesBefore: r.travel_minutes_before !== null ? Number(r.travel_minutes_before) : undefined,
+      priority: r.priority ? String(r.priority) : undefined,
+      status: String(r.status),
+      createdAt: String(r.created_at),
+    }));
+    sendJson(ctx.res, 200, { events });
+  });
+
+  router.add('POST', '/api/v1/calendar', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as {
+      layer?: string;
+      title?: string;
+      description?: string;
+      startAt?: string;
+      endAt?: string;
+      allDay?: boolean;
+      clientId?: string;
+      patientId?: string;
+      travelMinutesBefore?: number;
+      priority?: string;
+    };
+    if (!b.title?.trim() || !b.startAt || !b.endAt) {
+      return sendJson(ctx.res, 400, { error: 'Název, začátek a konec události jsou povinné.' });
+    }
+    const id = `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+    ctx.db
+      .prepare(
+        `INSERT INTO calendar_events
+         (id, practice_id, layer, title, description, start_at, end_at, all_day, client_id, patient_id, location_id, assigned_user_id, travel_minutes_before, priority, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'loc_van', ?, ?, ?, 'scheduled', ?)`
+      )
+      .run(
+        id,
+        s.practiceId,
+        b.layer ?? 'vet_work',
+        b.title.trim(),
+        b.description ?? null,
+        b.startAt,
+        b.endAt,
+        b.allDay ? 1 : 0,
+        b.clientId ?? null,
+        b.patientId ?? null,
+        s.userId,
+        b.travelMinutesBefore ?? null,
+        b.priority ?? 'normal',
+        now
+      );
+    const created = ctx.db.prepare('SELECT * FROM calendar_events WHERE id = ?').get(id);
+    sendJson(ctx.res, 201, { event: created });
+  });
+
+  // Audit logs
+  router.add('GET', '/api/v1/audit-logs', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const rows = ctx.db
+      .prepare('SELECT * FROM audit_logs WHERE practice_id = ? ORDER BY created_at DESC LIMIT 200')
+      .all(s.practiceId);
+    sendJson(ctx.res, 200, { logs: rows });
+  });
+
+  // Practice backup export (JSON + standalone offline prohlizec.html)
+  router.add('GET', '/api/v1/backup/export', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Export zálohy smí stáhnout pouze správce praxe.' });
+    }
+    const practice = ctx.db.prepare('SELECT * FROM practices WHERE id = ?').get(s.practiceId);
+    const clients = (
+      ctx.db.prepare('SELECT * FROM clients WHERE practice_id = ?').all(s.practiceId) as Record<string, unknown>[]
+    ).map(mapClientRow);
+    const patients = (
+      ctx.db.prepare('SELECT * FROM patients WHERE practice_id = ?').all(s.practiceId) as Record<string, unknown>[]
+    ).map(mapPatientRow);
+    const catalogItems = ctx.db
+      .prepare('SELECT * FROM catalog_items WHERE practice_id = ?')
+      .all(s.practiceId);
+    const calendarEvents = ctx.db
+      .prepare('SELECT * FROM calendar_events WHERE practice_id = ?')
+      .all(s.practiceId);
+
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      practice,
+      clients,
+      patients,
+      catalogItems,
+      calendarEvents,
+    };
+
+    const prohlizecHtml = buildStandaloneProhlizecHtml(payload);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'backup',
+      entityId: s.practiceId,
+      action: 'EXPORT_PRACTICE_BACKUP',
+      summary: `Exportována záloha praxe (${clients.length} klientů, ${patients.length} pacientů).`,
+    });
+
+    sendJson(ctx.res, 200, { payload, prohlizecHtml });
+  });
+}
+
+function resOr400<T>(res: T): T {
+  return res;
+}
