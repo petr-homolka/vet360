@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createVet360App } from './app.js';
 import { registerM01Module } from './modules/m01Visits.js';
+import { registerM02Module } from './modules/m02Calendars.js';
 import { registerM03Module } from './modules/m03Inventory.js';
 import { registerM04Module } from './modules/m04Billing.js';
 
@@ -17,6 +18,7 @@ const { handler } = createVet360App({
   usvkblDir,
   registerModules: (db, bus, router) => {
     registerM01Module(db, bus, router);
+    registerM02Module(db, bus, router);
     registerM03Module(db, bus, router);
     registerM04Module(db, bus, router);
   },

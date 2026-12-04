@@ -15,6 +15,7 @@ import {
 } from '@vet360/shared-domain';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import { VisitsWorkspace } from '@vet360/module-m01';
+import { CalendarRoutesWorkspace } from '@vet360/module-m02';
 import { InventoryWorkspace } from '@vet360/module-m03';
 import { BillingWorkspace } from '@vet360/module-m04';
 import { OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
@@ -203,6 +204,7 @@ export const App: React.FC = () => {
   const navItems: NavItem[] = [
     { id: 'dashboard', label: 'Přehled dne' },
     ...(modules.M01 ? [{ id: 'm01', label: 'Klinické návštěvy' }] : []),
+    ...(modules.M02 ? [{ id: 'm02', label: 'Kalendáře & Trasy' }] : []),
     ...(modules.M03 ? [{ id: 'm03', label: 'Sklad léčiv & Auto' }] : []),
     ...(modules.M04 ? [{ id: 'm04', label: 'Doklady & EET 2.0' }] : []),
     { id: 'clients', label: 'Klienti a farmy', badge: clients.length },
@@ -304,6 +306,14 @@ export const App: React.FC = () => {
       )}
 
       {tab === 'm01' && modules.M01 && <VisitsWorkspace api={api} patients={patients} />}
+      {tab === 'm02' && modules.M02 && (
+        <CalendarRoutesWorkspace
+          api={api}
+          clients={clients}
+          calendar={calendar}
+          onRefreshCore={loadData}
+        />
+      )}
       {tab === 'm03' && modules.M03 && <InventoryWorkspace api={api} patients={patients} />}
       {tab === 'm04' && modules.M04 && (
         <BillingWorkspace api={api} clients={clients} patients={patients} catalog={catalog} />

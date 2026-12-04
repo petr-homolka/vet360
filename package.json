@@ -13,7 +13,7 @@
     "dev:mobile": "npm --workspace=@vet360/mobile run dev",
     "dev:tablet": "npm --workspace=@vet360/tablet run dev",
     "dev:portal": "npm --workspace=@vet360/portal run dev",
-    "typecheck": "tsc -b packages/shared-domain packages/module-sdk packages/offline-sync packages/ui packages/module-m01 packages/module-m03 packages/module-m04 apps/api apps/desktop apps/mobile apps/tablet apps/portal",
+    "typecheck": "tsc -b packages/shared-domain packages/module-sdk packages/offline-sync packages/ui packages/module-m01 packages/module-m02 packages/module-m03 packages/module-m04 apps/api apps/desktop apps/mobile apps/tablet apps/portal",
     "test": "vitest run",
     "build": "npm --workspace=@vet360/desktop run build && npm --workspace=@vet360/mobile run build && npm --workspace=@vet360/tablet run build && npm --workspace=@vet360/portal run build"
   },
