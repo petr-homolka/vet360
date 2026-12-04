@@ -8,7 +8,8 @@
   "references": [
     { "path": "../../packages/shared-domain" },
     { "path": "../../packages/module-sdk" },
-    { "path": "../../packages/module-m02" }
+    { "path": "../../packages/module-m02" },
+    { "path": "../../packages/module-m11" }
   ],
   "include": ["src/**/*"]
 }

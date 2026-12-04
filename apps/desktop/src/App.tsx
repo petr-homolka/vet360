@@ -18,6 +18,7 @@ import { VisitsWorkspace } from '@vet360/module-m01';
 import { CalendarRoutesWorkspace } from '@vet360/module-m02';
 import { InventoryWorkspace } from '@vet360/module-m03';
 import { BillingWorkspace } from '@vet360/module-m04';
+import { AiAssistantWorkspace } from '@vet360/module-m11';
 import { OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
 import {
   Badge,
@@ -207,6 +208,7 @@ export const App: React.FC = () => {
     ...(modules.M02 ? [{ id: 'm02', label: 'Kalendáře & Trasy' }] : []),
     ...(modules.M03 ? [{ id: 'm03', label: 'Sklad léčiv & Auto' }] : []),
     ...(modules.M04 ? [{ id: 'm04', label: 'Doklady & EET 2.0' }] : []),
+    ...(modules.M11 ? [{ id: 'm11', label: 'AI asistent' }] : []),
     { id: 'clients', label: 'Klienti a farmy', badge: clients.length },
     { id: 'patients', label: 'Katalog zvířat', badge: patients.length },
     { id: 'catalog', label: 'Ceník & ÚSKVBL', badge: catalog.length },
@@ -318,6 +320,7 @@ export const App: React.FC = () => {
       {tab === 'm04' && modules.M04 && (
         <BillingWorkspace api={api} clients={clients} patients={patients} catalog={catalog} />
       )}
+      {tab === 'm11' && modules.M11 && <AiAssistantWorkspace api={api} patients={patients} />}
 
       {tab === 'clients' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
