@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS patients (
   wildlife_origin_note TEXT,
   wildlife_outcome TEXT,
   owner_history_json TEXT NOT NULL DEFAULT '[]',
+  custom_tabs_json TEXT NOT NULL DEFAULT '[]',
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,

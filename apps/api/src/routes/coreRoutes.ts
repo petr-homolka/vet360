@@ -7,6 +7,7 @@ import {
   type ModuleId,
   type Patient,
   type PatientCategory,
+  type PatientCustomTab,
   type PracticeModuleFlags,
 } from '@vet360/shared-domain';
 import {
@@ -84,6 +85,7 @@ function mapPatientRow(row: Record<string, unknown>): Patient {
     wildlifeOriginNote: row.wildlife_origin_note ? String(row.wildlife_origin_note) : undefined,
     wildlifeOutcome: row.wildlife_outcome ? String(row.wildlife_outcome) : undefined,
     ownerHistory: JSON.parse(String(row.owner_history_json)),
+    customTabs: row.custom_tabs_json ? JSON.parse(String(row.custom_tabs_json)) : [],
     isActive: Boolean(row.is_active),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -477,6 +479,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
       husbandryNotes: string | null;
       wildlifeOriginNote: string | null;
       clinicalAlerts: ClinicalAlert[];
+      customTabs: PatientCustomTab[];
       breed: string | null;
       name: string;
     }>;
@@ -510,12 +513,15 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const nextAlertsJson = Array.isArray(b.clinicalAlerts)
       ? JSON.stringify(b.clinicalAlerts)
       : String(existing.clinical_alerts_json);
+    const nextCustomTabsJson = Array.isArray(b.customTabs)
+      ? JSON.stringify(b.customTabs)
+      : String(existing.custom_tabs_json ?? '[]');
     const now = new Date().toISOString();
 
     ctx.db
       .prepare(
         `UPDATE patients
-         SET name = ?, breed = ?, husbandry_notes = ?, wildlife_origin_note = ?, clinical_alerts_json = ?, updated_at = ?
+         SET name = ?, breed = ?, husbandry_notes = ?, wildlife_origin_note = ?, clinical_alerts_json = ?, custom_tabs_json = ?, updated_at = ?
          WHERE id = ? AND practice_id = ?`
       )
       .run(
@@ -524,6 +530,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
         nextHusbandry ?? null,
         nextWildlifeNote ?? null,
         nextAlertsJson,
+        nextCustomTabsJson,
         now,
         ctx.params.id,
         s.practiceId

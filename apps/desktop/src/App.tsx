@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   Sparkles,
   Stethoscope,
+  Trash2,
   Users,
 } from 'lucide-react';
 import {
@@ -30,6 +31,7 @@ import {
   type ModuleId,
   type Patient,
   type PatientCategory,
+  type PatientCustomTab,
   type Practice,
   type PracticeModuleFlags,
   type SpeciesTaxonomyEntry,
@@ -64,6 +66,7 @@ import {
   LoginCard,
   PageHeader,
   PatientQrCard,
+  RichTextSlashEditor,
   Select,
   SidebarLayout,
   SlideoutDrawer,
@@ -1675,10 +1678,16 @@ const PatientDetailDrawer: React.FC<{
   onUpdated,
   onOpenVisits,
 }) => {
-  const [detailTab, setDetailTab] = useState<'overview' | 'history'>('overview');
+  const [detailTab, setDetailTab] = useState<string>('overview');
   const [notesDraft, setNotesDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [noteStatus, setNoteStatus] = useState<string | null>(null);
+
+  const [customTabsDraft, setCustomTabsDraft] = useState<PatientCustomTab[]>([]);
+  const [creatingTab, setCreatingTab] = useState(false);
+  const [newTabTitle, setNewTabTitle] = useState('');
+  const [savingCustomTab, setSavingCustomTab] = useState(false);
+  const [customTabStatus, setCustomTabStatus] = useState<string | null>(null);
 
   const [addingAlert, setAddingAlert] = useState(false);
   const [alertLabel, setAlertLabel] = useState('Povaha / upozornění');
@@ -1704,6 +1713,10 @@ const PatientDetailDrawer: React.FC<{
     setDetailTab('overview');
     setNotesDraft(patient.husbandryNotes ?? '');
     setNoteStatus(null);
+    setCustomTabsDraft(patient.customTabs ?? []);
+    setCreatingTab(false);
+    setNewTabTitle('');
+    setCustomTabStatus(null);
     setAddingAlert(false);
     setAlertDetail('');
 
@@ -1732,7 +1745,19 @@ const PatientDetailDrawer: React.FC<{
     };
   }, [api, m01Enabled, patient?.id]);
 
-  const notesDirty = patient ? notesDraft.trim() !== (patient.husbandryNotes ?? '').trim() : false;
+  const notesDirty = patient
+    ? notesDraft.trim() !== (patient.husbandryNotes ?? '').trim()
+    : false;
+
+  const customTabsDirty = useMemo(() => {
+    if (!patient) return false;
+    return JSON.stringify(customTabsDraft) !== JSON.stringify(patient.customTabs ?? []);
+  }, [customTabsDraft, patient]);
+
+  const activeCustomTab = useMemo(
+    () => customTabsDraft.find((t) => t.id === detailTab),
+    [customTabsDraft, detailTab]
+  );
 
   const saveNotes = async () => {
     if (!patient) return;
@@ -1744,10 +1769,132 @@ const PatientDetailDrawer: React.FC<{
       });
       onUpdated(res.patient);
       setNotesDraft(res.patient.husbandryNotes ?? '');
-      setNoteStatus('Poznámka uložena.');
+      setNoteStatus('Poznámky byly uloženy.');
     } finally {
       setSavingNote(false);
     }
+  };
+
+  const handleCreateCustomTab = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!patient || !newTabTitle.trim()) return;
+    const now = new Date().toISOString();
+    const newTab: PatientCustomTab = {
+      id: `tab-${Date.now()}`,
+      title: newTabTitle.trim(),
+      createdAt: now,
+      sections: [
+        {
+          id: `sec-${Date.now()}`,
+          title: 'Základní záznam',
+          contentHtml: '',
+          updatedAt: now,
+        },
+      ],
+    };
+    const nextTabs = [...customTabsDraft, newTab];
+    setSavingCustomTab(true);
+    try {
+      const res = await api.patch<{ patient: Patient }>(`/api/v1/patients/${patient.id}`, {
+        customTabs: nextTabs,
+      });
+      onUpdated(res.patient);
+      setCustomTabsDraft(res.patient.customTabs ?? nextTabs);
+      setNewTabTitle('');
+      setCreatingTab(false);
+      setDetailTab(newTab.id);
+      setCustomTabStatus(null);
+    } finally {
+      setSavingCustomTab(false);
+    }
+  };
+
+  const saveCustomTabs = async (overrideTabs?: PatientCustomTab[], feedback = 'Záložka uložena.') => {
+    if (!patient) return;
+    const payload = overrideTabs ?? customTabsDraft;
+    setSavingCustomTab(true);
+    setCustomTabStatus(null);
+    try {
+      const res = await api.patch<{ patient: Patient }>(`/api/v1/patients/${patient.id}`, {
+        customTabs: payload,
+      });
+      onUpdated(res.patient);
+      setCustomTabsDraft(res.patient.customTabs ?? payload);
+      setCustomTabStatus(feedback);
+    } finally {
+      setSavingCustomTab(false);
+    }
+  };
+
+  const addSectionToActiveTab = () => {
+    if (!activeCustomTab) return;
+    const now = new Date().toISOString();
+    setCustomTabsDraft((prev) =>
+      prev.map((t) =>
+        t.id === activeCustomTab.id
+          ? {
+              ...t,
+              sections: [
+                ...t.sections,
+                {
+                  id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  title: `Nové pole ${t.sections.length + 1}`,
+                  contentHtml: '',
+                  updatedAt: now,
+                },
+              ],
+            }
+          : t
+      )
+    );
+    setCustomTabStatus(null);
+  };
+
+  const updateActiveTabTitle = (title: string) => {
+    if (!activeCustomTab) return;
+    setCustomTabsDraft((prev) =>
+      prev.map((t) => (t.id === activeCustomTab.id ? { ...t, title } : t))
+    );
+    setCustomTabStatus(null);
+  };
+
+  const updateSection = (
+    sectionId: string,
+    patch: Partial<{ title: string; contentHtml: string }>
+  ) => {
+    if (!activeCustomTab) return;
+    const now = new Date().toISOString();
+    setCustomTabsDraft((prev) =>
+      prev.map((t) =>
+        t.id === activeCustomTab.id
+          ? {
+              ...t,
+              sections: t.sections.map((s) =>
+                s.id === sectionId ? { ...s, ...patch, updatedAt: now } : s
+              ),
+            }
+          : t
+      )
+    );
+    setCustomTabStatus(null);
+  };
+
+  const removeSection = (sectionId: string) => {
+    if (!activeCustomTab) return;
+    setCustomTabsDraft((prev) =>
+      prev.map((t) =>
+        t.id === activeCustomTab.id
+          ? { ...t, sections: t.sections.filter((s) => s.id !== sectionId) }
+          : t
+      )
+    );
+    setCustomTabStatus(null);
+  };
+
+  const deleteCustomTab = async (tabId: string) => {
+    const nextTabs = customTabsDraft.filter((t) => t.id !== tabId);
+    setDetailTab('overview');
+    await saveCustomTabs(nextTabs, 'Záložka odstraněna.');
   };
 
   const handleAddAlert = async (e: React.FormEvent) => {
@@ -1788,7 +1935,7 @@ const PatientDetailDrawer: React.FC<{
             }`
           : undefined
       }
-      width={580}
+      width={640}
       onClose={onClose}
       footer={
         patient && (
@@ -1807,14 +1954,69 @@ const PatientDetailDrawer: React.FC<{
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <UnderlineTabs
             activeId={detailTab}
-            onChange={(id) => setDetailTab(id as 'overview' | 'history')}
+            onChange={(id) => {
+              setDetailTab(id);
+              setCustomTabStatus(null);
+            }}
             tabs={[
-              { id: 'overview', label: 'Přehled a poznámky' },
+              { id: 'overview', label: 'Přehled' },
+              { id: 'notes', label: 'Poznámky' },
               { id: 'history', label: 'Historie', count: totalHistoryCount },
+              ...customTabsDraft.map((t) => ({
+                id: t.id,
+                label: t.title || 'Bez názvu',
+                count: t.sections.length > 0 ? t.sections.length : undefined,
+              })),
             ]}
+            trailing={
+              <button
+                type="button"
+                className="vet-tab-add-btn"
+                onClick={() => setCreatingTab(true)}
+                title="Přidat vlastní záložku"
+              >
+                <Plus size={14} />
+                <span>Přidat</span>
+              </button>
+            }
           />
 
-          {detailTab === 'overview' ? (
+          {creatingTab && (
+            <Card title="Nová vlastní záložka">
+              <form
+                onSubmit={handleCreateCustomTab}
+                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+              >
+                <Field label="Název záložky" required>
+                  <Input
+                    value={newTabTitle}
+                    onChange={(e) => setNewTabTitle(e.target.value)}
+                    placeholder="Např. Dieta, Kopyta, Rehabilitace, Fyzioterapie…"
+                    autoFocus
+                    required
+                  />
+                </Field>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <Button
+                    type="button"
+                    variant="tertiary"
+                    size="sm"
+                    onClick={() => {
+                      setCreatingTab(false);
+                      setNewTabTitle('');
+                    }}
+                  >
+                    Zrušit
+                  </Button>
+                  <Button type="submit" size="sm" disabled={savingCustomTab}>
+                    {savingCustomTab ? 'Vytvářím…' : 'Vytvořit záložku'}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {detailTab === 'overview' && (
             <>
               <PatientQrCard patient={patient} ownerName={ownerName} />
 
@@ -1855,35 +2057,33 @@ const PatientDetailDrawer: React.FC<{
                       style={{
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: 10,
+                        gap: 12,
                         paddingTop: 10,
                         borderTop: '1px solid var(--vet-border-subtle)',
                       }}
                     >
-                      <div className="vet-form-row">
-                        <Field label="Typ upozornění">
-                          <Select
-                            value={alertLabel}
-                            onChange={(e) => setAlertLabel(e.target.value)}
-                          >
-                            <option value="Povaha / upozornění">Povaha / upozornění</option>
-                            <option value="Alergie">Alergie</option>
-                            <option value="Chronické onemocnění">Chronické onemocnění</option>
-                            <option value="Anestezie / medikace">Anestezie / medikace</option>
-                          </Select>
-                        </Field>
-                        <Field label="Závažnost">
-                          <Select
-                            value={alertSeverity}
-                            onChange={(e) =>
-                              setAlertSeverity(e.target.value as 'high' | 'medium')
-                            }
-                          >
-                            <option value="medium">Střední</option>
-                            <option value="high">Vysoká (červená)</option>
-                          </Select>
-                        </Field>
-                      </div>
+                      <Field label="Typ upozornění">
+                        <Select
+                          value={alertLabel}
+                          onChange={(e) => setAlertLabel(e.target.value)}
+                        >
+                          <option value="Povaha / upozornění">Povaha / upozornění</option>
+                          <option value="Alergie">Alergie</option>
+                          <option value="Chronické onemocnění">Chronické onemocnění</option>
+                          <option value="Anestezie / medikace">Anestezie / medikace</option>
+                        </Select>
+                      </Field>
+                      <Field label="Závažnost">
+                        <Select
+                          value={alertSeverity}
+                          onChange={(e) =>
+                            setAlertSeverity(e.target.value as 'high' | 'medium')
+                          }
+                        >
+                          <option value="medium">Střední</option>
+                          <option value="high">Vysoká (červená)</option>
+                        </Select>
+                      </Field>
                       <Field label="Detail" required>
                         <Input
                           value={alertDetail}
@@ -1898,38 +2098,6 @@ const PatientDetailDrawer: React.FC<{
                         </Button>
                       </div>
                     </form>
-                  )}
-                </div>
-              </Card>
-
-              <Card
-                title="Poznámka ke zvířeti"
-                action={
-                  <Button
-                    type="button"
-                    variant={notesDirty ? 'primary' : 'secondary'}
-                    size="sm"
-                    disabled={savingNote || !notesDirty}
-                    onClick={saveNotes}
-                  >
-                    {savingNote ? 'Ukládám…' : 'Uložit poznámku'}
-                  </Button>
-                }
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <Textarea
-                    rows={3}
-                    value={notesDraft}
-                    onChange={(e) => {
-                      setNotesDraft(e.target.value);
-                      if (noteStatus) setNoteStatus(null);
-                    }}
-                    placeholder="Povaha, reakce na ošetření, dieta, podmínky chovu či terária…"
-                  />
-                  {noteStatus && (
-                    <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 500 }}>
-                      {noteStatus}
-                    </div>
                   )}
                 </div>
               </Card>
@@ -2004,7 +2172,44 @@ const PatientDetailDrawer: React.FC<{
                 </Card>
               )}
             </>
-          ) : (
+          )}
+
+          {detailTab === 'notes' && (
+            <Card
+              title="Poznámky ke zvířeti"
+              subtitle="Podporuje formátování, diktování hlasem i „/“ příkazy (nadpis, úkol, tabulka, upozornění)."
+              action={
+                <Button
+                  type="button"
+                  variant={notesDirty ? 'primary' : 'secondary'}
+                  size="sm"
+                  disabled={savingNote || !notesDirty}
+                  onClick={saveNotes}
+                >
+                  {savingNote ? 'Ukládám…' : 'Uložit poznámky'}
+                </Button>
+              }
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <RichTextSlashEditor
+                  value={notesDraft}
+                  onChange={(html) => {
+                    setNotesDraft(html);
+                    if (noteStatus) setNoteStatus(null);
+                  }}
+                  minHeight={220}
+                  placeholder="Napište poznámku ke zvířeti nebo stiskněte „/“ pro vložení nadpisu, úkolu, tabulky…"
+                />
+                {noteStatus && (
+                  <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 600 }}>
+                    {noteStatus}
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {detailTab === 'history' && (
             <>
               <Card
                 title="Klinická historie návštěv"
@@ -2025,10 +2230,8 @@ const PatientDetailDrawer: React.FC<{
                     Načítám historii návštěv…
                   </div>
                 ) : visits.length === 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                      Toto zvíře zatím nemá žádnou evidovanou návštěvu.
-                    </div>
+                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                    Toto zvíře zatím nemá žádnou evidovanou návštěvu.
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -2152,6 +2355,94 @@ const PatientDetailDrawer: React.FC<{
                 )}
               </Card>
             </>
+          )}
+
+          {activeCustomTab && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <Card
+                title="Nastavení záložky"
+                action={
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={addSectionToActiveTab}
+                    >
+                      + Přidat pole
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={customTabsDirty ? 'primary' : 'secondary'}
+                      size="sm"
+                      disabled={savingCustomTab || !customTabsDirty}
+                      onClick={() => saveCustomTabs()}
+                    >
+                      {savingCustomTab ? 'Ukládám…' : 'Uložit záložku'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="tertiary"
+                      size="sm"
+                      title="Smazat tuto záložku"
+                      onClick={() => deleteCustomTab(activeCustomTab.id)}
+                    >
+                      <Trash2 size={14} />
+                    </Button>
+                  </div>
+                }
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <Field label="Název záložky">
+                    <Input
+                      value={activeCustomTab.title}
+                      onChange={(e) => updateActiveTabTitle(e.target.value)}
+                      placeholder="Název vlastní záložky"
+                    />
+                  </Field>
+                  {customTabStatus && (
+                    <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 600 }}>
+                      {customTabStatus}
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {activeCustomTab.sections.map((sec) => (
+                <Card
+                  key={sec.id}
+                  title={sec.title.trim() || 'Textové pole'}
+                  action={
+                    <Button
+                      type="button"
+                      variant="tertiary"
+                      size="sm"
+                      title="Odstranit toto pole"
+                      onClick={() => removeSection(sec.id)}
+                    >
+                      <Trash2 size={14} />
+                    </Button>
+                  }
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <Field label="Nadpis pole">
+                      <Input
+                        value={sec.title}
+                        onChange={(e) => updateSection(sec.id, { title: e.target.value })}
+                        placeholder="Nadpis dle vlastního uvážení…"
+                      />
+                    </Field>
+                    <Field label="Obsah (stiskněte „/“ pro bloky a příkazy)">
+                      <RichTextSlashEditor
+                        value={sec.contentHtml}
+                        onChange={(html) => updateSection(sec.id, { contentHtml: html })}
+                        minHeight={150}
+                      />
+                    </Field>
+                  </div>
+                </Card>
+              ))}
+            </div>
           )}
         </div>
       )}

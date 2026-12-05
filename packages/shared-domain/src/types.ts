@@ -143,6 +143,20 @@ export interface OwnerHistoryEntry {
   toDate?: string;
 }
 
+export interface PatientCustomSection {
+  id: string;
+  title: string;
+  contentHtml: string;
+  updatedAt: string;
+}
+
+export interface PatientCustomTab {
+  id: string;
+  title: string;
+  sections: PatientCustomSection[];
+  createdAt: string;
+}
+
 export interface Patient {
   id: string;
   practiceId: string;
@@ -172,6 +186,7 @@ export interface Patient {
   wildlifeOriginNote?: string;
   wildlifeOutcome?: string;
   ownerHistory: OwnerHistoryEntry[];
+  customTabs?: PatientCustomTab[];
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
