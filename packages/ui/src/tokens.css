@@ -2237,6 +2237,362 @@ input[type='checkbox']:focus-visible {
   background: var(--vet-iris-soft);
 }
 
+/* Brevo 3-Tier Settings & Profile Suite */
+.vet-brevo-settings-shell {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+  min-height: calc(100vh - 56px);
+  background: var(--vet-bg);
+}
+
+.vet-brevo-settings-nav {
+  background: var(--vet-surface);
+  border-right: 1px solid var(--vet-border);
+  border-top-right-radius: 16px;
+  padding: 22px 16px 32px;
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vet-brevo-settings-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--vet-text);
+  padding: 0 10px 8px;
+}
+
+.vet-brevo-settings-group-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--vet-text-subtle);
+  padding: 16px 10px 6px;
+  letter-spacing: 0.01em;
+}
+
+.vet-brevo-settings-item {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--vet-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.vet-brevo-settings-item:hover {
+  background: var(--vet-surface-muted);
+}
+
+.vet-brevo-settings-item-active {
+  background: #efeefc;
+  color: #6358de;
+  font-weight: 600;
+}
+
+.vet-brevo-settings-item-active:hover {
+  background: #efeefc;
+  color: #6358de;
+}
+
+.vet-brevo-settings-content {
+  padding: 32px 40px 64px;
+  min-width: 0;
+  max-width: 1040px;
+}
+
+.vet-brevo-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.vet-brevo-page-h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--vet-text);
+}
+
+.vet-brevo-section-divider-header {
+  padding-bottom: 14px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--vet-border);
+}
+
+.vet-brevo-section-divider-header h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--vet-text);
+}
+
+.vet-brevo-profile-section {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 632px);
+  gap: 24px;
+  margin-bottom: 44px;
+  align-items: start;
+}
+
+.vet-brevo-profile-section-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--vet-text);
+  padding-top: 6px;
+}
+
+.vet-brevo-profile-section-desc {
+  font-size: 13.5px;
+  color: var(--vet-text-muted);
+  margin-top: 6px;
+  line-height: 1.45;
+}
+
+.vet-brevo-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vet-brevo-field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.vet-brevo-narrow-stack {
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.vet-brevo-subsection-title {
+  margin: 0 0 10px 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--vet-text);
+}
+
+.vet-brevo-hub-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 460px;
+}
+
+.vet-brevo-hub-card {
+  width: 100%;
+  text-align: left;
+  background: var(--vet-surface);
+  border: 1px solid var(--vet-border);
+  border-radius: 16px;
+  padding: 20px 22px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.vet-brevo-hub-card:hover {
+  border-color: var(--vet-border-strong);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+.vet-brevo-hub-icon {
+  color: #009260;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.vet-brevo-hub-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--vet-text);
+  margin-bottom: 4px;
+}
+
+.vet-brevo-hub-desc {
+  font-size: 14px;
+  color: var(--vet-text-muted);
+  line-height: 1.4;
+}
+
+.vet-brevo-info-banner {
+  background: #efeefc;
+  border-radius: 12px;
+  padding: 22px 24px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.vet-brevo-info-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #6358de;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.vet-brevo-radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: center;
+}
+
+.vet-brevo-radio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  color: var(--vet-text);
+  cursor: pointer;
+}
+
+.vet-brevo-radio-label input[type='radio'],
+.vet-brevo-checkbox-row input[type='checkbox'] {
+  accent-color: #6358de;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.vet-brevo-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14.5px;
+  color: var(--vet-text);
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.vet-brevo-danger-zone {
+  margin-top: 12px;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.vet-brevo-danger-btn {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 14px;
+  border: none;
+  background: #b51d37;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vet-brevo-danger-btn:hover {
+  background: #96162c;
+}
+
+.vet-brevo-locale-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.vet-brevo-locale-tile {
+  background: var(--vet-surface);
+  border: 1.5px solid var(--vet-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.vet-brevo-locale-tile-active {
+  border-color: #6358de;
+  background: #efeefc;
+}
+
+.vet-brevo-kv-grid {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  row-gap: 10px;
+  column-gap: 16px;
+  font-size: 14px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 960px) {
+  .vet-brevo-settings-shell {
+    grid-template-columns: 1fr;
+  }
+  .vet-brevo-settings-nav {
+    position: static;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--vet-border);
+    border-top-right-radius: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 14px 16px;
+  }
+  .vet-brevo-settings-title,
+  .vet-brevo-settings-group-label {
+    display: none;
+  }
+  .vet-brevo-settings-item {
+    width: auto;
+  }
+  .vet-brevo-settings-content {
+    padding: 24px 20px 48px;
+  }
+  .vet-brevo-profile-section {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .vet-brevo-field-pair,
+  .vet-brevo-locale-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

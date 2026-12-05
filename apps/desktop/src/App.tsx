@@ -3,7 +3,6 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
-  Download,
   Home,
   Package,
   PawPrint,
@@ -73,6 +72,7 @@ import {
 } from '@vet360/ui';
 import { ClientProfilePage } from './ClientProfilePage.js';
 import { PatientProfilePage } from './PatientProfilePage.js';
+import { SettingsPage } from './SettingsPage.js';
 
 const MODULE_DESCRIPTIONS: Record<ModuleId, { name: string; desc: string }> = {
   M01: { name: 'Klinická dokumentace a návštěvy', desc: 'SOAP záznam, případy, dávkování a hlídání kontrol' },
@@ -122,7 +122,6 @@ export const App: React.FC = () => {
   const [patientCategoryFilter, setPatientCategoryFilter] = useState<'ALL' | PatientCategory>('ALL');
   const [catalogTab, setCatalogTab] = useState<'practice' | 'uskvbl'>('practice');
   const [catalogSearch, setCatalogSearch] = useState('');
-  const [settingsSection, setSettingsSection] = useState<'modules' | 'backup' | 'security'>('modules');
 
   const [uskvblQuery, setUskvblQuery] = useState('');
   const [uskvblResults, setUskvblResults] = useState<any[]>([]);
@@ -358,6 +357,8 @@ export const App: React.FC = () => {
       pendingCount={pendingCount}
       onSync={handleSync}
       onLogout={handleLogout}
+      forceCollapsed={tab === 'settings'}
+      flushContent={tab === 'settings'}
     >
       {tab === 'dashboard' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
@@ -1151,148 +1152,20 @@ export const App: React.FC = () => {
       )}
 
       {tab === 'settings' && (
-        <div>
-          <PageHeader
-            title="Nastavení praxe"
-            subtitle="Správa nezávislých modulů, zálohování Vet360 LITE a zabezpečení přihlášených zařízení."
-          />
-
-          <div className="vet-settings-shell">
-            <aside className="vet-settings-nav">
-              <button
-                type="button"
-                className={`vet-settings-nav-item ${
-                  settingsSection === 'modules' ? 'vet-settings-nav-item-active' : ''
-                }`}
-                onClick={() => setSettingsSection('modules')}
-              >
-                <Settings size={17} /> Moduly praxe
-              </button>
-              <button
-                type="button"
-                className={`vet-settings-nav-item ${
-                  settingsSection === 'backup' ? 'vet-settings-nav-item-active' : ''
-                }`}
-                onClick={() => setSettingsSection('backup')}
-              >
-                <Download size={17} /> Záloha & Vet360 LITE
-              </button>
-              <button
-                type="button"
-                className={`vet-settings-nav-item ${
-                  settingsSection === 'security' ? 'vet-settings-nav-item-active' : ''
-                }`}
-                onClick={() => setSettingsSection('security')}
-              >
-                <ShieldAlert size={17} /> Zabezpečení relací
-              </button>
-            </aside>
-
-            <div>
-              {settingsSection === 'modules' && (
-                <div>
-                  <h2 style={{ margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 600 }}>
-                    Stavebnice nezávislých modulů
-                  </h2>
-                  <p style={{ margin: '0 0 20px 0', color: 'var(--vet-text-muted)', fontSize: 14.5 }}>
-                    Zapínejte pouze funkce, které vaše praxe skutečně používá. Ostatní zůstanou skryté.
-                  </p>
-                  <DataTable
-                    rows={Object.keys(MODULE_DESCRIPTIONS) as ModuleId[]}
-                    rowKey={(id) => id}
-                    columns={[
-                      {
-                        key: 'id',
-                        header: 'Kód',
-                        numeric: true,
-                        render: (id) => <strong>{id}</strong>,
-                      },
-                      {
-                        key: 'name',
-                        header: 'Modul a účel',
-                        render: (id) => (
-                          <div>
-                            <div style={{ fontWeight: 600 }}>{MODULE_DESCRIPTIONS[id].name}</div>
-                            <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                              {MODULE_DESCRIPTIONS[id].desc}
-                            </div>
-                          </div>
-                        ),
-                      },
-                      {
-                        key: 'state',
-                        header: 'Stav',
-                        render: (id) =>
-                          modules[id] ? (
-                            <Badge tone="success">Zapnuto</Badge>
-                          ) : (
-                            <Badge tone="neutral">Vypnuto</Badge>
-                          ),
-                      },
-                      {
-                        key: 'action',
-                        header: 'Akce',
-                        render: (id) => (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleToggleModule(id)}
-                          >
-                            {modules[id] ? 'Vypnout' : 'Zapnout'}
-                          </Button>
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-              )}
-
-              {settingsSection === 'backup' && (
-                <Card
-                  tone="cream"
-                  title="Záloha praxe a krizová nezávislost (Vet360 LITE)"
-                  subtitle="Export kompletních dat v otevřených formátech bez závislosti na serveru."
-                >
-                  <p style={{ marginTop: 0, color: 'var(--vet-text-muted)', fontSize: 15 }}>
-                    {applyCzechTypography(
-                      'Stáhněte si kdykoliv kompletní data praxe v otevřeném formátu JSON nebo samostatný nouzový prohlížeč prohlizec.html, který funguje v notebooku i v terénu bez internetu.'
-                    )}
-                  </p>
-                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 18 }}>
-                    <Button onClick={() => handleDownloadBackup('html')}>
-                      <Download size={16} /> Stáhnout prohlizec.html
-                    </Button>
-                    <Button variant="secondary" onClick={() => handleDownloadBackup('json')}>
-                      Stáhnout úplný export JSON
-                    </Button>
-                  </div>
-                </Card>
-              )}
-
-              {settingsSection === 'security' && (
-                <Card
-                  title="Vzdálené zneplatnění přístupu"
-                  subtitle="Krizové odhlášení ztraceného telefonu nebo tabletu v terénu."
-                >
-                  <p style={{ marginTop: 0, color: 'var(--vet-text-muted)', fontSize: 15 }}>
-                    {applyCzechTypography(
-                      'Pokud ztratíte terénní telefon nebo tablet, jedním kliknutím okamžitě ukončíte všechny aktivní relace na všech zařízeních.'
-                    )}
-                  </p>
-                  <Button
-                    variant="danger"
-                    onClick={async () => {
-                      await api.post('/api/v1/auth/revoke-all', {});
-                      await handleLogout();
-                    }}
-                  >
-                    Vzdáleně odhlásit všechna zařízení
-                  </Button>
-                </Card>
-              )}
-            </div>
-          </div>
-        </div>
+        <SettingsPage
+          api={api}
+          user={user}
+          practice={practice}
+          modules={modules}
+          moduleDescriptions={MODULE_DESCRIPTIONS}
+          onToggleModule={handleToggleModule}
+          onDownloadBackup={handleDownloadBackup}
+          onLogout={handleLogout}
+          onProfileUpdated={(nextUser, nextPractice) => {
+            setUser(nextUser);
+            if (nextPractice) setPractice(nextPractice);
+          }}
+        />
       )}
 
       <NewClientDrawer

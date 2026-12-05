@@ -23,6 +23,18 @@ export function openDatabase(dbPath: string): DatabaseSync {
     db.exec("ALTER TABLE patients ADD COLUMN custom_tabs_json TEXT NOT NULL DEFAULT '[]';");
   }
 
+  const practiceCols = db.prepare('PRAGMA table_info(practices)').all() as Array<{ name: string }>;
+  const ensurePracticeCol = (name: string, ddl: string) => {
+    if (!practiceCols.some((c) => c.name === name)) {
+      db.exec(`ALTER TABLE practices ADD COLUMN ${name} ${ddl};`);
+    }
+  };
+  ensurePracticeCol('website', 'TEXT');
+  ensurePracticeCol('street', 'TEXT');
+  ensurePracticeCol('city', 'TEXT');
+  ensurePracticeCol('zip', 'TEXT');
+  ensurePracticeCol('country', "TEXT DEFAULT 'Česká republika'");
+
   return db;
 }
 

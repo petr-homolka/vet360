@@ -30,6 +30,8 @@ export const SidebarLayout: React.FC<{
   pendingCount: number;
   onSync?: () => void;
   onLogout: () => void;
+  forceCollapsed?: boolean;
+  flushContent?: boolean;
   children: React.ReactNode;
 }> = ({
   appTitle,
@@ -44,9 +46,12 @@ export const SidebarLayout: React.FC<{
   pendingCount,
   onSync,
   onLogout,
+  forceCollapsed = false,
+  flushContent = false,
   children,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [manualCollapsed, setManualCollapsed] = useState(false);
+  const collapsed = forceCollapsed || manualCollapsed;
 
   const mainNav = navItems.filter((item) => item.section !== 'bottom');
   const bottomNav = navItems.filter((item) => item.section === 'bottom');
@@ -163,27 +168,29 @@ export const SidebarLayout: React.FC<{
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => setCollapsed((v) => !v)}
-            aria-label={collapsed ? 'Rozbalit menu' : 'Sbalit menu'}
-            title={collapsed ? 'Rozbalit menu' : 'Sbalit menu'}
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 8,
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--vet-text-muted)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-          </button>
+          {!forceCollapsed && (
+            <button
+              type="button"
+              onClick={() => setManualCollapsed((v) => !v)}
+              aria-label={collapsed ? 'Rozbalit menu' : 'Sbalit menu'}
+              title={collapsed ? 'Rozbalit menu' : 'Sbalit menu'}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 8,
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--vet-text-muted)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </button>
+          )}
         </div>
 
         <nav
@@ -296,12 +303,20 @@ export const SidebarLayout: React.FC<{
         </header>
 
         <main
-          style={{
-            padding: '32px 36px 48px',
-            maxWidth: 1360,
-            width: '100%',
-            margin: '0 auto',
-          }}
+          style={
+            flushContent
+              ? {
+                  padding: 0,
+                  width: '100%',
+                  margin: 0,
+                }
+              : {
+                  padding: '32px 36px 48px',
+                  maxWidth: 1360,
+                  width: '100%',
+                  margin: '0 auto',
+                }
+          }
         >
           {children}
         </main>
