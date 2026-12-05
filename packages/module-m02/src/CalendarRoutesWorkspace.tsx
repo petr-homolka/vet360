@@ -7,6 +7,7 @@ import {
   type Client,
 } from '@vet360/shared-domain';
 import {
+  AutocompleteInput,
   Badge,
   Button,
   Card,
@@ -17,7 +18,6 @@ import {
   formatDateCz,
   formatPriority,
   formatRequestStatus,
-  Input,
   PageHeader,
   SlideoutDrawer,
   UnderlineTabs,
@@ -462,10 +462,18 @@ export const CalendarRoutesWorkspace: React.FC<{
             />
           </Field>
           <Field label="Důvod">
-            <Input
+            <AutocompleteInput
               value={blockReason}
-              onChange={(e) => setBlockReason(e.target.value)}
-              placeholder="Např. Kongres KVL, dovolená"
+              onChange={setBlockReason}
+              options={[
+                { value: 'Dovolená' },
+                { value: 'Kongres KVL' },
+                { value: 'Školení / seminář' },
+                { value: 'Státní svátek' },
+                { value: 'Servis vozu' },
+                { value: 'Osobní volno' },
+              ]}
+              placeholder="Vyberte nebo napište důvod…"
             />
           </Field>
         </form>

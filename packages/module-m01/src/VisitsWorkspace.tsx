@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus, Sparkles } from 'lucide-react';
 import { applyCzechTypography, type Patient } from '@vet360/shared-domain';
 import {
+  AutocompleteInput,
   Badge,
   Button,
   Card,
@@ -19,8 +20,16 @@ import {
   TableToolbar,
   Textarea,
   UnderlineTabs,
+  type AutocompleteOption,
   type createApiClient,
 } from '@vet360/ui';
+import {
+  addDaysIso,
+  getDiagnosisSuggestions,
+  getQuickMedicinePresets,
+  getRecommendedMedicationPlan,
+  type DiagnosisPreset,
+} from './clinicalPresets.js';
 import type {
   AdviceTemplate,
   ClinicalCase,
@@ -53,16 +62,20 @@ export const VisitsWorkspace: React.FC<{
   const [clinicalFindings, setClinicalFindings] = useState('');
   const [diagnosisText, setDiagnosisText] = useState('');
   const [clientInstructions, setClientInstructions] = useState('');
+  const [instructionsAutoFilled, setInstructionsAutoFilled] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [privateNotes, setPrivateNotes] = useState('');
 
   const [hasMedication, setHasMedication] = useState(false);
   const [rxMedicine, setRxMedicine] = useState('');
+  const [rxSubstances, setRxSubstances] = useState<string[]>([]);
   const [rxDoseQty, setRxDoseQty] = useState('2');
   const [rxDoseUnit, setRxDoseUnit] = useState('ml');
   const [rxFreq, setRxFreq] = useState('1× denně');
   const [rxDurQty, setRxDurQty] = useState('5');
   const [rxDurUnit, setRxDurUnit] = useState('dní');
   const [rxReviewDate, setRxReviewDate] = useState('');
+  const [prefilledBySpecies, setPrefilledBySpecies] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -92,7 +105,8 @@ export const VisitsWorkspace: React.FC<{
     }
   }, [openNewTrigger]);
 
-  const patientMap = new Map(patients.map((p) => [p.id, p]));
+  const patientMap = useMemo(() => new Map(patients.map((p) => [p.id, p])), [patients]);
+  const currentPatient = patientMap.get(patientId);
   const patientCases = cases.filter((c) => c.patientId === patientId);
 
   useEffect(() => {
@@ -101,10 +115,113 @@ export const VisitsWorkspace: React.FC<{
     }
   }, [caseId, patientCases]);
 
+  const diagnosisSuggestions = useMemo(
+    () => getDiagnosisSuggestions(currentPatient, visits),
+    [currentPatient, visits]
+  );
+
+  const quickMedicineOptions = useMemo(
+    () => getQuickMedicinePresets(currentPatient),
+    [currentPatient]
+  );
+
+  const loadUskvblMedicines = useCallback(
+    async (query: string): Promise<AutocompleteOption[]> => {
+      try {
+        const res = await api.get<{ preparations: any[] }>(
+          `/api/v1/uskvbl/search?q=${encodeURIComponent(query)}`
+        );
+        return (res.preparations ?? []).slice(0, 15).map((prep) => ({
+          value: prep.name,
+          label: prep.name,
+          subtitle: prep.substances?.length ? prep.substances.join(', ') : undefined,
+          badge: prep.targetSpecies?.length
+            ? prep.targetSpecies.slice(0, 2).join(', ')
+            : undefined,
+          meta: { substances: prep.substances ?? [] },
+        }));
+      } catch {
+        return [];
+      }
+    },
+    [api]
+  );
+
+  const applyTemplateByKeyword = useCallback(
+    (keyword?: string, fallbackText?: string) => {
+      const canFill = !clientInstructions.trim() || instructionsAutoFilled;
+      if (!canFill) return;
+
+      if (keyword) {
+        const k = keyword.toLowerCase();
+        const tpl = templates.find(
+          (t) => t.title.toLowerCase().includes(k) || t.body.toLowerCase().includes(k)
+        );
+        if (tpl) {
+          setSelectedTemplateId(tpl.id);
+          setClientInstructions(tpl.body);
+          setInstructionsAutoFilled(true);
+          return;
+        }
+      }
+      if (fallbackText) {
+        setClientInstructions(fallbackText);
+        setInstructionsAutoFilled(true);
+      }
+    },
+    [clientInstructions, instructionsAutoFilled, templates]
+  );
+
+  const applyRecommendedPlan = useCallback(
+    (medName: string, substances: string[], pat?: Patient) => {
+      const plan = getRecommendedMedicationPlan(medName, substances, pat);
+      if (!plan) {
+        setPrefilledBySpecies(null);
+        return;
+      }
+      setRxDoseQty(plan.doseQty);
+      setRxDoseUnit(plan.doseUnit);
+      setRxFreq(plan.freq);
+      setRxDurQty(plan.durQty);
+      setRxDurUnit(plan.durUnit);
+      if (plan.reviewAfterDays) {
+        setRxReviewDate(addDaysIso(plan.reviewAfterDays));
+      }
+      applyTemplateByKeyword(plan.templateKeyword, plan.defaultInstructions);
+      setPrefilledBySpecies(pat?.speciesName ?? 'druh pacienta');
+    },
+    [applyTemplateByKeyword]
+  );
+
+  // Recompute species dosage automatically when patient changes while a known medicine is active
+  useEffect(() => {
+    if (!hasMedication || !rxMedicine.trim()) return;
+    applyRecommendedPlan(rxMedicine, rxSubstances, currentPatient);
+  }, [patientId]);
+
+  const handleSelectDiagnosis = (opt: AutocompleteOption) => {
+    const preset = opt.meta as DiagnosisPreset | undefined;
+    if (!preset) return;
+    if (preset.reviewAfterDays && !rxReviewDate) {
+      setRxReviewDate(addDaysIso(preset.reviewAfterDays));
+    }
+    applyTemplateByKeyword(preset.templateKeyword, preset.defaultInstructions);
+  };
+
+  const handleSelectMedicine = (opt: AutocompleteOption) => {
+    const subs = ((opt.meta as { substances?: string[] } | undefined)?.substances) ?? [];
+    setRxSubstances(subs);
+    applyRecommendedPlan(opt.value, subs, currentPatient);
+  };
+
   const handleAttachTemplate = (tplId: string) => {
+    setSelectedTemplateId(tplId);
     const tpl = templates.find((t) => t.id === tplId);
     if (!tpl) return;
-    setClientInstructions((prev) => (prev ? `${prev}\n\n${tpl.body}` : tpl.body));
+    setClientInstructions((prev) =>
+      prev && !instructionsAutoFilled ? `${prev}\n\n${tpl.body}` : tpl.body
+    );
+    setInstructionsAutoFilled(false);
   };
 
   const handleCreateVisit = async (e: React.FormEvent) => {
@@ -142,17 +259,21 @@ export const VisitsWorkspace: React.FC<{
     setAnamnesis('');
     setClinicalFindings('');
     setClientInstructions('');
+    setInstructionsAutoFilled(false);
+    setSelectedTemplateId('');
     setPrivateNotes('');
     setIsSurgery(false);
     setAnesthesiaNote('');
     setHasMedication(false);
     setRxMedicine('');
+    setRxSubstances([]);
     setRxDoseQty('2');
     setRxDoseUnit('ml');
     setRxFreq('1× denně');
     setRxDurQty('5');
     setRxDurUnit('dní');
     setRxReviewDate('');
+    setPrefilledBySpecies(null);
     setDrawerOpen(false);
     await loadAll();
   };
@@ -347,7 +468,7 @@ export const VisitsWorkspace: React.FC<{
             </Select>
           </Field>
 
-          {patientCases.length > 0 && (
+          {patientCases.length > 0 ? (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <Field label="Případ">
                 <Select value={caseId} onChange={(e) => setCaseId(e.target.value)}>
@@ -368,9 +489,7 @@ export const VisitsWorkspace: React.FC<{
                 </Select>
               </Field>
             </div>
-          )}
-
-          {patientCases.length === 0 && (
+          ) : (
             <Field label="Stav">
               <Select value={status} onChange={(e) => setStatus(e.target.value as VisitStatus)}>
                 <option value="completed">Dokončeno</option>
@@ -382,10 +501,12 @@ export const VisitsWorkspace: React.FC<{
           )}
 
           <Field label="Diagnóza" required>
-            <Input
+            <AutocompleteInput
               value={diagnosisText}
-              onChange={(e) => setDiagnosisText(e.target.value)}
-              placeholder="Např. Akutní gastritida"
+              onChange={setDiagnosisText}
+              onSelect={handleSelectDiagnosis}
+              options={diagnosisSuggestions}
+              placeholder="Začněte psát nebo vyberte diagnózu…"
               required
             />
           </Field>
@@ -433,11 +554,18 @@ export const VisitsWorkspace: React.FC<{
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ fontSize: 13.5, fontWeight: 600 }}>Medikace</div>
-            <Switch
-              checked={hasMedication}
-              onChange={setHasMedication}
-              label={hasMedication ? 'Předepsat lék' : 'Bez medikace'}
-            />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <Switch
+                checked={hasMedication}
+                onChange={setHasMedication}
+                label={hasMedication ? 'Předepsat lék' : 'Bez medikace'}
+              />
+              {hasMedication && prefilledBySpecies && (
+                <span className="vet-badge vet-badge-success">
+                  <Sparkles size={13} /> Předvyplněno dle druhu: {prefilledBySpecies}
+                </span>
+              )}
+            </div>
           </div>
 
           {hasMedication && (
@@ -451,10 +579,17 @@ export const VisitsWorkspace: React.FC<{
               }}
             >
               <Field label="Lék" required>
-                <Input
+                <AutocompleteInput
                   value={rxMedicine}
-                  onChange={(e) => setRxMedicine(e.target.value)}
-                  placeholder="Název přípravku…"
+                  onChange={(val) => {
+                    setRxMedicine(val);
+                    setRxSubstances([]);
+                    setPrefilledBySpecies(null);
+                  }}
+                  onSelect={handleSelectMedicine}
+                  options={quickMedicineOptions}
+                  loadOptions={loadUskvblMedicines}
+                  placeholder="Hledat v ÚSKVBL nebo vybrat častý lék…"
                   required
                 />
               </Field>
@@ -522,7 +657,7 @@ export const VisitsWorkspace: React.FC<{
             <Select
               searchable
               searchPlaceholder="Hledat šablonu…"
-              value=""
+              value={selectedTemplateId}
               onChange={(e) => handleAttachTemplate(e.target.value)}
             >
               <option value="">Přiložit šablonu rad…</option>
@@ -539,7 +674,10 @@ export const VisitsWorkspace: React.FC<{
               rows={4}
               style={{ minHeight: 130 }}
               value={clientInstructions}
-              onChange={(e) => setClientInstructions(e.target.value)}
+              onChange={(e) => {
+                setClientInstructions(e.target.value);
+                setInstructionsAutoFilled(false);
+              }}
               placeholder="Pokyny viditelné v Klientském portálu…"
             />
           </Field>

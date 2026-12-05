@@ -39,6 +39,7 @@ import { BillingWorkspace } from '@vet360/module-m04';
 import { AiAssistantWorkspace } from '@vet360/module-m11';
 import { OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
 import {
+  AutocompleteInput,
   Badge,
   Button,
   Card,
@@ -1026,6 +1027,9 @@ export const App: React.FC = () => {
       <NewClientDrawer
         open={clientDrawerOpen}
         onClose={() => setClientDrawerOpen(false)}
+        existingCities={Array.from(
+          new Set(clients.map((c) => c.billingAddress.city).filter(Boolean))
+        )}
         api={api}
         onCreated={loadData}
       />
@@ -1043,14 +1047,22 @@ export const App: React.FC = () => {
 const NewClientDrawer: React.FC<{
   open: boolean;
   onClose: () => void;
+  existingCities: string[];
   api: ReturnType<typeof createApiClient>;
   onCreated: () => Promise<void>;
-}> = ({ open, onClose, api, onCreated }) => {
+}> = ({ open, onClose, existingCities, api, onCreated }) => {
   const [displayName, setDisplayName] = useState('');
   const [ico, setIco] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
   const [type, setType] = useState<ClientType>('person');
+
+  const cityOptions = useMemo(() => {
+    const merged = Array.from(
+      new Set([...existingCities, 'Benešov', 'Vlašim', 'Říčany', 'Praha', 'Sedlčany', 'Tábor'])
+    );
+    return merged.map((c) => ({ value: c }));
+  }, [existingCities]);
 
   const lookupAres = async () => {
     if (ico.replace(/\D/g, '').length !== 8) return;
@@ -1134,9 +1146,10 @@ const NewClientDrawer: React.FC<{
           />
         </Field>
         <Field label="Obec">
-          <Input
+          <AutocompleteInput
             value={city}
-            onChange={(e) => setCity(e.target.value)}
+            onChange={setCity}
+            options={cityOptions}
             placeholder="Benešov"
           />
         </Field>

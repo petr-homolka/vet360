@@ -421,6 +421,42 @@ h3,
   font-weight: 600;
 }
 
+.vet-autocomplete-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--vet-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+
+.vet-autocomplete-item:hover,
+.vet-autocomplete-item-highlighted {
+  background: var(--vet-row-hover);
+}
+
+.vet-autocomplete-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--vet-text);
+  line-height: 1.3;
+}
+
+.vet-autocomplete-sub {
+  font-size: 12.5px;
+  color: var(--vet-text-muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
 /* Brevo Toggle Switch */
 .vet-switch {
   display: inline-flex;
