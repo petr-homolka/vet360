@@ -505,7 +505,12 @@ export const App: React.FC = () => {
       )}
 
       {tab === 'm01' && modules.M01 && (
-        <VisitsWorkspace api={api} patients={patients} openNewTrigger={openNewVisitNonce} />
+        <VisitsWorkspace
+          api={api}
+          patients={patients}
+          openNewTrigger={openNewVisitNonce}
+          onCreatePatient={() => setPatientDrawerOpen(true)}
+        />
       )}
       {tab === 'm02' && modules.M02 && (
         <CalendarRoutesWorkspace
@@ -517,7 +522,13 @@ export const App: React.FC = () => {
       )}
       {tab === 'm03' && modules.M03 && <InventoryWorkspace api={api} patients={patients} />}
       {tab === 'm04' && modules.M04 && (
-        <BillingWorkspace api={api} clients={clients} patients={patients} catalog={catalog} />
+        <BillingWorkspace
+          api={api}
+          clients={clients}
+          patients={patients}
+          catalog={catalog}
+          onCreateClient={() => setClientDrawerOpen(true)}
+        />
       )}
       {tab === 'm11' && modules.M11 && <AiAssistantWorkspace api={api} patients={patients} />}
 
@@ -1039,6 +1050,7 @@ export const App: React.FC = () => {
         clients={clients}
         api={api}
         onCreated={loadData}
+        onCreateClient={() => setClientDrawerOpen(true)}
       />
     </SidebarLayout>
   );
@@ -1111,7 +1123,12 @@ const NewClientDrawer: React.FC<{
         style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
       >
         <Field label="Typ">
-          <Select value={type} onChange={(e) => setType(e.target.value as ClientType)}>
+          <Select
+            allowCreate
+            listKey="core-client-types"
+            value={type}
+            onChange={(e) => setType(e.target.value as ClientType)}
+          >
             <option value="person">Fyzická osoba</option>
             <option value="company">Firma / Stáj</option>
             <option value="farm">Farma (ÚEHz)</option>
@@ -1147,6 +1164,7 @@ const NewClientDrawer: React.FC<{
         </Field>
         <Field label="Obec">
           <AutocompleteInput
+            listKey="core-cities"
             value={city}
             onChange={setCity}
             options={cityOptions}
@@ -1164,7 +1182,8 @@ const NewPatientDrawer: React.FC<{
   clients: Client[];
   api: ReturnType<typeof createApiClient>;
   onCreated: () => Promise<void>;
-}> = ({ open, onClose, clients, api, onCreated }) => {
+  onCreateClient?: () => void;
+}> = ({ open, onClose, clients, api, onCreated, onCreateClient }) => {
   const [clientId, setClientId] = useState(clients[0]?.id ?? '');
   const [name, setName] = useState('');
   const [speciesCode, setSpeciesCode] = useState('PES');
@@ -1174,12 +1193,22 @@ const NewPatientDrawer: React.FC<{
     if (!clientId && clients[0]) setClientId(clients[0].id);
   }, [clientId, clients]);
 
-  const selectedSpecies =
-    SPECIES_TAXONOMY.find((s) => s.code === speciesCode) ?? SPECIES_TAXONOMY[0];
+  const matchedTaxonomy = SPECIES_TAXONOMY.find((s) => s.code === speciesCode);
+  const selectedSpecies = matchedTaxonomy ?? {
+    code: speciesCode.toUpperCase().slice(0, 6) || 'JINE',
+    category: 'EXOTIC' as PatientCategory,
+    czechName: speciesCode,
+    latinName: undefined,
+    familyName: undefined,
+    itisTsn: undefined,
+    defaultFoodProducing: false,
+  };
 
   useEffect(() => {
-    setIsFoodProducing(selectedSpecies.defaultFoodProducing);
-  }, [selectedSpecies]);
+    if (matchedTaxonomy) {
+      setIsFoodProducing(matchedTaxonomy.defaultFoodProducing);
+    }
+  }, [matchedTaxonomy]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1231,6 +1260,8 @@ const NewPatientDrawer: React.FC<{
           <Select
             searchable
             searchPlaceholder="Hledat majitele…"
+            createActionLabel="Přidat klienta"
+            onCreateAction={onCreateClient}
             value={clientId}
             onChange={(e) => setClientId(e.target.value)}
           >
@@ -1252,6 +1283,8 @@ const NewPatientDrawer: React.FC<{
         <Field label="Druh" required>
           <Select
             searchable
+            allowCreate
+            listKey="core-custom-species"
             searchPlaceholder="Hledat druh…"
             value={speciesCode}
             onChange={(e) => setSpeciesCode(e.target.value)}

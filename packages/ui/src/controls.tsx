@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { formatDateCz } from './labels.js';
 
 interface ParsedOption {
@@ -22,6 +22,39 @@ function normalizeSearch(s: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+function useCustomList(listKey?: string): [string[], (val: string) => void] {
+  const storageKey = listKey ? `vet360:custom-list:${listKey}` : null;
+  const [items, setItems] = useState<string[]>(() => {
+    if (!storageKey || typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const addItem = (val: string) => {
+    const trimmed = val.trim();
+    if (!trimmed) return;
+    setItems((prev) => {
+      if (prev.some((p) => normalizeSearch(p) === normalizeSearch(trimmed))) return prev;
+      const next = [trimmed, ...prev];
+      if (storageKey && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return next;
+    });
+  };
+
+  return [items, addItem];
 }
 
 function collectOptions(children: React.ReactNode): ParsedOption[] {
@@ -73,6 +106,13 @@ export interface SelectProps
   children?: React.ReactNode;
   searchable?: boolean;
   searchPlaceholder?: string;
+  clearable?: boolean;
+  allowCreate?: boolean;
+  listKey?: string;
+  createLabel?: string;
+  createActionLabel?: string;
+  onCreateAction?: () => void;
+  onCreateOption?: (val: string) => void;
 }
 
 export const Select: React.FC<SelectProps> = ({
@@ -84,20 +124,55 @@ export const Select: React.FC<SelectProps> = ({
   disabled,
   searchable,
   searchPlaceholder = 'Hledat…',
+  clearable = false,
+  allowCreate = false,
+  listKey,
+  createLabel = 'Přidat',
+  createActionLabel,
+  onCreateAction,
+  onCreateOption,
   children,
   'aria-label': ariaLabel,
 }) => {
-  const options = useMemo(() => collectOptions(children), [children]);
+  const staticOptions = useMemo(() => collectOptions(children), [children]);
+  const [customItems, addCustomItem] = useCustomList(listKey);
+
+  const currentValue =
+    value !== undefined
+      ? String(value)
+      : defaultValue !== undefined
+        ? String(defaultValue)
+        : staticOptions[0]?.value ?? '';
+
+  const options = useMemo(() => {
+    const merged = [...staticOptions];
+    const seen = new Set(staticOptions.map((o) => normalizeSearch(o.value)));
+    for (const item of customItems) {
+      if (!seen.has(normalizeSearch(item))) {
+        seen.add(normalizeSearch(item));
+        merged.push({ value: item, label: item });
+      }
+    }
+    if (allowCreate && currentValue && !seen.has(normalizeSearch(currentValue))) {
+      merged.push({ value: currentValue, label: currentValue });
+    }
+    return merged;
+  }, [allowCreate, currentValue, customItems, staticOptions]);
+
   const isSearchable = searchable ?? options.length >= 7;
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [creatingInline, setCreatingInline] = useState(false);
+  const [inlineDraft, setInlineDraft] = useState('');
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 220 });
   const [highlightedIdx, setHighlightedIdx] = useState(-1);
+
   const highlightedIdxRef = useRef(-1);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const createInputRef = useRef<HTMLInputElement | null>(null);
 
   const filteredOptions = useMemo(() => {
     if (!isSearchable || !query.trim()) return options;
@@ -105,20 +180,22 @@ export const Select: React.FC<SelectProps> = ({
     return options.filter((o) => normalizeSearch(o.label).includes(q));
   }, [isSearchable, options, query]);
 
-  const currentValue =
-    value !== undefined
-      ? String(value)
-      : defaultValue !== undefined
-        ? String(defaultValue)
-        : options[0]?.value ?? '';
-
   const selectedOption = options.find((o) => o.value === currentValue) ?? options[0];
+
+  const hasExactMatch = useMemo(() => {
+    const q = normalizeSearch(query.trim());
+    if (!q) return true;
+    return options.some((o) => normalizeSearch(o.label) === q || normalizeSearch(o.value) === q);
+  }, [options, query]);
+
+  const hasFooter = allowCreate || Boolean(onCreateAction);
 
   const updateCoords = () => {
     if (!triggerRef.current) return;
     const count = Math.max(1, filteredOptions.length);
     const searchExtra = isSearchable ? 44 : 0;
-    const estHeight = Math.min(296, Math.max(88, count * 40 + 14 + searchExtra));
+    const footerExtra = hasFooter ? 46 : 0;
+    const estHeight = Math.min(336, Math.max(96, count * 40 + 14 + searchExtra + footerExtra));
     setCoords(computePopoverCoords(triggerRef.current, estHeight, 220, true));
   };
 
@@ -129,6 +206,8 @@ export const Select: React.FC<SelectProps> = ({
   useEffect(() => {
     if (!open) {
       setQuery('');
+      setCreatingInline(false);
+      setInlineDraft('');
       return;
     }
     updateCoords();
@@ -137,7 +216,7 @@ export const Select: React.FC<SelectProps> = ({
     setHighlightedIdx(startIdx);
     highlightedIdxRef.current = startIdx;
 
-    if (isSearchable) {
+    if (isSearchable && !creatingInline) {
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
 
@@ -150,8 +229,15 @@ export const Select: React.FC<SelectProps> = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        if (creatingInline) {
+          setCreatingInline(false);
+          setInlineDraft('');
+          return;
+        }
         setOpen(false);
         triggerRef.current?.focus();
+      } else if (creatingInline && document.activeElement === createInputRef.current) {
+        return;
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setHighlightedIdx((prev) => {
@@ -187,7 +273,13 @@ export const Select: React.FC<SelectProps> = ({
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
     };
-  }, [open, filteredOptions.length, currentValue, isSearchable]);
+  }, [open, filteredOptions.length, currentValue, isSearchable, creatingInline]);
+
+  useEffect(() => {
+    if (creatingInline) {
+      requestAnimationFrame(() => createInputRef.current?.focus());
+    }
+  }, [creatingInline]);
 
   const handleSelect = (opt: ParsedOption) => {
     if (opt.disabled) return;
@@ -196,8 +288,22 @@ export const Select: React.FC<SelectProps> = ({
     triggerRef.current?.focus();
   };
 
+  const commitCustomValue = (rawVal: string) => {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return;
+    addCustomItem(trimmed);
+    onCreateOption?.(trimmed);
+    onChange?.({ target: { value: trimmed } } as React.ChangeEvent<HTMLSelectElement>);
+    setCreatingInline(false);
+    setInlineDraft('');
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const showClear = Boolean(clearable && currentValue && !disabled);
+
   return (
-    <>
+    <div className="vet-input-clear-wrap" style={style}>
       <button
         ref={triggerRef}
         type="button"
@@ -206,7 +312,7 @@ export const Select: React.FC<SelectProps> = ({
         aria-expanded={open}
         aria-label={ariaLabel}
         className={`vet-select-trigger ${open ? 'vet-select-trigger-open' : ''} ${className}`.trim()}
-        style={style}
+        style={{ paddingRight: showClear ? 58 : 12 }}
         onClick={() => {
           if (!disabled) setOpen((prev) => !prev);
         }}
@@ -218,6 +324,22 @@ export const Select: React.FC<SelectProps> = ({
           className={`vet-select-chevron ${open ? 'vet-select-chevron-open' : ''}`}
         />
       </button>
+
+      {showClear && (
+        <button
+          type="button"
+          className="vet-input-clear-btn vet-select-clear-btn"
+          aria-label="Zrušit výběr"
+          title="Zrušit výběr"
+          onClick={(e) => {
+            e.stopPropagation();
+            onChange?.({ target: { value: '' } } as React.ChangeEvent<HTMLSelectElement>);
+            triggerRef.current?.focus();
+          }}
+        >
+          <X size={14} strokeWidth={2} />
+        </button>
+      )}
 
       {open &&
         typeof document !== 'undefined' &&
@@ -299,10 +421,88 @@ export const Select: React.FC<SelectProps> = ({
                 })
               )}
             </div>
+
+            {hasFooter && (
+              <div className="vet-popover-footer">
+                {allowCreate && (
+                  <>
+                    {query.trim() && !hasExactMatch ? (
+                      <button
+                        type="button"
+                        className="vet-popover-add-btn"
+                        onClick={() => commitCustomValue(query)}
+                      >
+                        <Plus size={15} strokeWidth={2.2} />
+                        <span>
+                          {createLabel} „{query.trim()}“
+                        </span>
+                      </button>
+                    ) : creatingInline ? (
+                      <div className="vet-popover-inline-create">
+                        <input
+                          ref={createInputRef}
+                          type="text"
+                          className="vet-input"
+                          style={{ height: 32, fontSize: 13.5, borderRadius: 8 }}
+                          value={inlineDraft}
+                          placeholder="Nová položka…"
+                          onChange={(e) => setInlineDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              commitCustomValue(inlineDraft);
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setCreatingInline(false);
+                              setInlineDraft('');
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="vet-btn vet-btn-primary vet-btn-sm"
+                          onClick={() => commitCustomValue(inlineDraft)}
+                        >
+                          {createLabel}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="vet-popover-add-btn"
+                        onClick={() => {
+                          setInlineDraft('');
+                          setCreatingInline(true);
+                        }}
+                      >
+                        <Plus size={15} strokeWidth={2.2} />
+                        <span>{createLabel}</span>
+                      </button>
+                    )}
+                  </>
+                )}
+
+                {onCreateAction && (
+                  <button
+                    type="button"
+                    className="vet-popover-add-btn"
+                    onClick={() => {
+                      setOpen(false);
+                      onCreateAction();
+                    }}
+                  >
+                    <Plus size={15} strokeWidth={2.2} />
+                    <span>{createActionLabel ?? 'Přidat'}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>,
           document.body
         )}
-    </>
+    </div>
   );
 };
 
@@ -310,8 +510,13 @@ export const AutocompleteInput: React.FC<{
   value: string;
   onChange: (value: string) => void;
   onSelect?: (option: AutocompleteOption) => void;
+  onClear?: () => void;
   options?: AutocompleteOption[];
   loadOptions?: (query: string) => Promise<AutocompleteOption[]>;
+  allowCreate?: boolean;
+  listKey?: string;
+  createLabel?: string;
+  onCreateOption?: (val: string) => void;
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
@@ -322,8 +527,13 @@ export const AutocompleteInput: React.FC<{
   value,
   onChange,
   onSelect,
+  onClear,
   options = [],
   loadOptions,
+  allowCreate = true,
+  listKey,
+  createLabel = 'Přidat',
+  onCreateOption,
   placeholder,
   required,
   disabled,
@@ -331,25 +541,41 @@ export const AutocompleteInput: React.FC<{
   className = '',
   style,
 }) => {
+  const [customItems, addCustomItem] = useCustomList(listKey);
   const [open, setOpen] = useState(false);
   const [asyncOptions, setAsyncOptions] = useState<AutocompleteOption[]>([]);
   const [loading, setLoading] = useState(false);
+  const [creatingInline, setCreatingInline] = useState(false);
+  const [inlineDraft, setInlineDraft] = useState('');
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 260 });
   const [highlightedIdx, setHighlightedIdx] = useState(-1);
 
   const highlightedIdxRef = useRef(-1);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const createInputRef = useRef<HTMLInputElement | null>(null);
   const reqIdRef = useRef(0);
+
+  const allStaticOptions = useMemo(() => {
+    const customOpts: AutocompleteOption[] = customItems.map((c) => ({
+      value: c,
+      label: c,
+      badge: 'Vlastní',
+    }));
+    const seen = new Set(customOpts.map((o) => normalizeSearch(o.value)));
+    const rest = options.filter((o) => !seen.has(normalizeSearch(o.value)));
+    return [...customOpts, ...rest];
+  }, [customItems, options]);
 
   const localFiltered = useMemo(() => {
     const q = normalizeSearch(value.trim());
-    if (!q) return options;
-    return options.filter((o) => {
+    if (!q) return allStaticOptions;
+    return allStaticOptions.filter((o) => {
       const hay = normalizeSearch(`${o.label ?? o.value} ${o.subtitle ?? ''}`);
       return hay.includes(q);
     });
-  }, [options, value]);
+  }, [allStaticOptions, value]);
 
   const displayedOptions = useMemo(() => {
     if (!loadOptions || value.trim().length < 2) return localFiltered;
@@ -363,6 +589,14 @@ export const AutocompleteInput: React.FC<{
     }
     return merged;
   }, [asyncOptions, loadOptions, localFiltered, value]);
+
+  const hasExactMatch = useMemo(() => {
+    const q = normalizeSearch(value.trim());
+    if (!q) return true;
+    return displayedOptions.some(
+      (o) => normalizeSearch(o.value) === q || normalizeSearch(o.label ?? o.value) === q
+    );
+  }, [displayedOptions, value]);
 
   useEffect(() => {
     if (!open || !loadOptions) return;
@@ -396,7 +630,8 @@ export const AutocompleteInput: React.FC<{
   const updateCoords = () => {
     if (!inputRef.current) return;
     const count = Math.max(1, displayedOptions.length);
-    const estHeight = Math.min(280, Math.max(64, count * 52 + 16));
+    const footerExtra = allowCreate ? 46 : 0;
+    const estHeight = Math.min(336, Math.max(88, count * 50 + 16 + footerExtra));
     setCoords(computePopoverCoords(inputRef.current, estHeight, 260, true));
   };
 
@@ -405,19 +640,32 @@ export const AutocompleteInput: React.FC<{
   }, [highlightedIdx]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setCreatingInline(false);
+      setInlineDraft('');
+      return;
+    }
     updateCoords();
     const handleDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (inputRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return;
       setOpen(false);
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (document.activeElement !== inputRef.current) return;
+      const activeEl = document.activeElement;
+      if (activeEl !== inputRef.current && activeEl !== createInputRef.current) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        if (creatingInline) {
+          setCreatingInline(false);
+          setInlineDraft('');
+          inputRef.current?.focus();
+          return;
+        }
         setOpen(false);
+      } else if (creatingInline && activeEl === createInputRef.current) {
+        return;
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setHighlightedIdx((prev) => {
@@ -452,7 +700,13 @@ export const AutocompleteInput: React.FC<{
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
     };
-  }, [open, displayedOptions.length]);
+  }, [open, displayedOptions.length, creatingInline]);
+
+  useEffect(() => {
+    if (creatingInline) {
+      requestAnimationFrame(() => createInputRef.current?.focus());
+    }
+  }, [creatingInline]);
 
   const handlePick = (opt: AutocompleteOption) => {
     onChange(opt.value);
@@ -461,10 +715,24 @@ export const AutocompleteInput: React.FC<{
     setHighlightedIdx(-1);
   };
 
-  const showPopover = open && (displayedOptions.length > 0 || loading);
+  const commitCustomValue = (rawVal: string) => {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return;
+    addCustomItem(trimmed);
+    onCreateOption?.(trimmed);
+    const createdOpt: AutocompleteOption = { value: trimmed, label: trimmed, badge: 'Vlastní' };
+    onChange(trimmed);
+    onSelect?.(createdOpt);
+    setCreatingInline(false);
+    setInlineDraft('');
+    setOpen(false);
+  };
+
+  const showClear = Boolean(value.length > 0 && !disabled);
+  const showPopover = open && (displayedOptions.length > 0 || loading || allowCreate);
 
   return (
-    <>
+    <div ref={wrapRef} className="vet-input-clear-wrap" style={style}>
       <input
         ref={inputRef}
         type="text"
@@ -472,8 +740,7 @@ export const AutocompleteInput: React.FC<{
         required={required}
         disabled={disabled}
         placeholder={placeholder}
-        className={`vet-input ${className}`.trim()}
-        style={style}
+        className={`vet-input ${showClear ? 'vet-input-with-clear' : ''} ${className}`.trim()}
         aria-autocomplete="list"
         aria-expanded={showPopover}
         onFocus={() => setOpen(true)}
@@ -483,6 +750,26 @@ export const AutocompleteInput: React.FC<{
           setHighlightedIdx(-1);
         }}
       />
+
+      {showClear && (
+        <button
+          type="button"
+          className="vet-input-clear-btn"
+          aria-label="Vymazat pole"
+          title="Vymazat a vybrat jinou možnost"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onChange('');
+            onClear?.();
+            setHighlightedIdx(-1);
+            setOpen(true);
+            inputRef.current?.focus();
+          }}
+        >
+          <X size={14} strokeWidth={2} />
+        </button>
+      )}
 
       {showPopover &&
         typeof document !== 'undefined' &&
@@ -508,6 +795,16 @@ export const AutocompleteInput: React.FC<{
                 }}
               >
                 Vyhledávám návrhy…
+              </div>
+            ) : displayedOptions.length === 0 ? (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  fontSize: 13.5,
+                  color: 'var(--vet-text-muted)',
+                }}
+              >
+                Žádná existující položka neodpovídá
               </div>
             ) : (
               <div className="vet-popover-list">
@@ -538,10 +835,78 @@ export const AutocompleteInput: React.FC<{
                 ))}
               </div>
             )}
+
+            {allowCreate && (
+              <div className="vet-popover-footer">
+                {value.trim() && !hasExactMatch ? (
+                  <button
+                    type="button"
+                    className="vet-popover-add-btn"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      commitCustomValue(value);
+                    }}
+                  >
+                    <Plus size={15} strokeWidth={2.2} />
+                    <span>
+                      {createLabel} „{value.trim()}“
+                    </span>
+                  </button>
+                ) : creatingInline ? (
+                  <div className="vet-popover-inline-create">
+                    <input
+                      ref={createInputRef}
+                      type="text"
+                      className="vet-input"
+                      style={{ height: 32, fontSize: 13.5, borderRadius: 8 }}
+                      value={inlineDraft}
+                      placeholder="Nová položka…"
+                      onChange={(e) => setInlineDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          commitCustomValue(inlineDraft);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setCreatingInline(false);
+                          setInlineDraft('');
+                          inputRef.current?.focus();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="vet-btn vet-btn-primary vet-btn-sm"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        commitCustomValue(inlineDraft);
+                      }}
+                    >
+                      {createLabel}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="vet-popover-add-btn"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setInlineDraft('');
+                      setCreatingInline(true);
+                    }}
+                  >
+                    <Plus size={15} strokeWidth={2.2} />
+                    <span>{createLabel}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>,
           document.body
         )}
-    </>
+    </div>
   );
 };
 

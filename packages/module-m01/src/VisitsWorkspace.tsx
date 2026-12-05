@@ -42,7 +42,8 @@ export const VisitsWorkspace: React.FC<{
   api: ReturnType<typeof createApiClient>;
   patients: Patient[];
   openNewTrigger?: number;
-}> = ({ api, patients, openNewTrigger }) => {
+  onCreatePatient?: () => void;
+}> = ({ api, patients, openNewTrigger, onCreatePatient }) => {
   const [visits, setVisits] = useState<ClinicalVisit[]>([]);
   const [cases, setCases] = useState<ClinicalCase[]>([]);
   const [templates, setTemplates] = useState<AdviceTemplate[]>([]);
@@ -216,8 +217,22 @@ export const VisitsWorkspace: React.FC<{
 
   const handleAttachTemplate = (tplId: string) => {
     setSelectedTemplateId(tplId);
+    if (!tplId) {
+      if (instructionsAutoFilled) {
+        setClientInstructions('');
+        setInstructionsAutoFilled(false);
+      }
+      return;
+    }
     const tpl = templates.find((t) => t.id === tplId);
-    if (!tpl) return;
+    if (!tpl) {
+      // Custom user-created template title
+      if (!clientInstructions.trim() || instructionsAutoFilled) {
+        setClientInstructions(tplId);
+        setInstructionsAutoFilled(true);
+      }
+      return;
+    }
     setClientInstructions((prev) =>
       prev && !instructionsAutoFilled ? `${prev}\n\n${tpl.body}` : tpl.body
     );
@@ -457,6 +472,8 @@ export const VisitsWorkspace: React.FC<{
             <Select
               searchable
               searchPlaceholder="Hledat jméno, UID nebo druh…"
+              createActionLabel="Přidat pacienta"
+              onCreateAction={onCreatePatient}
               value={patientId}
               onChange={(e) => setPatientId(e.target.value)}
             >
@@ -471,7 +488,13 @@ export const VisitsWorkspace: React.FC<{
           {patientCases.length > 0 ? (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <Field label="Případ">
-                <Select value={caseId} onChange={(e) => setCaseId(e.target.value)}>
+                <Select
+                  clearable
+                  allowCreate
+                  listKey="m01-cases"
+                  value={caseId}
+                  onChange={(e) => setCaseId(e.target.value)}
+                >
                   <option value="">Žádný</option>
                   {patientCases.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -481,7 +504,12 @@ export const VisitsWorkspace: React.FC<{
                 </Select>
               </Field>
               <Field label="Stav">
-                <Select value={status} onChange={(e) => setStatus(e.target.value as VisitStatus)}>
+                <Select
+                  allowCreate
+                  listKey="m01-visit-statuses"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as VisitStatus)}
+                >
                   <option value="completed">Dokončeno</option>
                   <option value="planned">Naplánováno</option>
                   <option value="no_show_wasted_trip">Marný výjezd</option>
@@ -491,7 +519,12 @@ export const VisitsWorkspace: React.FC<{
             </div>
           ) : (
             <Field label="Stav">
-              <Select value={status} onChange={(e) => setStatus(e.target.value as VisitStatus)}>
+              <Select
+                allowCreate
+                listKey="m01-visit-statuses"
+                value={status}
+                onChange={(e) => setStatus(e.target.value as VisitStatus)}
+              >
                 <option value="completed">Dokončeno</option>
                 <option value="planned">Naplánováno</option>
                 <option value="no_show_wasted_trip">Marný výjezd</option>
@@ -502,9 +535,17 @@ export const VisitsWorkspace: React.FC<{
 
           <Field label="Diagnóza" required>
             <AutocompleteInput
+              listKey="m01-diagnoses"
               value={diagnosisText}
               onChange={setDiagnosisText}
               onSelect={handleSelectDiagnosis}
+              onClear={() => {
+                if (instructionsAutoFilled) {
+                  setClientInstructions('');
+                  setInstructionsAutoFilled(false);
+                }
+                setSelectedTemplateId('');
+              }}
               options={diagnosisSuggestions}
               placeholder="Začněte psát nebo vyberte diagnózu…"
               required
@@ -580,9 +621,14 @@ export const VisitsWorkspace: React.FC<{
             >
               <Field label="Lék" required>
                 <AutocompleteInput
+                  listKey="m01-medicines"
                   value={rxMedicine}
                   onChange={(val) => {
                     setRxMedicine(val);
+                    setRxSubstances([]);
+                    setPrefilledBySpecies(null);
+                  }}
+                  onClear={() => {
                     setRxSubstances([]);
                     setPrefilledBySpecies(null);
                   }}
@@ -604,7 +650,12 @@ export const VisitsWorkspace: React.FC<{
                       onChange={(e) => setRxDoseQty(e.target.value)}
                       placeholder="2"
                     />
-                    <Select value={rxDoseUnit} onChange={(e) => setRxDoseUnit(e.target.value)}>
+                    <Select
+                      allowCreate
+                      listKey="m01-dose-units"
+                      value={rxDoseUnit}
+                      onChange={(e) => setRxDoseUnit(e.target.value)}
+                    >
                       <option value="ml">ml</option>
                       <option value="tbl">tbl</option>
                       <option value="kapky">kapky</option>
@@ -616,7 +667,12 @@ export const VisitsWorkspace: React.FC<{
                   </div>
                 </Field>
                 <Field label="Frekvence">
-                  <Select value={rxFreq} onChange={(e) => setRxFreq(e.target.value)}>
+                  <Select
+                    allowCreate
+                    listKey="m01-frequencies"
+                    value={rxFreq}
+                    onChange={(e) => setRxFreq(e.target.value)}
+                  >
                     <option value="1× denně">1× denně</option>
                     <option value="2× denně">2× denně</option>
                     <option value="3× denně">3× denně</option>
@@ -635,7 +691,12 @@ export const VisitsWorkspace: React.FC<{
                       onChange={(e) => setRxDurQty(e.target.value)}
                       placeholder="5"
                     />
-                    <Select value={rxDurUnit} onChange={(e) => setRxDurUnit(e.target.value)}>
+                    <Select
+                      allowCreate
+                      listKey="m01-duration-units"
+                      value={rxDurUnit}
+                      onChange={(e) => setRxDurUnit(e.target.value)}
+                    >
                       <option value="dní">dní</option>
                       <option value="týdnů">týdnů</option>
                       <option value="měsíců">měsíců</option>
@@ -655,7 +716,10 @@ export const VisitsWorkspace: React.FC<{
 
           <Field label="Šablona">
             <Select
+              clearable
               searchable
+              allowCreate
+              listKey="m01-custom-templates"
               searchPlaceholder="Hledat šablonu…"
               value={selectedTemplateId}
               onChange={(e) => handleAttachTemplate(e.target.value)}

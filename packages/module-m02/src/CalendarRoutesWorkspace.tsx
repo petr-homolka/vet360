@@ -463,6 +463,7 @@ export const CalendarRoutesWorkspace: React.FC<{
           </Field>
           <Field label="Důvod">
             <AutocompleteInput
+              listKey="m02-block-reasons"
               value={blockReason}
               onChange={setBlockReason}
               options={[
