@@ -1466,46 +1466,44 @@ const NewPatientDrawer: React.FC<{
           />
         </Field>
 
-        <div className="vet-form-row">
-          <Field
-            label={
+        <Field label={category === 'WILDLIFE' ? 'Varianta / druhové určení' : 'Plemeno'}>
+          <AutocompleteInput
+            listKey={`core-breeds-${category}-${matchedTaxonomy?.code ?? 'custom'}`}
+            value={breed}
+            onChange={setBreed}
+            onClear={() => setBreed('')}
+            options={breedOptions}
+            loadOptions={matchedSpeciesCode ? loadBreedOptions : undefined}
+            minQueryLength={0}
+            allowCreate
+            createLabel="Přidat plemeno"
+            placeholder={
+              matchedTaxonomy?.commonBreeds?.[0]
+                ? `Např. ${matchedTaxonomy.commonBreeds[0]}`
+                : 'Nepovinné'
+            }
+          />
+        </Field>
+
+        <Field
+          label={
+            category === 'LIVESTOCK' && isGroup
+              ? 'Označení skupiny / stáda'
+              : segmentMeta.nameLabel
+          }
+          required
+        >
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={
               category === 'LIVESTOCK' && isGroup
-                ? 'Označení skupiny / stáda'
-                : segmentMeta.nameLabel
+                ? 'Např. Hejno nosnic – výběh sever'
+                : segmentMeta.namePlaceholder
             }
             required
-          >
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={
-                category === 'LIVESTOCK' && isGroup
-                  ? 'Např. Hejno nosnic – výběh sever'
-                  : segmentMeta.namePlaceholder
-              }
-              required
-            />
-          </Field>
-
-          <Field label={category === 'WILDLIFE' ? 'Varianta / druhové určení' : 'Plemeno'}>
-            <AutocompleteInput
-              listKey={`core-breeds-${category}-${matchedTaxonomy?.code ?? 'custom'}`}
-              value={breed}
-              onChange={setBreed}
-              onClear={() => setBreed('')}
-              options={breedOptions}
-              loadOptions={matchedSpeciesCode ? loadBreedOptions : undefined}
-              minQueryLength={0}
-              allowCreate
-              createLabel="Přidat plemeno"
-              placeholder={
-                matchedTaxonomy?.commonBreeds?.[0]
-                  ? `Např. ${matchedTaxonomy.commonBreeds[0]}`
-                  : 'Nepovinné'
-              }
-            />
-          </Field>
-        </div>
+          />
+        </Field>
 
         {category === 'COMPANION' && (
           <Field label="Číslo mikročipu">
@@ -1543,25 +1541,23 @@ const NewPatientDrawer: React.FC<{
 
         {category === 'LIVESTOCK' && (
           <>
-            <div className="vet-form-row">
-              <Field label="Ušní známka / kód ÚEHz">
+            <Field label="Ušní známka / kód ÚEHz">
+              <Input
+                value={externalIdValue}
+                onChange={(e) => setExternalIdValue(e.target.value)}
+                placeholder="Např. CZ 452190-042"
+              />
+            </Field>
+            {isGroup && (
+              <Field label="Počet kusů ve skupině">
                 <Input
-                  value={externalIdValue}
-                  onChange={(e) => setExternalIdValue(e.target.value)}
-                  placeholder="Např. CZ 452190-042"
+                  type="number"
+                  min={1}
+                  value={animalCount}
+                  onChange={(e) => setAnimalCount(e.target.value)}
                 />
               </Field>
-              {isGroup && (
-                <Field label="Počet kusů ve skupině">
-                  <Input
-                    type="number"
-                    min={1}
-                    value={animalCount}
-                    onChange={(e) => setAnimalCount(e.target.value)}
-                  />
-                </Field>
-              )}
-            </div>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 13.5, fontWeight: 600 }}>Režim evidence a léčiv</div>
               <Switch
