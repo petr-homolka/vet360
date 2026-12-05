@@ -26,7 +26,7 @@ Větev `main` je ponechána čistě s dokumentací (`vetdokumentace.md` v2.8) a 
 ## Trvalé UX pravidlo (Našeptávač, rozšiřitelné číselníky a diktování)
 - **Kdekoli v celém systému Vet360 je možné vybírat ze známého seznamu** (registr ÚSKVBL, seznam diagnóz, seznam klientů, pacientů, druhů zvířat, ceník, šablony rad, obce, časté důvody), **vždy se použije `AutocompleteInput` (našeptávač s možností vlastního textu) nebo `Select` s vyhledáváním (`searchable`)** – nikdy holé textové pole nebo dlouhý nevyhledávatelný dropdown.
 - **Všechny našeptávače a vybrané seznamy musí mít vpravo křížek (`×`) pro rychlé zrušení volby** a **na konci každého seznamu musí být `+ Přidat`**, protože číselníky nesmějí být konečné a veterinární lékařka musí mít vždy poslední slovo.
-- **Všechna dlouhá textová pole (`Textarea`) mají vestavěné diktování s možností volby Bez AI i S AI** (český hlasový přepis přes Web Speech API `cs-CZ` + tlačítko pro úpravu textu lokálně či s AI).
+- **Všechna dlouhá textová pole (`Textarea`) mají minimalistickou ikonu mikrofonu v pravém horním rohu** (český hlasový přepis přes Web Speech API `cs-CZ`, přehledná fallback hláška v embedded prohlížečích pro `Win + H` / Chrome / Edge + ikona pro lokální či AI úpravu textu).
 - [ ] **Další připravené moduly pro příští iteraci:** `feat/m05-mailorder` (zásilkový výdej), `feat/m06-comms` (SMS/E-mail připomínky), `feat/m08-labs` (laboratoře), `feat/m09-registries` (CEP/ÚEHz/CITES), `feat/m10-hospitalization`, `feat/m12-analytics`, `feat/m13-team`
 
 ## Rychlé spuštění lokálně (po přepnutí na větev `dev`)
