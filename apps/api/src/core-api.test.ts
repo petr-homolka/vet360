@@ -115,4 +115,45 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     const after = await jsonReq(baseUrl, 'GET', '/api/v1/auth/me', token);
     expect(after.status).toBe(401);
   });
+
+  it('searches imported taxonomy species and Czech breeds segmented by category', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+
+    const stats = await jsonReq(baseUrl, 'GET', '/api/v1/taxonomy/stats', token);
+    expect(stats.status).toBe(200);
+    expect(stats.data.speciesCount).toBeGreaterThanOrEqual(46);
+    expect(stats.data.breedCount).toBeGreaterThan(100);
+
+    const compSpecies = await jsonReq(
+      baseUrl,
+      'GET',
+      '/api/v1/taxonomy/species?category=COMPANION&q=pes&includeOnline=0',
+      token
+    );
+    expect(compSpecies.status).toBe(200);
+    expect(compSpecies.data.items.some((s: any) => s.code === 'PES')).toBe(true);
+    expect(compSpecies.data.items.every((s: any) => s.category === 'COMPANION')).toBe(true);
+
+    const dogBoxer = await jsonReq(
+      baseUrl,
+      'GET',
+      '/api/v1/taxonomy/breeds?speciesCode=PES&q=boxer',
+      token
+    );
+    expect(dogBoxer.status).toBe(200);
+    expect(dogBoxer.data.items.some((b: string) => b.toLowerCase().includes('boxer'))).toBe(true);
+
+    const dogOvciak = await jsonReq(
+      baseUrl,
+      'GET',
+      '/api/v1/taxonomy/breeds?speciesCode=PES&q=ovcak',
+      token
+    );
+    expect(dogOvciak.status).toBe(200);
+    expect(dogOvciak.data.items.some((b: string) => b.includes('Německý ovčák'))).toBe(true);
+  });
 });

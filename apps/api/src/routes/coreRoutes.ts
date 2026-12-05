@@ -5,8 +5,15 @@ import {
   type Client,
   type ModuleId,
   type Patient,
+  type PatientCategory,
   type PracticeModuleFlags,
 } from '@vet360/shared-domain';
+import {
+  getTaxonomyStats,
+  searchGbifOnlineFallback,
+  searchTaxonomyBreeds,
+  searchTaxonomySpecies,
+} from '../taxonomyStore.js';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import {
   createSession,
@@ -650,6 +657,63 @@ export function registerCoreRoutes(router: ApiRouter): void {
     });
 
     sendJson(ctx.res, 200, { payload, prohlizecHtml });
+  });
+
+  // Veterinary taxonomy & breed catalog (offline Wikidata/ITIS + optional online GBIF fallback)
+  router.add('GET', '/api/v1/taxonomy/stats', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    sendJson(ctx.res, 200, getTaxonomyStats());
+  });
+
+  router.add('GET', '/api/v1/taxonomy/species', async (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const rawCat = ctx.query.get('category')?.trim().toUpperCase();
+    const validCategories: PatientCategory[] = [
+      'COMPANION',
+      'EQUINE',
+      'LIVESTOCK',
+      'EXOTIC',
+      'WILDLIFE',
+    ];
+    const category =
+      rawCat && validCategories.includes(rawCat as PatientCategory)
+        ? (rawCat as PatientCategory)
+        : undefined;
+    const q = ctx.query.get('q') ?? '';
+    const limit = Number(ctx.query.get('limit') ?? 35);
+    const includeOnline = ctx.query.get('includeOnline') !== '0';
+
+    const local = searchTaxonomySpecies({ category, q, limit });
+    let items = local.items;
+    let onlineUsed = false;
+
+    if (includeOnline && q.trim().length >= 3 && local.items.length < 5) {
+      const online = await searchGbifOnlineFallback(q, category);
+      if (online.length > 0) {
+        onlineUsed = true;
+        const seen = new Set(items.map((x) => x.latinName.toLowerCase()));
+        const extras = online.filter((o) => !seen.has(o.latinName.toLowerCase()));
+        items = [...items, ...extras].slice(0, Math.min(100, Math.max(1, limit)));
+      }
+    }
+
+    sendJson(ctx.res, 200, {
+      items,
+      totalLocal: local.totalLocal,
+      onlineUsed,
+    });
+  });
+
+  router.add('GET', '/api/v1/taxonomy/breeds', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const speciesCode = ctx.query.get('speciesCode') ?? '';
+    const q = ctx.query.get('q') ?? '';
+    const limit = Number(ctx.query.get('limit') ?? 40);
+    const res = searchTaxonomyBreeds({ speciesCode, q, limit });
+    sendJson(ctx.res, 200, res);
   });
 }
 

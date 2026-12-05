@@ -1355,6 +1355,38 @@ const NewPatientDrawer: React.FC<{
     [matchedTaxonomy]
   );
 
+  const loadSpeciesOptions = useCallback(
+    async (q: string) => {
+      const res = await api.get<{ items: SpeciesTaxonomyEntry[] }>(
+        `/api/v1/taxonomy/species?category=${category}&q=${encodeURIComponent(q)}&limit=35`
+      );
+      return res.items.map((s) => ({
+        value: s.czechName,
+        label: s.czechName,
+        subtitle: `${s.latinName}${s.subGroup ? ` · ${s.subGroup}` : ''}`,
+        badge: s.subGroup,
+        meta: s,
+      }));
+    },
+    [api, category]
+  );
+
+  const matchedSpeciesCode = matchedTaxonomy?.code ?? '';
+
+  const loadBreedOptions = useCallback(
+    async (q: string) => {
+      if (!matchedSpeciesCode) return [];
+      const res = await api.get<{ items: string[] }>(
+        `/api/v1/taxonomy/breeds?speciesCode=${encodeURIComponent(matchedSpeciesCode)}&q=${encodeURIComponent(q)}&limit=40`
+      );
+      return res.items.map((b) => ({
+        value: b,
+        label: b,
+      }));
+    },
+    [api, matchedSpeciesCode]
+  );
+
   const segmentMeta = useMemo(
     () =>
       PATIENT_SEGMENT_META.find((m) => m.category === category) ?? PATIENT_SEGMENT_META[0],
@@ -1509,6 +1541,8 @@ const NewPatientDrawer: React.FC<{
               setBreed('');
             }}
             options={speciesOptions}
+            loadOptions={loadSpeciesOptions}
+            minQueryLength={0}
             allowCreate
             createLabel="Přidat vlastní druh"
             placeholder="Vyberte nebo napište druh z tohoto segmentu…"
@@ -1544,6 +1578,8 @@ const NewPatientDrawer: React.FC<{
               onChange={setBreed}
               onClear={() => setBreed('')}
               options={breedOptions}
+              loadOptions={matchedSpeciesCode ? loadBreedOptions : undefined}
+              minQueryLength={0}
               allowCreate
               createLabel="Přidat plemeno"
               placeholder={
