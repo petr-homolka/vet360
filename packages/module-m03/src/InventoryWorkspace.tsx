@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Location, Patient } from '@vet360/shared-domain';
 import {
+  AutocompleteInput,
   Badge,
   Button,
   Card,
@@ -18,6 +19,7 @@ import {
   Switch,
   TableToolbar,
   UnderlineTabs,
+  type AutocompleteOption,
   type createApiClient,
 } from '@vet360/ui';
 import { getOpenedVialExpiry } from './rules.js';
@@ -308,10 +310,25 @@ export const InventoryWorkspace: React.FC<{
           style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
         >
           <Field label="Přípravek" required>
-            <Input
+            <AutocompleteInput
               value={medName}
-              onChange={(e) => setMedName(e.target.value)}
-              placeholder="Buscopan compositum"
+              onChange={setMedName}
+              loadOptions={async (q): Promise<AutocompleteOption[]> => {
+                try {
+                  const res = await api.get<{ preparations: any[] }>(
+                    `/api/v1/uskvbl/search?q=${encodeURIComponent(q)}`
+                  );
+                  return (res.preparations ?? []).slice(0, 15).map((p) => ({
+                    value: p.name,
+                    label: p.name,
+                    subtitle: p.substances?.length ? p.substances.join(', ') : undefined,
+                    badge: p.registrationNumber ?? undefined,
+                  }));
+                } catch {
+                  return [];
+                }
+              }}
+              placeholder="Hledat v ÚSKVBL (např. Buscopan, Melox)…"
               required
             />
           </Field>

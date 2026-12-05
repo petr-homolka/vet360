@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { findOverdueReviews, type ClinicalVisit } from './index.js';
+import type { Patient } from '@vet360/shared-domain';
+import {
+  findOverdueReviews,
+  getDiagnosisSuggestions,
+  getRecommendedMedicationPlan,
+  type ClinicalVisit,
+} from './index.js';
 
 describe('module-m01 overdue medication review detection', () => {
   it('flags overdue medication reviews only when no future visit is scheduled', () => {
@@ -80,5 +86,65 @@ describe('module-m01 overdue medication review detection', () => {
     const overdue = findOverdueReviews(visits, '2026-12-04');
     expect(overdue).toHaveLength(1);
     expect(overdue[0].patientId).toBe('pat_1');
+  });
+});
+
+describe('module-m01 species-aware clinical presets', () => {
+  const horse: Patient = {
+    id: 'pat_h',
+    practiceId: 'prac_1',
+    uid: 'VET-KON-1',
+    qrPayloadUrl: '',
+    clientId: 'cli_1',
+    name: 'Bety',
+    category: 'EQUINE',
+    isFoodProducing: false,
+    equinePassportStatus: 'EXCLUDED_FROM_FOOD_CHAIN',
+    speciesCode: 'KUN',
+    speciesName: 'Kůň domácí',
+    sex: 'F',
+    isBirthDateApprox: false,
+    isGroup: false,
+    animalCount: 1,
+    externalIds: [],
+    clinicalAlerts: [],
+    tags: [],
+    ownerHistory: [],
+    isActive: true,
+    createdAt: '',
+    updatedAt: '',
+  };
+
+  const cat: Patient = {
+    ...horse,
+    id: 'pat_c',
+    uid: 'VET-KOC-1',
+    name: 'Míca',
+    category: 'COMPANION',
+    speciesCode: 'KOC',
+    speciesName: 'Kočka domácí',
+  };
+
+  it('recommends species-specific dosage plans when determinable', () => {
+    const buscopanHorse = getRecommendedMedicationPlan('Buscopan compositum', [], horse);
+    expect(buscopanHorse).not.toBeNull();
+    expect(buscopanHorse?.doseQty).toBe('20');
+    expect(buscopanHorse?.doseUnit).toBe('ml');
+    expect(buscopanHorse?.freq).toBe('jednorázově');
+
+    const meloxCat = getRecommendedMedicationPlan('Meloxidyl 0,5 mg/ml', ['meloxikam'], cat);
+    expect(meloxCat).not.toBeNull();
+    expect(meloxCat?.doseQty).toBe('0.5');
+    expect(meloxCat?.durQty).toBe('5');
+  });
+
+  it('returns null for unknown medicines instead of guessing', () => {
+    expect(getRecommendedMedicationPlan('Neznámý experimentální přípravek', [], horse)).toBeNull();
+  });
+
+  it('prioritizes diagnosis suggestions matching patient category', () => {
+    const suggestions = getDiagnosisSuggestions(horse, []);
+    expect(suggestions[0].label).toContain('Kolika');
+    expect(suggestions[0].badge).toBe('Doporučeno');
   });
 });

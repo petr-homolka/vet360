@@ -9,6 +9,14 @@ interface ParsedOption {
   disabled?: boolean;
 }
 
+export interface AutocompleteOption {
+  value: string;
+  label?: string;
+  subtitle?: string;
+  badge?: string;
+  meta?: unknown;
+}
+
 function normalizeSearch(s: string): string {
   return s
     .toLowerCase()
@@ -291,6 +299,245 @@ export const Select: React.FC<SelectProps> = ({
                 })
               )}
             </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+};
+
+export const AutocompleteInput: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  onSelect?: (option: AutocompleteOption) => void;
+  options?: AutocompleteOption[];
+  loadOptions?: (query: string) => Promise<AutocompleteOption[]>;
+  placeholder?: string;
+  required?: boolean;
+  disabled?: boolean;
+  debounceMs?: number;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({
+  value,
+  onChange,
+  onSelect,
+  options = [],
+  loadOptions,
+  placeholder,
+  required,
+  disabled,
+  debounceMs = 180,
+  className = '',
+  style,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [asyncOptions, setAsyncOptions] = useState<AutocompleteOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [coords, setCoords] = useState({ top: 0, left: 0, width: 260 });
+  const [highlightedIdx, setHighlightedIdx] = useState(-1);
+
+  const highlightedIdxRef = useRef(-1);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const reqIdRef = useRef(0);
+
+  const localFiltered = useMemo(() => {
+    const q = normalizeSearch(value.trim());
+    if (!q) return options;
+    return options.filter((o) => {
+      const hay = normalizeSearch(`${o.label ?? o.value} ${o.subtitle ?? ''}`);
+      return hay.includes(q);
+    });
+  }, [options, value]);
+
+  const displayedOptions = useMemo(() => {
+    if (!loadOptions || value.trim().length < 2) return localFiltered;
+    const seen = new Set<string>();
+    const merged: AutocompleteOption[] = [];
+    for (const item of [...asyncOptions, ...localFiltered]) {
+      const k = normalizeSearch(item.value);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      merged.push(item);
+    }
+    return merged;
+  }, [asyncOptions, loadOptions, localFiltered, value]);
+
+  useEffect(() => {
+    if (!open || !loadOptions) return;
+    const trimmed = value.trim();
+    if (trimmed.length < 2) {
+      setAsyncOptions([]);
+      setLoading(false);
+      return;
+    }
+    const reqId = ++reqIdRef.current;
+    setLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await loadOptions(trimmed);
+        if (reqId === reqIdRef.current) {
+          setAsyncOptions(res);
+        }
+      } catch {
+        if (reqId === reqIdRef.current) {
+          setAsyncOptions([]);
+        }
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+        }
+      }
+    }, debounceMs);
+    return () => window.clearTimeout(timer);
+  }, [debounceMs, loadOptions, open, value]);
+
+  const updateCoords = () => {
+    if (!inputRef.current) return;
+    const count = Math.max(1, displayedOptions.length);
+    const estHeight = Math.min(280, Math.max(64, count * 52 + 16));
+    setCoords(computePopoverCoords(inputRef.current, estHeight, 260, true));
+  };
+
+  useEffect(() => {
+    highlightedIdxRef.current = highlightedIdx;
+  }, [highlightedIdx]);
+
+  useEffect(() => {
+    if (!open) return;
+    updateCoords();
+    const handleDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (inputRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (document.activeElement !== inputRef.current) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setHighlightedIdx((prev) => {
+          const next = Math.min(displayedOptions.length - 1, prev + 1);
+          highlightedIdxRef.current = next;
+          return next;
+        });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setHighlightedIdx((prev) => {
+          const next = Math.max(0, prev - 1);
+          highlightedIdxRef.current = next;
+          return next;
+        });
+      } else if (e.key === 'Enter' && highlightedIdxRef.current >= 0) {
+        const opt = displayedOptions[highlightedIdxRef.current];
+        if (opt) {
+          e.preventDefault();
+          handlePick(opt);
+        }
+      }
+    };
+    const handleReposition = () => updateCoords();
+
+    document.addEventListener('mousedown', handleDown);
+    document.addEventListener('keydown', handleKey, true);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('keydown', handleKey, true);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [open, displayedOptions.length]);
+
+  const handlePick = (opt: AutocompleteOption) => {
+    onChange(opt.value);
+    onSelect?.(opt);
+    setOpen(false);
+    setHighlightedIdx(-1);
+  };
+
+  const showPopover = open && (displayedOptions.length > 0 || loading);
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        required={required}
+        disabled={disabled}
+        placeholder={placeholder}
+        className={`vet-input ${className}`.trim()}
+        style={style}
+        aria-autocomplete="list"
+        aria-expanded={showPopover}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+          setHighlightedIdx(-1);
+        }}
+      />
+
+      {showPopover &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            className="vet-popover-menu"
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              zIndex: 2000,
+            }}
+          >
+            {loading && displayedOptions.length === 0 ? (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  fontSize: 13.5,
+                  color: 'var(--vet-text-muted)',
+                }}
+              >
+                Vyhledávám návrhy…
+              </div>
+            ) : (
+              <div className="vet-popover-list">
+                {displayedOptions.map((opt, idx) => (
+                  <button
+                    key={`${opt.value}-${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={opt.value === value}
+                    className={`vet-autocomplete-item ${
+                      idx === highlightedIdx ? 'vet-autocomplete-item-highlighted' : ''
+                    }`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handlePick(opt);
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="vet-autocomplete-title">{opt.label ?? opt.value}</div>
+                      {opt.subtitle && <div className="vet-autocomplete-sub">{opt.subtitle}</div>}
+                    </div>
+                    {opt.badge && (
+                      <span className="vet-badge vet-badge-neutral" style={{ flexShrink: 0 }}>
+                        {opt.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>,
           document.body
         )}

@@ -115,7 +115,7 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({
   ...props
 }) => <input className={`vet-input ${className}`.trim()} {...props} />;
 
-export { Select, Switch } from './controls.js';
+export { AutocompleteInput, Select, Switch, type AutocompleteOption } from './controls.js';
 
 export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = ({
   className = '',
