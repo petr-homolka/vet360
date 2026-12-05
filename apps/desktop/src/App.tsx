@@ -25,6 +25,7 @@ import {
   type CatalogItem,
   type Client,
   type ClientType,
+  type ClinicalAlert,
   type ExternalIdType,
   type ModuleId,
   type Patient,
@@ -51,11 +52,14 @@ import {
   DictationProvider,
   Field,
   formatCalendarLayer,
+  formatCalendarStatus,
   formatCatalogItemType,
   formatClientType,
+  formatDateCz,
   formatExternalIdType,
   formatPluralCz,
   formatPriority,
+  formatVisitStatus,
   Input,
   LoginCard,
   PageHeader,
@@ -66,6 +70,7 @@ import {
   StatCard,
   Switch,
   TableToolbar,
+  Textarea,
   UnderlineTabs,
   type NavItem,
   type VetTheme,
@@ -957,111 +962,22 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <SlideoutDrawer
-        open={Boolean(selectedPatient)}
-        title={selectedPatient ? selectedPatient.name : ''}
-        subtitle={
-          selectedPatient
-            ? `${selectedPatient.speciesName}${
-                selectedPatient.latinName ? ` (${selectedPatient.latinName})` : ''
-              }`
-            : undefined
-        }
-        width={540}
+      <PatientDetailDrawer
+        patient={selectedPatient}
+        ownerName={selectedPatient ? clientMap.get(selectedPatient.clientId)?.displayName : undefined}
+        calendarEvents={calendar}
+        m01Enabled={Boolean(modules.M01)}
+        api={api}
         onClose={() => setSelectedPatient(null)}
-        footer={
-          selectedPatient && (
-            <>
-              <Button variant="tertiary" onClick={() => setSelectedPatient(null)}>
-                Zavřít
-              </Button>
-              <Button variant="secondary" onClick={() => window.print()}>
-                Vytisknout QR kartu
-              </Button>
-            </>
-          )
-        }
-      >
-        {selectedPatient && (
-          <>
-            <PatientQrCard
-              patient={selectedPatient}
-              ownerName={clientMap.get(selectedPatient.clientId)?.displayName}
-            />
-            {selectedPatient.clinicalAlerts.length > 0 && (
-              <Card tone="cream" title="Klinická upozornění a alergie">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {selectedPatient.clinicalAlerts.map((a) => (
-                    <div
-                      key={a.id}
-                      className={`vet-badge ${a.severity === 'high' ? 'vet-badge-danger' : 'vet-badge-warning'}`}
-                      style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}
-                    >
-                      <strong>{a.label}:</strong> {a.detail}
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            )}
-            <Card title="Identifikace, majitel a taxonomie ITIS">
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: 14.5 }}>
-                <div>
-                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Interní UID</div>
-                  <strong className="tabular-nums">{selectedPatient.uid}</strong>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Majitel / chovatel</div>
-                  <strong>{clientMap.get(selectedPatient.clientId)?.displayName ?? '—'}</strong>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Kategorie</div>
-                  <strong>{CATEGORY_LABELS[selectedPatient.category]}</strong>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Čeleď / ITIS TSN</div>
-                  <strong className="tabular-nums">
-                    {selectedPatient.familyName ?? '—'} ({selectedPatient.itisTsn ?? '—'})
-                  </strong>
-                </div>
-                {selectedPatient.breed && (
-                  <div>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Plemeno / varianta</div>
-                    <strong>{selectedPatient.breed}</strong>
-                  </div>
-                )}
-                {selectedPatient.isGroup && (
-                  <div>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Skupinová karta</div>
-                    <strong>{selectedPatient.animalCount ?? 'Neuvedený počet'} ks</strong>
-                  </div>
-                )}
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Externí čísla (čip / známka / UELN)</div>
-                  <div>
-                    {selectedPatient.externalIds.length > 0
-                      ? selectedPatient.externalIds
-                          .map((e) => `${formatExternalIdType(e.type)}: ${e.value}`)
-                          .join(' · ')
-                      : 'Zatím bez čipu nebo známky'}
-                  </div>
-                </div>
-                {selectedPatient.wildlifeOriginNote && (
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Místo a okolnosti nálezu</div>
-                    <div>{applyCzechTypography(selectedPatient.wildlifeOriginNote)}</div>
-                  </div>
-                )}
-                {selectedPatient.husbandryNotes && (
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Podmínky chovu</div>
-                    <div>{applyCzechTypography(selectedPatient.husbandryNotes)}</div>
-                  </div>
-                )}
-              </div>
-            </Card>
-          </>
-        )}
-      </SlideoutDrawer>
+        onUpdated={(updated) => {
+          setSelectedPatient(updated);
+          setPatients((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        }}
+        onOpenVisits={() => {
+          setSelectedPatient(null);
+          setTab('visits');
+        }}
+      />
 
       <NewClientDrawer
         open={clientDrawerOpen}
@@ -1668,22 +1584,13 @@ const NewPatientDrawer: React.FC<{
 
         {category === 'EXOTIC' && (
           <>
-            <div className="vet-form-row">
-              <Field label="CITES / kroužek / čip">
-                <Input
-                  value={externalIdValue}
-                  onChange={(e) => setExternalIdValue(e.target.value)}
-                  placeholder="Např. CZ-CITES-2026-014"
-                />
-              </Field>
-              <Field label="Podmínky chovu / terárium">
-                <Input
-                  value={husbandryNotes}
-                  onChange={(e) => setHusbandryNotes(e.target.value)}
-                  placeholder="Teplota, UV, vlhkost…"
-                />
-              </Field>
-            </div>
+            <Field label="CITES / kroužek / čip">
+              <Input
+                value={externalIdValue}
+                onChange={(e) => setExternalIdValue(e.target.value)}
+                placeholder="Např. CZ-CITES-2026-014"
+              />
+            </Field>
             {matchedTaxonomy?.requiresFoodProducingChoice && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 600 }}>Režim léčiv</div>
@@ -1710,7 +1617,548 @@ const NewPatientDrawer: React.FC<{
             />
           </Field>
         )}
+
+        <Field label="Poznámka ke zvířeti">
+          <Textarea
+            rows={3}
+            value={husbandryNotes}
+            onChange={(e) => setHusbandryNotes(e.target.value)}
+            placeholder={
+              category === 'EXOTIC'
+                ? 'Teplota terária, UV, vlhkost, povaha, podmínky chovu…'
+                : category === 'LIVESTOCK'
+                  ? 'Ustájení, krmná dávka, alergie nebo provozní poznámka…'
+                  : 'Povaha, alergie, bojácnost, reakce na zákroky, podmínky chovu…'
+            }
+          />
+        </Field>
       </form>
+    </SlideoutDrawer>
+  );
+};
+
+interface PatientVisitHistoryItem {
+  id: string;
+  visitNumber: string;
+  visitDate: string;
+  status: string;
+  isSurgery: boolean;
+  anesthesiaNote?: string;
+  anamnesis: string;
+  clinicalFindings: string;
+  diagnosisText: string;
+  therapySummary: string;
+  clientInstructions: string;
+  privateNotes?: string;
+  prescriptions: Array<{
+    id: string;
+    medicineName: string;
+    dosage: string;
+    frequency: string;
+    duration: string;
+    nextReviewDate?: string;
+  }>;
+}
+
+const PatientDetailDrawer: React.FC<{
+  patient: Patient | null;
+  ownerName?: string;
+  calendarEvents: CalendarEvent[];
+  m01Enabled: boolean;
+  api: ReturnType<typeof createApiClient>;
+  onClose: () => void;
+  onUpdated: (patient: Patient) => void;
+  onOpenVisits: () => void;
+}> = ({
+  patient,
+  ownerName,
+  calendarEvents,
+  m01Enabled,
+  api,
+  onClose,
+  onUpdated,
+  onOpenVisits,
+}) => {
+  const [detailTab, setDetailTab] = useState<'overview' | 'history'>('overview');
+  const [notesDraft, setNotesDraft] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteStatus, setNoteStatus] = useState<string | null>(null);
+
+  const [addingAlert, setAddingAlert] = useState(false);
+  const [alertLabel, setAlertLabel] = useState('Povaha / upozornění');
+  const [alertDetail, setAlertDetail] = useState('');
+  const [alertSeverity, setAlertSeverity] = useState<'high' | 'medium'>('medium');
+  const [savingAlert, setSavingAlert] = useState(false);
+
+  const [visits, setVisits] = useState<PatientVisitHistoryItem[]>([]);
+  const [loadingVisits, setLoadingVisits] = useState(false);
+
+  const patientEvents = useMemo(
+    () =>
+      patient
+        ? calendarEvents
+            .filter((e) => e.patientId === patient.id)
+            .sort((a, b) => b.startAt.localeCompare(a.startAt))
+        : [],
+    [calendarEvents, patient]
+  );
+
+  useEffect(() => {
+    if (!patient) return;
+    setDetailTab('overview');
+    setNotesDraft(patient.husbandryNotes ?? '');
+    setNoteStatus(null);
+    setAddingAlert(false);
+    setAlertDetail('');
+
+    if (!m01Enabled) {
+      setVisits([]);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingVisits(true);
+    api
+      .get<{ visits: PatientVisitHistoryItem[] }>(
+        `/api/v1/m01/visits?patientId=${encodeURIComponent(patient.id)}`
+      )
+      .then((res) => {
+        if (!cancelled) setVisits(res.visits ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setVisits([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingVisits(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, m01Enabled, patient?.id]);
+
+  const notesDirty = patient ? notesDraft.trim() !== (patient.husbandryNotes ?? '').trim() : false;
+
+  const saveNotes = async () => {
+    if (!patient) return;
+    setSavingNote(true);
+    setNoteStatus(null);
+    try {
+      const res = await api.patch<{ patient: Patient }>(`/api/v1/patients/${patient.id}`, {
+        husbandryNotes: notesDraft,
+      });
+      onUpdated(res.patient);
+      setNotesDraft(res.patient.husbandryNotes ?? '');
+      setNoteStatus('Poznámka uložena.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const handleAddAlert = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!patient || !alertDetail.trim()) return;
+    setSavingAlert(true);
+    try {
+      const nextAlerts: ClinicalAlert[] = [
+        ...patient.clinicalAlerts,
+        {
+          id: `al-${Date.now()}`,
+          severity: alertSeverity,
+          label: alertLabel.trim() || 'Upozornění',
+          detail: alertDetail.trim(),
+        },
+      ];
+      const res = await api.patch<{ patient: Patient }>(`/api/v1/patients/${patient.id}`, {
+        clinicalAlerts: nextAlerts,
+      });
+      onUpdated(res.patient);
+      setAlertDetail('');
+      setAddingAlert(false);
+    } finally {
+      setSavingAlert(false);
+    }
+  };
+
+  const totalHistoryCount = visits.length + patientEvents.length;
+
+  return (
+    <SlideoutDrawer
+      open={Boolean(patient)}
+      title={patient ? patient.name : ''}
+      subtitle={
+        patient
+          ? `${patient.speciesName}${patient.breed ? ` · ${patient.breed}` : ''}${
+              patient.latinName ? ` (${patient.latinName})` : ''
+            }`
+          : undefined
+      }
+      width={580}
+      onClose={onClose}
+      footer={
+        patient && (
+          <>
+            <Button variant="tertiary" onClick={onClose}>
+              Zavřít
+            </Button>
+            <Button variant="secondary" onClick={() => window.print()}>
+              Vytisknout QR kartu
+            </Button>
+          </>
+        )
+      }
+    >
+      {patient && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <UnderlineTabs
+            activeId={detailTab}
+            onChange={(id) => setDetailTab(id as 'overview' | 'history')}
+            tabs={[
+              { id: 'overview', label: 'Přehled a poznámky' },
+              { id: 'history', label: 'Historie', count: totalHistoryCount },
+            ]}
+          />
+
+          {detailTab === 'overview' ? (
+            <>
+              <PatientQrCard patient={patient} ownerName={ownerName} />
+
+              <Card
+                tone={patient.clinicalAlerts.length > 0 ? 'cream' : undefined}
+                title="Klinická upozornění a alergie"
+                action={
+                  <Button
+                    type="button"
+                    variant="tertiary"
+                    size="sm"
+                    onClick={() => setAddingAlert((v) => !v)}
+                  >
+                    {addingAlert ? 'Skrýt' : '+ Přidat upozornění'}
+                  </Button>
+                }
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {patient.clinicalAlerts.length > 0 ? (
+                    patient.clinicalAlerts.map((a) => (
+                      <div
+                        key={a.id}
+                        className={`vet-badge ${a.severity === 'high' ? 'vet-badge-danger' : 'vet-badge-warning'}`}
+                        style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}
+                      >
+                        <strong>{a.label}:</strong> {a.detail}
+                      </div>
+                    ))
+                  ) : (
+                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                      Bez zaznamenaných alergií či bezpečnostních upozornění.
+                    </div>
+                  )}
+
+                  {addingAlert && (
+                    <form
+                      onSubmit={handleAddAlert}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                        paddingTop: 10,
+                        borderTop: '1px solid var(--vet-border-subtle)',
+                      }}
+                    >
+                      <div className="vet-form-row">
+                        <Field label="Typ upozornění">
+                          <Select
+                            value={alertLabel}
+                            onChange={(e) => setAlertLabel(e.target.value)}
+                          >
+                            <option value="Povaha / upozornění">Povaha / upozornění</option>
+                            <option value="Alergie">Alergie</option>
+                            <option value="Chronické onemocnění">Chronické onemocnění</option>
+                            <option value="Anestezie / medikace">Anestezie / medikace</option>
+                          </Select>
+                        </Field>
+                        <Field label="Závažnost">
+                          <Select
+                            value={alertSeverity}
+                            onChange={(e) =>
+                              setAlertSeverity(e.target.value as 'high' | 'medium')
+                            }
+                          >
+                            <option value="medium">Střední</option>
+                            <option value="high">Vysoká (červená)</option>
+                          </Select>
+                        </Field>
+                      </div>
+                      <Field label="Detail" required>
+                        <Input
+                          value={alertDetail}
+                          onChange={(e) => setAlertDetail(e.target.value)}
+                          placeholder="Např. Bojácný u ošetření, nutný náhubek"
+                          required
+                        />
+                      </Field>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                        <Button type="submit" size="sm" disabled={savingAlert}>
+                          {savingAlert ? 'Ukládám…' : 'Uložit upozornění'}
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              </Card>
+
+              <Card
+                title="Poznámka ke zvířeti"
+                action={
+                  <Button
+                    type="button"
+                    variant={notesDirty ? 'primary' : 'secondary'}
+                    size="sm"
+                    disabled={savingNote || !notesDirty}
+                    onClick={saveNotes}
+                  >
+                    {savingNote ? 'Ukládám…' : 'Uložit poznámku'}
+                  </Button>
+                }
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <Textarea
+                    rows={3}
+                    value={notesDraft}
+                    onChange={(e) => {
+                      setNotesDraft(e.target.value);
+                      if (noteStatus) setNoteStatus(null);
+                    }}
+                    placeholder="Povaha, reakce na ošetření, dieta, podmínky chovu či terária…"
+                  />
+                  {noteStatus && (
+                    <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 500 }}>
+                      {noteStatus}
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              <Card title="Identifikace, majitel a taxonomie ITIS">
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: 14.5 }}>
+                  <div>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Interní UID</div>
+                    <strong className="tabular-nums">{patient.uid}</strong>
+                  </div>
+                  <div>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Majitel / chovatel</div>
+                    <strong>{ownerName ?? '—'}</strong>
+                  </div>
+                  <div>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Kategorie</div>
+                    <strong>{CATEGORY_LABELS[patient.category]}</strong>
+                  </div>
+                  <div>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Čeleď / ITIS TSN</div>
+                    <strong className="tabular-nums">
+                      {patient.familyName ?? '—'} ({patient.itisTsn ?? '—'})
+                    </strong>
+                  </div>
+                  {patient.breed && (
+                    <div>
+                      <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Plemeno / varianta</div>
+                      <strong>{patient.breed}</strong>
+                    </div>
+                  )}
+                  {patient.isGroup && (
+                    <div>
+                      <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Skupinová karta</div>
+                      <strong>{patient.animalCount ?? 'Neuvedený počet'} ks</strong>
+                    </div>
+                  )}
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Externí čísla (čip / známka / UELN)</div>
+                    <div>
+                      {patient.externalIds.length > 0
+                        ? patient.externalIds
+                            .map((e) => `${formatExternalIdType(e.type)}: ${e.value}`)
+                            .join(' · ')
+                        : 'Zatím bez čipu nebo známky'}
+                    </div>
+                  </div>
+                  {patient.wildlifeOriginNote && (
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Místo a okolnosti nálezu</div>
+                      <div>{applyCzechTypography(patient.wildlifeOriginNote)}</div>
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {patient.ownerHistory.length > 0 && (
+                <Card title="Historie majitelů">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14 }}>
+                    {patient.ownerHistory.map((h, idx) => (
+                      <div
+                        key={`${h.clientId}-${idx}`}
+                        style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}
+                      >
+                        <strong>{h.clientName}</strong>
+                        <span style={{ color: 'var(--vet-text-muted)' }}>
+                          od {formatDateCz(h.fromDate)}
+                          {h.toDate ? ` do ${formatDateCz(h.toDate)}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </>
+          ) : (
+            <>
+              <Card
+                title="Klinická historie návštěv"
+                action={
+                  m01Enabled ? (
+                    <Button type="button" variant="secondary" size="sm" onClick={onOpenVisits}>
+                      Otevřít Návštěvy
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {!m01Enabled ? (
+                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                    Modul Klinická dokumentace (M01) je momentálně vypnutý v Nastavení.
+                  </div>
+                ) : loadingVisits ? (
+                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                    Načítám historii návštěv…
+                  </div>
+                ) : visits.length === 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                      Toto zvíře zatím nemá žádnou evidovanou návštěvu.
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    {visits.map((v) => (
+                      <div
+                        key={v.id}
+                        style={{
+                          padding: 12,
+                          borderRadius: 10,
+                          border: '1px solid var(--vet-border)',
+                          background: 'var(--vet-surface)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div>
+                            <strong>{formatDateCz(v.visitDate)}</strong>
+                            <span style={{ color: 'var(--vet-text-muted)', fontSize: 13, marginLeft: 8 }}>
+                              {v.visitNumber}
+                            </span>
+                          </div>
+                          <Badge tone={v.status === 'completed' ? 'success' : 'info'}>
+                            {formatVisitStatus(v.status)}
+                          </Badge>
+                        </div>
+
+                        {v.diagnosisText && (
+                          <div style={{ fontSize: 14 }}>
+                            <strong>Diagnóza:</strong> {applyCzechTypography(v.diagnosisText)}
+                          </div>
+                        )}
+                        {v.anamnesis && (
+                          <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                            <strong>Anamnéza:</strong> {applyCzechTypography(v.anamnesis)}
+                          </div>
+                        )}
+                        {v.clinicalFindings && (
+                          <div style={{ fontSize: 13.5 }}>
+                            <strong>Nález:</strong> {applyCzechTypography(v.clinicalFindings)}
+                          </div>
+                        )}
+                        {v.prescriptions.length > 0 && (
+                          <div style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <strong>Léčiva:</strong>
+                            {v.prescriptions.map((rx) => (
+                              <div key={rx.id} style={{ paddingLeft: 10, color: 'var(--vet-text)' }}>
+                                • {rx.medicineName}
+                                {rx.dosage ? ` — ${rx.dosage}` : ''}
+                                {rx.frequency ? `, ${rx.frequency}` : ''}
+                                {rx.duration ? ` (${rx.duration})` : ''}
+                                {rx.nextReviewDate ? ` · kontrola ${formatDateCz(rx.nextReviewDate)}` : ''}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {v.clientInstructions && (
+                          <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                            <strong>Pokyny majiteli:</strong> {applyCzechTypography(v.clientInstructions)}
+                          </div>
+                        )}
+                        {v.privateNotes && (
+                          <div
+                            style={{
+                              fontSize: 13,
+                              padding: '6px 10px',
+                              borderRadius: 8,
+                              background: 'var(--vet-cream)',
+                              color: 'var(--vet-text-muted)',
+                            }}
+                          >
+                            <strong>Interní poznámka:</strong> {applyCzechTypography(v.privateNotes)}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card title="Plánované a proběhlé termíny v kalendáři">
+                {patientEvents.length === 0 ? (
+                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                    Žádné navázané události v kalendáři.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {patientEvents.map((ev) => (
+                      <div
+                        key={ev.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 10,
+                          paddingBottom: 8,
+                          borderBottom: '1px solid var(--vet-border-subtle)',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: 14 }}>{ev.title}</div>
+                          <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+                            {formatDateCz(ev.startAt)} · {formatCalendarLayer(ev.layer)}
+                          </div>
+                        </div>
+                        <Badge tone={ev.status === 'completed' ? 'success' : 'info'}>
+                          {formatCalendarStatus(ev.status)}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </>
+          )}
+        </div>
+      )}
     </SlideoutDrawer>
   );
 };

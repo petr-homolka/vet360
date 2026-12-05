@@ -156,4 +156,39 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     expect(dogOvciak.status).toBe(200);
     expect(dogOvciak.data.items.some((b: string) => b.includes('Německý ovčák'))).toBe(true);
   });
+
+  it('updates patient notes & clinical alerts via PATCH with multi-tenant isolation', async () => {
+    const janaLogin = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const janaToken = janaLogin.data.token as string;
+
+    const brnoLogin = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'brno@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const brnoToken = brnoLogin.data.token as string;
+
+    const updated = await jsonReq(baseUrl, 'PATCH', '/api/v1/patients/pat_1', janaToken, {
+      husbandryNotes: 'Bojácný u ošetření, podávat pamlsky před injekcí.',
+      clinicalAlerts: [
+        { id: 'al_test', severity: 'high', label: 'Alergie', detail: 'Citlivost na penicilin' },
+      ],
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.data.patient.husbandryNotes).toBe(
+      'Bojácný u ošetření, podávat pamlsky před injekcí.'
+    );
+    expect(updated.data.patient.clinicalAlerts).toHaveLength(1);
+
+    const fetched = await jsonReq(baseUrl, 'GET', '/api/v1/patients', janaToken);
+    const pat1 = fetched.data.patients.find((p: any) => p.id === 'pat_1');
+    expect(pat1.husbandryNotes).toBe('Bojácný u ošetření, podávat pamlsky před injekcí.');
+
+    const crossTenant = await jsonReq(baseUrl, 'PATCH', '/api/v1/patients/pat_1', brnoToken, {
+      husbandryNotes: 'Nepovolená změna',
+    });
+    expect(crossTenant.status).toBe(404);
+  });
 });
