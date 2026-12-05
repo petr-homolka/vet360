@@ -62,7 +62,7 @@
 
   --vet-backdrop: rgba(92, 109, 85, 0.4);
   --vet-shadow-sm: 0 1px 2px rgba(28, 28, 28, 0.06);
-  --vet-shadow-md: 0 6px 20px rgba(27, 27, 27, 0.08);
+  --vet-shadow-md: 0 12px 32px rgba(27, 27, 27, 0.12);
   --vet-shadow-drawer: -8px 0 32px rgba(27, 27, 27, 0.12);
 }
 
@@ -108,6 +108,26 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vet-border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--vet-border-strong);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--vet-text-muted);
 }
 
 body {
@@ -244,10 +264,10 @@ h3,
   background: var(--vet-surface-subtle);
 }
 
-/* ---------------- Form Inputs ---------------- */
+/* ---------------- Form Inputs, Skinned Select, Checkboxes & DatePicker ---------------- */
 .vet-input,
-.vet-select,
-.vet-textarea {
+.vet-textarea,
+.vet-select-trigger {
   width: 100%;
   background: var(--vet-surface);
   color: var(--vet-text);
@@ -256,34 +276,247 @@ h3,
   padding: 8px 14px;
   font-family: inherit;
   font-size: 15px;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
 .vet-input,
-.vet-select {
+.vet-select-trigger {
   height: var(--vet-control-height);
 }
 
+.vet-textarea {
+  min-height: 124px;
+  padding: 12px 14px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
 .vet-input:hover,
-.vet-select:hover,
-.vet-textarea:hover {
+.vet-textarea:hover,
+.vet-select-trigger:hover:not(:disabled) {
   border-color: var(--vet-text-muted);
 }
 
 .vet-input:focus,
-.vet-select:focus,
-.vet-textarea:focus {
+.vet-textarea:focus,
+.vet-select-trigger:focus,
+.vet-select-trigger-open {
   outline: none;
   border-color: var(--vet-iris);
   box-shadow: inset 0 0 0 1px var(--vet-iris);
 }
 
-/* Search bar input */
+.vet-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.vet-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.vet-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vet-select-chevron {
+  color: var(--vet-text-muted);
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.vet-select-chevron-open {
+  transform: rotate(180deg);
+  color: var(--vet-iris);
+}
+
+.vet-popover-menu {
+  background: var(--vet-surface);
+  border: 1px solid var(--vet-border);
+  border-radius: var(--vet-radius-lg);
+  box-shadow: var(--vet-shadow-md);
+  padding: 6px;
+  max-height: 268px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vet-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--vet-text);
+  font-family: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+
+.vet-select-option:hover:not(:disabled),
+.vet-select-option-highlighted:not(:disabled) {
+  background: var(--vet-row-hover);
+}
+
+.vet-select-option-selected {
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
+  font-weight: 600;
+}
+
+/* Custom Skinned DatePicker Calendar */
+.vet-datepicker-popover {
+  background: var(--vet-surface);
+  border: 1px solid var(--vet-border);
+  border-radius: var(--vet-radius-lg);
+  box-shadow: var(--vet-shadow-md);
+  padding: 16px;
+}
+
+.vet-datepicker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.vet-datepicker-nav-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--vet-border);
+  background: var(--vet-surface);
+  color: var(--vet-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.vet-datepicker-nav-btn:hover {
+  background: var(--vet-iris-soft);
+  border-color: var(--vet-iris-border);
+  color: var(--vet-iris);
+}
+
+.vet-cal-weekdays,
+.vet-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.vet-cal-weekday {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vet-text-muted);
+  padding-bottom: 6px;
+}
+
+.vet-cal-day {
+  height: 34px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--vet-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 100ms ease;
+}
+
+.vet-cal-day:hover {
+  background: var(--vet-row-hover);
+}
+
+.vet-cal-day-today {
+  background: var(--vet-sidebar-active);
+  color: var(--vet-brand-green-dark);
+  font-weight: 700;
+}
+
+.vet-cal-day-selected {
+  background: var(--vet-accent) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.vet-datepicker-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--vet-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Skinned Checkboxes */
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--vet-border-strong);
+  background: var(--vet-surface);
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+input[type='checkbox']:hover {
+  border-color: var(--vet-iris);
+}
+
+input[type='checkbox']:checked {
+  background: var(--vet-iris);
+  border-color: var(--vet-iris);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--vet-iris-soft);
+  outline-offset: 2px;
+}
+
+/* Form sections in drawers */
+.vet-form-section {
+  padding: 16px 18px;
+  border: 1px solid var(--vet-border);
+  border-radius: var(--vet-radius-lg);
+  background: var(--vet-surface-subtle);
+}
+
+/* Fixed-width Search & Filter controls */
 .vet-search-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: clamp(280px, 30vw, 380px);
+  width: 340px;
   max-width: 100%;
 }
 
@@ -296,11 +529,19 @@ h3,
 }
 
 .vet-search-input {
-  height: 36px;
+  height: 38px;
   padding-left: 36px;
   padding-right: 12px;
   border-radius: var(--vet-radius-md);
   font-size: 14px;
+}
+
+.vet-filter-select {
+  width: 248px !important;
+  max-width: 100%;
+  height: 38px !important;
+  border-radius: var(--vet-radius-md) !important;
+  font-size: 14px !important;
 }
 
 /* ---------------- Tables ---------------- */

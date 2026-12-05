@@ -23,6 +23,7 @@ import {
   type CalendarEvent,
   type CatalogItem,
   type Client,
+  type ClientType,
   type ModuleId,
   type Patient,
   type PatientCategory,
@@ -44,6 +45,13 @@ import {
   createApiClient,
   DataTable,
   Field,
+  formatCalendarLayer,
+  formatCatalogItemType,
+  formatClientType,
+  formatExternalIdType,
+  formatPluralCz,
+  formatPriority,
+  FormSection,
   Input,
   LoginCard,
   PageHeader,
@@ -87,6 +95,7 @@ export const App: React.FC = () => {
   const [modules, setModules] = useState<PracticeModuleFlags>(DEFAULT_MODULE_FLAGS);
 
   const [tab, setTab] = useState<string>('dashboard');
+  const [openNewVisitNonce, setOpenNewVisitNonce] = useState(0);
   const [clients, setClients] = useState<Client[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -94,7 +103,7 @@ export const App: React.FC = () => {
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
 
   const [clientSearch, setClientSearch] = useState('');
-  const [clientTypeFilter, setClientTypeFilter] = useState<'ALL' | 'person' | 'company' | 'farm'>('ALL');
+  const [clientTypeFilter, setClientTypeFilter] = useState<'ALL' | ClientType>('ALL');
   const [patientSearch, setPatientSearch] = useState('');
   const [patientCategoryFilter, setPatientCategoryFilter] = useState<'ALL' | PatientCategory>('ALL');
   const [catalogTab, setCatalogTab] = useState<'practice' | 'uskvbl'>('practice');
@@ -325,7 +334,12 @@ export const App: React.FC = () => {
                   </Button>
                 )}
                 {modules.M01 && (
-                  <Button onClick={() => setTab('m01')}>
+                  <Button
+                    onClick={() => {
+                      setTab('m01');
+                      setOpenNewVisitNonce((n) => n + 1);
+                    }}
+                  >
                     <Plus size={16} /> Nová návštěva
                   </Button>
                 )}
@@ -363,7 +377,13 @@ export const App: React.FC = () => {
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 15 }}>
                       {applyCzechTypography(
-                        `Dnes máte ${alertsCount} aktivních hlídacích upozornění (expirace šarží, ochranné lhůty, STK).`
+                        `Dnes máte ${
+                          alertsCount === 1
+                            ? '1 aktivní hlídací upozornění'
+                            : alertsCount >= 2 && alertsCount <= 4
+                              ? `${alertsCount} aktivní hlídací upozornění`
+                              : `${alertsCount} aktivních hlídacích upozornění`
+                        } (expirace šarží, ochranné lhůty, STK).`
                       )}
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
@@ -443,7 +463,9 @@ export const App: React.FC = () => {
                   key: 'layer',
                   header: 'Vrstva',
                   render: (e) => (
-                    <Badge tone={e.status === 'alert' ? 'warning' : 'info'}>{e.layer}</Badge>
+                    <Badge tone={e.status === 'alert' ? 'warning' : 'info'}>
+                      {formatCalendarLayer(e.layer)}
+                    </Badge>
                   ),
                 },
                 {
@@ -469,12 +491,11 @@ export const App: React.FC = () => {
                 {
                   key: 'priority',
                   header: 'Priorita',
-                  render: (e) =>
-                    e.priority === 'urgent' ? (
-                      <Badge tone="danger">Akutní</Badge>
-                    ) : (
-                      <Badge tone="neutral">{e.priority ?? 'běžná'}</Badge>
-                    ),
+                  render: (e) => (
+                    <Badge tone={e.priority === 'urgent' ? 'danger' : e.priority === 'today' ? 'warning' : 'neutral'}>
+                      {formatPriority(e.priority)}
+                    </Badge>
+                  ),
                 },
               ]}
             />
@@ -482,7 +503,9 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {tab === 'm01' && modules.M01 && <VisitsWorkspace api={api} patients={patients} />}
+      {tab === 'm01' && modules.M01 && (
+        <VisitsWorkspace api={api} patients={patients} openNewTrigger={openNewVisitNonce} />
+      )}
       {tab === 'm02' && modules.M02 && (
         <CalendarRoutesWorkspace
           api={api}
@@ -510,20 +533,23 @@ export const App: React.FC = () => {
             }
           />
           <TableToolbar
-            countText={`Zobrazeno ${filteredClients.length} z ${clients.length} klientů`}
+            countText={`Zobrazeno: ${formatPluralCz(filteredClients.length, 'klient', 'klienti', 'klientů')} z ${clients.length}`}
             searchValue={clientSearch}
             onSearchChange={setClientSearch}
             searchPlaceholder="Hledat jméno, obec, telefon, IČO…"
             right={
               <Select
+                aria-label="Filtrovat podle typu klienta"
+                className="vet-filter-select"
                 value={clientTypeFilter}
                 onChange={(e) => setClientTypeFilter(e.target.value as any)}
-                style={{ width: 190, height: 36, borderRadius: 12, fontSize: 14 }}
               >
-                <option value="ALL">Všechny typy</option>
+                <option value="ALL">Všechny typy subjektů</option>
                 <option value="person">Fyzická osoba</option>
                 <option value="company">Firma / Stáj</option>
                 <option value="farm">Farma (ÚEHz)</option>
+                <option value="municipality">Obec / Město</option>
+                <option value="rescue_station">Záchranná stanice</option>
               </Select>
             }
           />
@@ -550,7 +576,7 @@ export const App: React.FC = () => {
                 header: 'Typ',
                 render: (c) => (
                   <Badge tone={c.type === 'farm' ? 'info' : 'neutral'}>
-                    {c.type === 'person' ? 'Osoba' : c.type === 'company' ? 'Firma / Stáj' : 'Farma'}
+                    {formatClientType(c.type)}
                   </Badge>
                 ),
               },
@@ -572,7 +598,7 @@ export const App: React.FC = () => {
           <PageHeader
             title="Katalog zvířat"
             count={patients.length}
-            subtitle="Kliknutím na řádek zobrazíte kartu zvířete s QR kódem a taxonomií ITIS."
+            subtitle="Kliknutím na řádek zobrazíte kartu zvířete s QR kódem, taxonomií ITIS a upozorněními."
             actions={
               <Button onClick={() => setPatientDrawerOpen(true)}>
                 <Plus size={16} /> Nový pacient
@@ -602,7 +628,7 @@ export const App: React.FC = () => {
           />
 
           <TableToolbar
-            countText={`Zobrazeno ${filteredPatients.length} pacientů`}
+            countText={`Zobrazeno: ${formatPluralCz(filteredPatients.length, 'pacient', 'pacienti', 'pacientů')}`}
             searchValue={patientSearch}
             onSearchChange={setPatientSearch}
             searchPlaceholder="Hledat jméno, UID, druh nebo majitele…"
@@ -690,7 +716,11 @@ export const App: React.FC = () => {
                     header: 'Položka',
                     render: (i) => <span style={{ fontWeight: 600 }}>{i.name}</span>,
                   },
-                  { key: 'type', header: 'Skupina', render: (i) => <Badge>{i.itemType}</Badge> },
+                  {
+                    key: 'type',
+                    header: 'Skupina',
+                    render: (i) => <Badge>{formatCatalogItemType(i.itemType)}</Badge>,
+                  },
                   {
                     key: 'price',
                     header: 'Cena bez DPH',
@@ -710,7 +740,7 @@ export const App: React.FC = () => {
                 subtitle="Hledejte podle názvu přípravku, účinné látky nebo registračního čísla."
               >
                 <form onSubmit={handleSearchUskvbl} style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 260 }}>
+                  <div style={{ flex: 1, minWidth: 280 }}>
                     <Input
                       placeholder="Např. Melox, Buscopan, Amox…"
                       value={uskvblQuery}
@@ -915,6 +945,7 @@ export const App: React.FC = () => {
               }`
             : undefined
         }
+        width={540}
         onClose={() => setSelectedPatient(null)}
         footer={
           selectedPatient && (
@@ -935,24 +966,57 @@ export const App: React.FC = () => {
               patient={selectedPatient}
               ownerName={clientMap.get(selectedPatient.clientId)?.displayName}
             />
-            <Card title="Identifikace a taxonomie ITIS">
+            {selectedPatient.clinicalAlerts.length > 0 && (
+              <Card tone="cream" title="Klinická upozornění a alergie">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {selectedPatient.clinicalAlerts.map((a) => (
+                    <div
+                      key={a.id}
+                      className={`vet-badge ${a.severity === 'high' ? 'vet-badge-danger' : 'vet-badge-warning'}`}
+                      style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}
+                    >
+                      <strong>{a.label}:</strong> {a.detail}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+            <Card title="Identifikace, majitel a taxonomie ITIS">
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: 14.5 }}>
                 <div>
                   <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Interní UID</div>
                   <strong className="tabular-nums">{selectedPatient.uid}</strong>
                 </div>
                 <div>
+                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Majitel / chovatel</div>
+                  <strong>{clientMap.get(selectedPatient.clientId)?.displayName ?? '—'}</strong>
+                </div>
+                <div>
                   <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Kategorie</div>
                   <strong>{CATEGORY_LABELS[selectedPatient.category]}</strong>
                 </div>
                 <div>
-                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Čeleď</div>
-                  <strong>{selectedPatient.familyName ?? '—'}</strong>
+                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Čeleď / ITIS TSN</div>
+                  <strong className="tabular-nums">
+                    {selectedPatient.familyName ?? '—'} ({selectedPatient.itisTsn ?? '—'})
+                  </strong>
                 </div>
-                <div>
-                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>ITIS TSN</div>
-                  <strong className="tabular-nums">{selectedPatient.itisTsn ?? '—'}</strong>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Externí čísla (čip / známka / UELN)</div>
+                  <div>
+                    {selectedPatient.externalIds.length > 0
+                      ? selectedPatient.externalIds
+                          .map((e) => `${formatExternalIdType(e.type)}: ${e.value}`)
+                          .join(' · ')
+                      : 'Zatím bez čipu nebo známky'}
+                  </div>
                 </div>
+                {selectedPatient.husbandryNotes && (
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Podmínky chovu</div>
+                    <div>{applyCzechTypography(selectedPatient.husbandryNotes)}</div>
+                  </div>
+                )}
               </div>
             </Card>
           </>
@@ -986,7 +1050,7 @@ const NewClientDrawer: React.FC<{
   const [ico, setIco] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
-  const [type, setType] = useState<'person' | 'company' | 'farm'>('person');
+  const [type, setType] = useState<ClientType>('person');
 
   const lookupAres = async () => {
     if (ico.replace(/\D/g, '').length !== 8) return;
@@ -1016,7 +1080,8 @@ const NewClientDrawer: React.FC<{
     <SlideoutDrawer
       open={open}
       title="Nový klient / chovatel"
-      subtitle="Založte majitele zvířat nebo farmu s napojením na ARES 2."
+      subtitle="Založte majitele zvířat, stáj nebo farmu s přímým napojením na ARES 2."
+      width={520}
       onClose={onClose}
       footer={
         <>
@@ -1034,37 +1099,58 @@ const NewClientDrawer: React.FC<{
         onSubmit={submit}
         style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
       >
-        <Field label="Typ subjektu">
-          <Select value={type} onChange={(e) => setType(e.target.value as any)}>
-            <option value="person">Fyzická osoba</option>
-            <option value="company">Firma / Stáj</option>
-            <option value="farm">Farma (ÚEHz)</option>
-          </Select>
-        </Field>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
-          <div style={{ flex: 1 }}>
-            <Field label="IČO (volitelné)" hint="8 číslic načte údaje z ARES 2">
-              <Input value={ico} onChange={(e) => setIco(e.target.value)} placeholder="12345678" />
-            </Field>
+        <FormSection title="Typ a identifikace subjektu">
+          <Field label="Typ subjektu">
+            <Select value={type} onChange={(e) => setType(e.target.value as ClientType)}>
+              <option value="person">Fyzická osoba</option>
+              <option value="company">Firma / Stáj</option>
+              <option value="farm">Farma (ÚEHz)</option>
+              <option value="municipality">Obec / Město</option>
+              <option value="rescue_station">Záchranná stanice</option>
+            </Select>
+          </Field>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+            <div style={{ flex: 1 }}>
+              <Field label="IČO (volitelné)" hint="Po zadání 8 číslic načte název a sídlo z ARES 2">
+                <Input value={ico} onChange={(e) => setIco(e.target.value)} placeholder="Např. 12345678" />
+              </Field>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={lookupAres}
+              style={{ marginTop: 26 }}
+            >
+              Načíst z ARES
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={lookupAres}
-            style={{ marginBottom: 22 }}
-          >
-            Načíst z ARES
-          </Button>
-        </div>
-        <Field label="Jméno / Název">
-          <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
-        </Field>
-        <Field label="Telefon">
-          <Input value={phone} onChange={(e) => setPhone(e.target.value)} required />
-        </Field>
-        <Field label="Obec">
-          <Input value={city} onChange={(e) => setCity(e.target.value)} />
-        </Field>
+        </FormSection>
+
+        <FormSection title="Kontaktní údaje">
+          <Field label="Jméno nebo název stáje / farmy">
+            <Input
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Např. Jan Novák nebo Stáj Podlesí s.r.o."
+              required
+            />
+          </Field>
+          <Field label="Telefon">
+            <Input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+420 777 123 456"
+              required
+            />
+          </Field>
+          <Field label="Obec / město">
+            <Input
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Např. Benešov"
+            />
+          </Field>
+        </FormSection>
       </form>
     </SlideoutDrawer>
   );
@@ -1122,6 +1208,7 @@ const NewPatientDrawer: React.FC<{
       open={open}
       title="Nový pacient"
       subtitle="Automatické vygenerování interního UID, QR karty a ITIS taxonomie."
+      width={520}
       onClose={onClose}
       footer={
         <>
@@ -1139,34 +1226,42 @@ const NewPatientDrawer: React.FC<{
         onSubmit={submit}
         style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
       >
-        <Field label="Majitel / Chovatel">
-          <Select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.displayName}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Jméno zvířete nebo označení skupiny">
-          <Input value={name} onChange={(e) => setName(e.target.value)} required />
-        </Field>
-        <Field label="Druh zvířete (katalog + ITIS)">
-          <Select value={speciesCode} onChange={(e) => setSpeciesCode(e.target.value)}>
-            {SPECIES_TAXONOMY.map((s) => (
-              <option key={s.code} value={s.code}>
-                {s.czechName} ({s.latinName})
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <FormSection title="Zařazení pacienta">
+          <Field label="Majitel / Chovatel">
+            <Select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.displayName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Jméno zvířete nebo označení skupiny">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Např. Bety nebo Výkrmové stádo č. 2"
+              required
+            />
+          </Field>
+          <Field label="Druh zvířete (katalog + ITIS)">
+            <Select value={speciesCode} onChange={(e) => setSpeciesCode(e.target.value)}>
+              {SPECIES_TAXONOMY.map((s) => (
+                <option key={s.code} value={s.code}>
+                  {s.czechName} ({s.latinName})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </FormSection>
+
         <label
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 10,
-            padding: '12px 14px',
-            borderRadius: 12,
+            gap: 12,
+            padding: '14px 16px',
+            borderRadius: 14,
             border: '1px solid var(--vet-border)',
             background: 'var(--vet-surface-subtle)',
             fontWeight: 500,
@@ -1179,7 +1274,12 @@ const NewPatientDrawer: React.FC<{
             checked={isFoodProducing}
             onChange={(e) => setIsFoodProducing(e.target.checked)}
           />
-          Potravinové zvíře (přísný režim léčiv a ochranných lhůt)
+          <div>
+            <div>Potravinové zvíře</div>
+            <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+              Zapne přísný režim povolených léčiv a výpočet ochranných lhůt na maso a mléko.
+            </div>
+          </div>
         </label>
       </form>
     </SlideoutDrawer>

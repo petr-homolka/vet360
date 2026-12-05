@@ -18,6 +18,7 @@ import {
   Card,
   createApiClient,
   Field,
+  formatCalendarLayer,
   Input,
   LoginCard,
   MobileShell,
@@ -293,7 +294,7 @@ export const App: React.FC = () => {
                 <form onSubmit={handleSaveOfflineNote} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <Field label="Poznámka z vyšetření (funguje i offline)">
                     <Textarea
-                      rows={3}
+                      rows={4}
                       value={fieldNote}
                       onChange={(e) => setFieldNote(e.target.value)}
                       placeholder="Teplota, nález, podaná injekce…"
@@ -315,7 +316,7 @@ export const App: React.FC = () => {
             .filter((e) => e.status === 'alert')
             .map((a) => (
               <Card key={a.id} tone="cream">
-                <Badge tone="warning">{a.layer}</Badge>
+                <Badge tone="warning">{formatCalendarLayer(a.layer)}</Badge>
                 <div style={{ fontWeight: 600, marginTop: 8, fontSize: 15.5 }}>
                   {applyCzechTypography(a.title)}
                 </div>

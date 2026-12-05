@@ -1,0 +1,507 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { formatDateCz } from './labels.js';
+
+interface ParsedOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+function collectOptions(children: React.ReactNode): ParsedOption[] {
+  const result: ParsedOption[] = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === 'option') {
+      const props = child.props as React.OptionHTMLAttributes<HTMLOptionElement>;
+      const rawValue =
+        props.value !== undefined ? String(props.value) : String(props.children ?? '');
+      const label =
+        typeof props.children === 'string' || typeof props.children === 'number'
+          ? String(props.children)
+          : React.Children.toArray(props.children)
+              .map((c) => (typeof c === 'string' || typeof c === 'number' ? String(c) : ''))
+              .join('');
+      result.push({
+        value: rawValue,
+        label,
+        disabled: props.disabled,
+      });
+    } else if (child.type === React.Fragment) {
+      result.push(...collectOptions((child.props as { children?: React.ReactNode }).children));
+    }
+  });
+  return result;
+}
+
+function computePopoverCoords(
+  triggerEl: HTMLElement,
+  estimatedHeight: number,
+  minWidth: number,
+  matchTriggerWidth: boolean
+): { top: number; left: number; width: number } {
+  const rect = triggerEl.getBoundingClientRect();
+  const margin = 8;
+  const width = matchTriggerWidth ? Math.max(rect.width, minWidth) : minWidth;
+  const spaceBelow = window.innerHeight - rect.bottom - margin;
+  const openAbove = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+  const top = openAbove
+    ? Math.max(margin, rect.top - estimatedHeight - 6)
+    : Math.min(window.innerHeight - estimatedHeight - margin, rect.bottom + 6);
+  const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+  return { top, left, width };
+}
+
+export interface SelectProps
+  extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'children'> {
+  children?: React.ReactNode;
+}
+
+export const Select: React.FC<SelectProps> = ({
+  className = '',
+  style,
+  value,
+  defaultValue,
+  onChange,
+  disabled,
+  children,
+  'aria-label': ariaLabel,
+}) => {
+  const options = useMemo(() => collectOptions(children), [children]);
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState({ top: 0, left: 0, width: 220 });
+  const [highlightedIdx, setHighlightedIdx] = useState(-1);
+  const highlightedIdxRef = useRef(-1);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    highlightedIdxRef.current = highlightedIdx;
+  }, [highlightedIdx]);
+
+  const currentValue =
+    value !== undefined
+      ? String(value)
+      : defaultValue !== undefined
+        ? String(defaultValue)
+        : options[0]?.value ?? '';
+
+  const selectedOption = options.find((o) => o.value === currentValue) ?? options[0];
+
+  const updateCoords = () => {
+    if (!triggerRef.current) return;
+    const estHeight = Math.min(268, Math.max(80, options.length * 42 + 12));
+    setCoords(computePopoverCoords(triggerRef.current, estHeight, 200, true));
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updateCoords();
+    const selIdx = options.findIndex((o) => o.value === currentValue);
+    const startIdx = selIdx >= 0 ? selIdx : 0;
+    setHighlightedIdx(startIdx);
+    highlightedIdxRef.current = startIdx;
+
+    const handleDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setHighlightedIdx((prev) => {
+          const next = Math.min(options.length - 1, prev + 1);
+          highlightedIdxRef.current = next;
+          return next;
+        });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setHighlightedIdx((prev) => {
+          const next = Math.max(0, prev - 1);
+          highlightedIdxRef.current = next;
+          return next;
+        });
+      } else if (e.key === 'Enter' && highlightedIdxRef.current >= 0) {
+        e.preventDefault();
+        const opt = options[highlightedIdxRef.current];
+        if (opt && !opt.disabled) {
+          onChange?.({ target: { value: opt.value } } as React.ChangeEvent<HTMLSelectElement>);
+          setOpen(false);
+        }
+      }
+    };
+    const handleReposition = () => updateCoords();
+
+    document.addEventListener('mousedown', handleDown);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [open, options.length, currentValue]);
+
+  const handleSelect = (opt: ParsedOption) => {
+    if (opt.disabled) return;
+    onChange?.({ target: { value: opt.value } } as React.ChangeEvent<HTMLSelectElement>);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        className={`vet-select-trigger ${open ? 'vet-select-trigger-open' : ''} ${className}`.trim()}
+        style={style}
+        onClick={() => {
+          if (!disabled) setOpen((prev) => !prev);
+        }}
+      >
+        <span className="vet-select-label">{selectedOption?.label ?? 'Vyberte…'}</span>
+        <ChevronDown
+          size={16}
+          strokeWidth={1.8}
+          className={`vet-select-chevron ${open ? 'vet-select-chevron-open' : ''}`}
+        />
+      </button>
+
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            className="vet-popover-menu"
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              zIndex: 2000,
+            }}
+          >
+            {options.map((opt, idx) => {
+              const isSelected = opt.value === currentValue;
+              const isHighlighted = idx === highlightedIdx;
+              return (
+                <button
+                  key={`${opt.value}-${idx}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  disabled={opt.disabled}
+                  className={`vet-select-option ${
+                    isSelected ? 'vet-select-option-selected' : ''
+                  } ${isHighlighted ? 'vet-select-option-highlighted' : ''}`}
+                  onClick={() => handleSelect(opt)}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {opt.label}
+                  </span>
+                  {isSelected && <Check size={15} strokeWidth={2.2} style={{ color: 'var(--vet-iris)', flexShrink: 0 }} />}
+                </button>
+              );
+            })}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+};
+
+const CZECH_MONTHS = [
+  'Leden',
+  'Únor',
+  'Březen',
+  'Duben',
+  'Květen',
+  'Červen',
+  'Červenec',
+  'Srpen',
+  'Září',
+  'Říjen',
+  'Listopad',
+  'Prosinec',
+];
+
+const CZECH_WEEKDAYS = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+function toIsoDate(year: number, monthIdx: number, day: number): string {
+  return `${year}-${pad2(monthIdx + 1)}-${pad2(day)}`;
+}
+
+function parseIsoDate(iso: string): { year: number; monthIdx: number; day: number } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const monthIdx = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  if (monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31) return null;
+  return { year, monthIdx, day };
+}
+
+export const DatePicker: React.FC<{
+  value: string;
+  onChange: (isoDate: string) => void;
+  placeholder?: string;
+  required?: boolean;
+  disabled?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({
+  value,
+  onChange,
+  placeholder = 'Vyberte datum…',
+  required = false,
+  disabled = false,
+  className = '',
+  style,
+}) => {
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const parsedValue = parseIsoDate(value);
+  const initialRef = parsedValue ?? parseIsoDate(todayIso)!;
+
+  const [open, setOpen] = useState(false);
+  const [viewYear, setViewYear] = useState(initialRef.year);
+  const [viewMonth, setViewMonth] = useState(initialRef.monthIdx);
+  const [coords, setCoords] = useState({ top: 0, left: 0, width: 308 });
+
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const p = parseIsoDate(value);
+    if (p) {
+      setViewYear(p.year);
+      setViewMonth(p.monthIdx);
+    }
+  }, [value]);
+
+  const updateCoords = () => {
+    if (!triggerRef.current) return;
+    setCoords(computePopoverCoords(triggerRef.current, 344, 308, false));
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updateCoords();
+    const handleDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const handleReposition = () => updateCoords();
+
+    document.addEventListener('mousedown', handleDown);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [open]);
+
+  const goPrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear((y) => y - 1);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const goNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear((y) => y + 1);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const firstDayOfMonth = new Date(viewYear, viewMonth, 1);
+  // Monday = 0 ... Sunday = 6
+  const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+  const cells: Array<{ day: number | null; iso: string | null }> = [];
+  for (let i = 0; i < startOffset; i++) {
+    cells.push({ day: null, iso: null });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ day: d, iso: toIsoDate(viewYear, viewMonth, d) });
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={`vet-select-trigger ${open ? 'vet-select-trigger-open' : ''} ${className}`.trim()}
+        style={style}
+        onClick={() => {
+          if (!disabled) setOpen((v) => !v);
+        }}
+      >
+        <span
+          className="vet-select-label tabular-nums"
+          style={{ color: value ? 'var(--vet-text)' : 'var(--vet-text-muted)' }}
+        >
+          {value ? formatDateCz(value) : placeholder}
+        </span>
+        <Calendar size={16} strokeWidth={1.75} style={{ color: 'var(--vet-text-muted)', flexShrink: 0 }} />
+      </button>
+
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popRef}
+            role="dialog"
+            aria-label="Výběr data"
+            className="vet-datepicker-popover"
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              width: 308,
+              zIndex: 2000,
+            }}
+          >
+            <div className="vet-datepicker-header">
+              <button
+                type="button"
+                className="vet-datepicker-nav-btn"
+                onClick={goPrevMonth}
+                aria-label="Předchozí měsíc"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <strong className="vet-heading" style={{ fontSize: 15, fontWeight: 600 }}>
+                {CZECH_MONTHS[viewMonth]} {viewYear}
+              </strong>
+              <button
+                type="button"
+                className="vet-datepicker-nav-btn"
+                onClick={goNextMonth}
+                aria-label="Další měsíc"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+
+            <div className="vet-cal-weekdays">
+              {CZECH_WEEKDAYS.map((wd) => (
+                <div key={wd} className="vet-cal-weekday">
+                  {wd}
+                </div>
+              ))}
+            </div>
+
+            <div className="vet-cal-grid">
+              {cells.map((cell, idx) => {
+                if (!cell.day || !cell.iso) {
+                  return <div key={`empty-${idx}`} />;
+                }
+                const isSelected = cell.iso === value.slice(0, 10);
+                const isToday = cell.iso === todayIso;
+                return (
+                  <button
+                    key={cell.iso}
+                    type="button"
+                    className={`vet-cal-day tabular-nums ${
+                      isSelected ? 'vet-cal-day-selected' : ''
+                    } ${isToday ? 'vet-cal-day-today' : ''}`}
+                    onClick={() => {
+                      onChange(cell.iso!);
+                      setOpen(false);
+                    }}
+                  >
+                    {cell.day}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="vet-datepicker-footer">
+              <button
+                type="button"
+                className="vet-btn vet-btn-tertiary vet-btn-sm"
+                onClick={() => {
+                  onChange(todayIso);
+                  setOpen(false);
+                }}
+              >
+                Dnes
+              </button>
+              {!required && value && (
+                <button
+                  type="button"
+                  className="vet-btn vet-btn-tertiary vet-btn-sm"
+                  onClick={() => {
+                    onChange('');
+                    setOpen(false);
+                  }}
+                >
+                  Vymazat
+                </button>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+};
+
+export const FormSection: React.FC<{
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}> = ({ title, description, children }) => (
+  <div className="vet-form-section">
+    <div style={{ marginBottom: 12 }}>
+      <div className="vet-heading" style={{ fontSize: 15, fontWeight: 600 }}>
+        {title}
+      </div>
+      {description && (
+        <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+          {description}
+        </div>
+      )}
+    </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>{children}</div>
+  </div>
+);

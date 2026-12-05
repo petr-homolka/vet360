@@ -13,6 +13,7 @@ import {
   Button,
   Card,
   createApiClient,
+  formatExternalIdType,
   LoginCard,
   OfflineStatusBar,
   PatientQrCard,
@@ -243,7 +244,9 @@ export const App: React.FC = () => {
                     <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>Externí čísla</div>
                     <div>
                       {selected.externalIds.length > 0
-                        ? selected.externalIds.map((e) => `${e.type}: ${e.value}`).join(', ')
+                        ? selected.externalIds
+                            .map((e) => `${formatExternalIdType(e.type)}: ${e.value}`)
+                            .join(', ')
                         : 'Bez čipu / známky'}
                     </div>
                   </div>

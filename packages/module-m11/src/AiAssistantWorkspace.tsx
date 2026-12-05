@@ -7,6 +7,7 @@ import {
   Card,
   DataTable,
   Field,
+  formatDateCz,
   PageHeader,
   Select,
   Textarea,
@@ -98,7 +99,12 @@ export const AiAssistantWorkspace: React.FC<{
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <Field label="Nadiktovaný přepis nebo poznámka">
-              <Textarea rows={4} value={dictation} onChange={(e) => setDictation(e.target.value)} />
+              <Textarea
+                rows={5}
+                style={{ minHeight: 150 }}
+                value={dictation}
+                onChange={(e) => setDictation(e.target.value)}
+              />
             </Field>
             <div>
               <Button onClick={handleExtractDictation}>
@@ -109,7 +115,12 @@ export const AiAssistantWorkspace: React.FC<{
               <Card tone="mint">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14.5 }}>
                   <div>
-                    <Badge tone="info">Zdroj: {extracted.source}</Badge>
+                    <Badge tone="info">
+                      Zdroj:{' '}
+                      {extracted.source === 'deterministic-fallback'
+                        ? 'Lokální analýza (bez cloudu)'
+                        : 'AI model (Gemini)'}
+                    </Badge>
                   </div>
                   <div><strong>Nález:</strong> {extracted.clinicalFindings}</div>
                   <div><strong>Diagnóza:</strong> {extracted.diagnosisText}</div>
@@ -138,7 +149,12 @@ export const AiAssistantWorkspace: React.FC<{
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <Field label="Text krabičky / dodacího listu">
-                <Textarea rows={4} value={intakeText} onChange={(e) => setIntakeText(e.target.value)} />
+                <Textarea
+                  rows={5}
+                  style={{ minHeight: 150 }}
+                  value={intakeText}
+                  onChange={(e) => setIntakeText(e.target.value)}
+                />
               </Field>
               <div>
                 <Button onClick={handleScanIntake}>
@@ -156,7 +172,7 @@ export const AiAssistantWorkspace: React.FC<{
                 { key: 'q', header: 'Rozpoznaný text', render: (i) => i.medicationQuery },
                 { key: 'u', header: 'Spárováno v ÚSKVBL', render: (i) => i.matchedUskvblName ?? 'Doplnit ručně' },
                 { key: 'b', header: 'Šarže', numeric: true, render: (i) => <strong>{i.batchNumber}</strong> },
-                { key: 'e', header: 'Expirace', numeric: true, render: (i) => i.expirationDate },
+                { key: 'e', header: 'Expirace', numeric: true, render: (i) => formatDateCz(i.expirationDate) },
                 { key: 'qty', header: 'Množství', numeric: true, render: (i) => `${i.quantity} ${i.unit}` },
               ]}
             />
@@ -170,9 +186,10 @@ export const AiAssistantWorkspace: React.FC<{
           subtitle="Vytěžení alergií a chronických diagnóz do karty pacienta."
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <Field label="Text zprávy">
+            <Field label="Text zprávy z cizí kliniky">
               <Textarea
-                rows={4}
+                rows={5}
+                style={{ minHeight: 150 }}
                 value={extText}
                 onChange={(e) => setExtText(e.target.value)}
                 placeholder="Vložte text nebo zprávu z cizí ordinace (např. alergie na penicilin, diabetes)…"
