@@ -15,7 +15,6 @@ import {
   formatCatalogItemType,
   formatEetStatus,
   formatPluralCz,
-  FormSection,
   Input,
   PageHeader,
   QrCodeSvg,
@@ -221,9 +220,8 @@ export const BillingWorkspace: React.FC<{
 
       <SlideoutDrawer
         open={issueOpen}
-        title="Vystavit účtenku nebo fakturu"
-        subtitle="Automatické vygenerování SPAYD QR kódu a zatřídění podle pravidel EET 2.0."
-        width={520}
+        title="Vystavit doklad"
+        width={480}
         onClose={() => setIssueOpen(false)}
         footer={
           <>
@@ -231,7 +229,7 @@ export const BillingWorkspace: React.FC<{
               Zrušit
             </Button>
             <Button type="submit" form="m04-issue-form">
-              Vystavit doklad ({formatCzk(previewGross)})
+              Vystavit ({formatCzk(previewGross)})
             </Button>
           </>
         }
@@ -239,53 +237,58 @@ export const BillingWorkspace: React.FC<{
         <form
           id="m04-issue-form"
           onSubmit={handleIssue}
-          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
         >
-          <FormSection title="Odběratel a způsob úhrady">
-            <Field label="Typ dokladu">
-              <Select value={docType} onChange={(e) => setDocType(e.target.value as DocumentType)}>
-                <option value="receipt">Pokladní účtenka</option>
-                <option value="invoice">Faktura</option>
-              </Select>
-            </Field>
-            <Field label="Klient">
-              <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.displayName}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Způsob úhrady">
-              <Select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-              >
-                <option value="qr">QR platba u lékařky (EET 2.0)</option>
-                <option value="cash">Hotovost (EET 2.0)</option>
-                <option value="card">Terminál / karta (EET 2.0)</option>
-                <option value="bank_transfer">Bankovní převod na dálku (mimo EET)</option>
-              </Select>
-            </Field>
-          </FormSection>
-
-          <FormSection title="Položka a množství">
-            <Field label="Položka z ceníku">
-              <Select value={selectedItemId} onChange={(e) => setSelectedItemId(e.target.value)}>
-                {catalog.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    [{formatCatalogItemType(i.itemType)}] {i.name} ({i.unitPriceNet} Kč / {i.unit})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              label={selectedCatalogItem ? `Množství (${selectedCatalogItem.unit})` : 'Množství'}
+          <Field label="Typ">
+            <Select value={docType} onChange={(e) => setDocType(e.target.value as DocumentType)}>
+              <option value="receipt">Pokladní účtenka</option>
+              <option value="invoice">Faktura</option>
+            </Select>
+          </Field>
+          <Field label="Klient" required>
+            <Select
+              searchable
+              searchPlaceholder="Hledat klienta…"
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
             >
-              <Input type="number" step="0.5" min="0.5" value={qty} onChange={(e) => setQty(e.target.value)} />
-            </Field>
-          </FormSection>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.displayName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Úhrada">
+            <Select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+            >
+              <option value="qr">QR platba u lékařky (EET 2.0)</option>
+              <option value="cash">Hotovost (EET 2.0)</option>
+              <option value="card">Terminál / karta (EET 2.0)</option>
+              <option value="bank_transfer">Bankovní převod na dálku (mimo EET)</option>
+            </Select>
+          </Field>
+          <Field label="Položka" required>
+            <Select
+              searchable
+              searchPlaceholder="Hledat výkon, výjezd nebo lék…"
+              value={selectedItemId}
+              onChange={(e) => setSelectedItemId(e.target.value)}
+            >
+              {catalog.map((i) => (
+                <option key={i.id} value={i.id}>
+                  [{formatCatalogItemType(i.itemType)}] {i.name} ({i.unitPriceNet} Kč / {i.unit})
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field
+            label={selectedCatalogItem ? `Množství (${selectedCatalogItem.unit})` : 'Množství'}
+          >
+            <Input type="number" step="0.5" min="0.5" value={qty} onChange={(e) => setQty(e.target.value)} />
+          </Field>
 
           {selectedCatalogItem && (
             <Card tone="mint">

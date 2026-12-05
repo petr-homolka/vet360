@@ -11,11 +11,11 @@ import {
   formatDateCz,
   formatPluralCz,
   formatVisitStatus,
-  FormSection,
   Input,
   PageHeader,
   Select,
   SlideoutDrawer,
+  Switch,
   TableToolbar,
   Textarea,
   UnderlineTabs,
@@ -52,13 +52,16 @@ export const VisitsWorkspace: React.FC<{
   const [anamnesis, setAnamnesis] = useState('');
   const [clinicalFindings, setClinicalFindings] = useState('');
   const [diagnosisText, setDiagnosisText] = useState('');
-  const [therapySummary, setTherapySummary] = useState('');
   const [clientInstructions, setClientInstructions] = useState('');
   const [privateNotes, setPrivateNotes] = useState('');
+
+  const [hasMedication, setHasMedication] = useState(false);
   const [rxMedicine, setRxMedicine] = useState('');
-  const [rxDosage, setRxDosage] = useState('');
-  const [rxFreq, setRxFreq] = useState('');
-  const [rxDuration, setRxDuration] = useState('');
+  const [rxDoseQty, setRxDoseQty] = useState('2');
+  const [rxDoseUnit, setRxDoseUnit] = useState('ml');
+  const [rxFreq, setRxFreq] = useState('1× denně');
+  const [rxDurQty, setRxDurQty] = useState('5');
+  const [rxDurUnit, setRxDurUnit] = useState('dní');
   const [rxReviewDate, setRxReviewDate] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -90,6 +93,13 @@ export const VisitsWorkspace: React.FC<{
   }, [openNewTrigger]);
 
   const patientMap = new Map(patients.map((p) => [p.id, p]));
+  const patientCases = cases.filter((c) => c.patientId === patientId);
+
+  useEffect(() => {
+    if (caseId && !patientCases.some((c) => c.id === caseId)) {
+      setCaseId('');
+    }
+  }, [caseId, patientCases]);
 
   const handleAttachTemplate = (tplId: string) => {
     const tpl = templates.find((t) => t.id === tplId);
@@ -99,17 +109,18 @@ export const VisitsWorkspace: React.FC<{
 
   const handleCreateVisit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const prescriptions = rxMedicine.trim()
-      ? [
-          {
-            medicineName: rxMedicine.trim(),
-            dosage: rxDosage.trim() || 'dle ordinace',
-            frequency: rxFreq.trim() || '1× denně',
-            duration: rxDuration.trim() || '5 dní',
-            nextReviewDate: rxReviewDate || undefined,
-          },
-        ]
-      : [];
+    const prescriptions =
+      hasMedication && rxMedicine.trim()
+        ? [
+            {
+              medicineName: rxMedicine.trim(),
+              dosage: `${rxDoseQty.trim() || '1'} ${rxDoseUnit}`,
+              frequency: rxFreq,
+              duration: `${rxDurQty.trim() || '5'} ${rxDurUnit}`,
+              nextReviewDate: rxReviewDate || undefined,
+            },
+          ]
+        : [];
 
     const res = await api.post<{ visit: ClinicalVisit }>('/api/v1/m01/visits', {
       patientId,
@@ -121,7 +132,7 @@ export const VisitsWorkspace: React.FC<{
       anamnesis,
       clinicalFindings,
       diagnosisText,
-      therapySummary,
+      therapySummary: '',
       clientInstructions,
       privateNotes,
       prescriptions,
@@ -130,13 +141,17 @@ export const VisitsWorkspace: React.FC<{
     setDiagnosisText('');
     setAnamnesis('');
     setClinicalFindings('');
-    setTherapySummary('');
     setClientInstructions('');
     setPrivateNotes('');
+    setIsSurgery(false);
+    setAnesthesiaNote('');
+    setHasMedication(false);
     setRxMedicine('');
-    setRxDosage('');
-    setRxFreq('');
-    setRxDuration('');
+    setRxDoseQty('2');
+    setRxDoseUnit('ml');
+    setRxFreq('1× denně');
+    setRxDurQty('5');
+    setRxDurUnit('dní');
     setRxReviewDate('');
     setDrawerOpen(false);
     await loadAll();
@@ -158,7 +173,7 @@ export const VisitsWorkspace: React.FC<{
       <PageHeader
         title="Klinické návštěvy"
         count={visits.length}
-        subtitle="SOAP záznamy, medikace, oddělené soukromé poznámky a hlídání kontrolních vyšetření."
+        subtitle="Záznamy vyšetření, medikace, pokyny pro majitele a hlídání kontrol."
         actions={
           <Button onClick={() => setDrawerOpen(true)}>
             <Plus size={16} /> Nová návštěva
@@ -298,9 +313,8 @@ export const VisitsWorkspace: React.FC<{
 
       <SlideoutDrawer
         open={drawerOpen}
-        title="Nová klinická návštěva"
-        subtitle="Strukturovaný zápis vyšetření (SOAP), předepsaných léků i doporučení pro majitele."
-        width={640}
+        title="Nová návštěva"
+        width={520}
         onClose={() => setDrawerOpen(false)}
         footer={
           <>
@@ -308,7 +322,7 @@ export const VisitsWorkspace: React.FC<{
               Zrušit
             </Button>
             <Button type="submit" form="m01-new-visit-form">
-              Uzavřít a uložit návštěvu
+              Uložit
             </Button>
           </>
         }
@@ -316,191 +330,236 @@ export const VisitsWorkspace: React.FC<{
         <form
           id="m01-new-visit-form"
           onSubmit={handleCreateVisit}
-          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
         >
-          <FormSection title="1. Základní údaje návštěvy">
-            <Field label="Pacient">
-              <Select value={patientId} onChange={(e) => setPatientId(e.target.value)} required>
-                {patients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.uid})
-                  </option>
-                ))}
-              </Select>
-            </Field>
+          <Field label="Pacient" required>
+            <Select
+              searchable
+              searchPlaceholder="Hledat jméno, UID nebo druh…"
+              value={patientId}
+              onChange={(e) => setPatientId(e.target.value)}
+            >
+              {patients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.speciesName} ({p.uid})
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          {patientCases.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <Field label="Dlouhodobý případ (volitelné)">
+              <Field label="Případ">
                 <Select value={caseId} onChange={(e) => setCaseId(e.target.value)}>
-                  <option value="">Samostatná návštěva</option>
-                  {cases
-                    .filter((c) => c.patientId === patientId)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
+                  <option value="">Žádný</option>
+                  {patientCases.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
                 </Select>
               </Field>
-              <Field label="Stav návštěvy">
+              <Field label="Stav">
                 <Select value={status} onChange={(e) => setStatus(e.target.value as VisitStatus)}>
                   <option value="completed">Dokončeno</option>
                   <option value="planned">Naplánováno</option>
-                  <option value="no_show_wasted_trip">Marný výjezd (klient nedorazil)</option>
+                  <option value="no_show_wasted_trip">Marný výjezd</option>
                   <option value="cancelled">Zrušeno</option>
                 </Select>
               </Field>
             </div>
-          </FormSection>
+          )}
 
-          <FormSection title="2. Vyšetření a diagnóza (SOAP)">
-            <Field label="Diagnóza">
-              <Input
-                value={diagnosisText}
-                onChange={(e) => setDiagnosisText(e.target.value)}
-                placeholder="Např. Akutní gastritida / Kulhání LP končetiny…"
-                required
-              />
-            </Field>
-            <Field label="Anamnéza (co popsal majitel)">
-              <Textarea
-                rows={4}
-                value={anamnesis}
-                onChange={(e) => setAnamnesis(e.target.value)}
-                placeholder="Kdy obtíže začaly, chuť k jídlu, teplota, dosavadní průběh…"
-              />
-            </Field>
-            <Field label="Klinický nález a průběh zákroku">
-              <Textarea
-                rows={4}
-                value={clinicalFindings}
-                onChange={(e) => setClinicalFindings(e.target.value)}
-                placeholder="Tělesná teplota, poslech, palpace, provedené vyšetření či ošetření…"
-              />
-            </Field>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '10px 14px',
-                borderRadius: 12,
-                border: '1px solid var(--vet-border)',
-                background: '#ffffff',
-                fontWeight: 500,
-                fontSize: 14.5,
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={isSurgery}
-                onChange={(e) => setIsSurgery(e.target.checked)}
-              />
-              Chirurgický zákrok nebo celková anestezie
-            </label>
-            {isSurgery && (
-              <Field label="Záznam o anestezii a průběhu operace">
-                <Textarea
-                  rows={3}
-                  value={anesthesiaNote}
-                  onChange={(e) => setAnesthesiaNote(e.target.value)}
-                  placeholder="Použité preparáty, dávky, probuzení pacienta…"
-                />
-              </Field>
-            )}
-          </FormSection>
-
-          <FormSection
-            title="3. Předepsaná medikace a kontrolní vyšetření"
-            description="Vyplňte přehledně pro majitele i automatické hlídání termínu kontroly."
-          >
-            <Field label="Název předepsaného léku">
-              <Input
-                value={rxMedicine}
-                onChange={(e) => setRxMedicine(e.target.value)}
-                placeholder="Např. Meloxidyl 1,5 mg/ml perorální suspenze"
-              />
-            </Field>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <Field label="Jednotlivá dávka (včetně jednotky)" hint="Množství podané při jedné dávce">
-                <Input
-                  value={rxDosage}
-                  onChange={(e) => setRxDosage(e.target.value)}
-                  placeholder="Např. 2 ml nebo 1 tableta"
-                />
-              </Field>
-              <Field label="Jak často podávat (frekvence)" hint="Kolikrát denně a kdy lék podat">
-                <Input
-                  value={rxFreq}
-                  onChange={(e) => setRxFreq(e.target.value)}
-                  placeholder="Např. 1× denně ráno s krmivem"
-                />
-              </Field>
-              <Field label="Celková délka podávání" hint="Po jakou dobu léčba trvá">
-                <Input
-                  value={rxDuration}
-                  onChange={(e) => setRxDuration(e.target.value)}
-                  placeholder="Např. 5 dní"
-                />
-              </Field>
-              <Field label="Termín kontrolního vyšetření" hint="Systém ohlídá případnou zmeškanou kontrolu">
-                <DatePicker
-                  value={rxReviewDate}
-                  onChange={setRxReviewDate}
-                  placeholder="Vyberte datum kontroly…"
-                />
-              </Field>
-            </div>
-          </FormSection>
-
-          <FormSection title="4. Pokyny pro majitele a interní poznámka">
-            <Field label="Přiložit připravenou šablonu rad">
-              <Select value="" onChange={(e) => handleAttachTemplate(e.target.value)}>
-                <option value="">Vyberte šablonu rady jedním klikem…</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    [{t.practiceId ? 'Moje' : 'Platforma'}] {t.title}
-                  </option>
-                ))}
+          {patientCases.length === 0 && (
+            <Field label="Stav">
+              <Select value={status} onChange={(e) => setStatus(e.target.value as VisitStatus)}>
+                <option value="completed">Dokončeno</option>
+                <option value="planned">Naplánováno</option>
+                <option value="no_show_wasted_trip">Marný výjezd</option>
+                <option value="cancelled">Zrušeno</option>
               </Select>
             </Field>
-            <Field
-              label="Pokyny pro majitele zvířete"
-              hint="Tento text uvidí majitel přímo v Klientském portálu a na zprávě."
-            >
+          )}
+
+          <Field label="Diagnóza" required>
+            <Input
+              value={diagnosisText}
+              onChange={(e) => setDiagnosisText(e.target.value)}
+              placeholder="Např. Akutní gastritida"
+              required
+            />
+          </Field>
+
+          <Field label="Anamnéza">
+            <Textarea
+              rows={4}
+              style={{ minHeight: 112 }}
+              value={anamnesis}
+              onChange={(e) => setAnamnesis(e.target.value)}
+              placeholder="Průběh obtíží…"
+            />
+          </Field>
+
+          <Field label="Nález">
+            <Textarea
+              rows={5}
+              style={{ minHeight: 140 }}
+              value={clinicalFindings}
+              onChange={(e) => setClinicalFindings(e.target.value)}
+              placeholder="Teplota, vyšetření, ošetření…"
+            />
+          </Field>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600 }}>Anestezie</div>
+            <Switch
+              checked={isSurgery}
+              onChange={setIsSurgery}
+              label={isSurgery ? 'Zákrok v anestezii' : 'Bez anestezie'}
+            />
+          </div>
+
+          {isSurgery && (
+            <Field label="Záznam anestezie">
               <Textarea
-                rows={4}
-                value={clientInstructions}
-                onChange={(e) => setClientInstructions(e.target.value)}
-                placeholder="Dieta, klidový režim, dávkování léků a kdy volat lékařku…"
+                rows={3}
+                style={{ minHeight: 96 }}
+                value={anesthesiaNote}
+                onChange={(e) => setAnesthesiaNote(e.target.value)}
+                placeholder="Preparáty, dávky, průběh…"
               />
             </Field>
-            <Field
-              label="Soukromé poznámky lékařky"
-              hint="Interní zápis praxe – klient ho v portálu ani na zprávě nikdy neuvidí."
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600 }}>Medikace</div>
+            <Switch
+              checked={hasMedication}
+              onChange={setHasMedication}
+              label={hasMedication ? 'Předepsat lék' : 'Bez medikace'}
+            />
+          </div>
+
+          {hasMedication && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+                paddingLeft: 14,
+                borderLeft: '2px solid var(--vet-iris-border)',
+              }}
             >
-              <Textarea
-                rows={4}
-                value={privateNotes}
-                onChange={(e) => setPrivateNotes(e.target.value)}
-                placeholder="Pracovní poznámky pro další výjezd či kolegy…"
-              />
-            </Field>
-          </FormSection>
+              <Field label="Lék" required>
+                <Input
+                  value={rxMedicine}
+                  onChange={(e) => setRxMedicine(e.target.value)}
+                  placeholder="Název přípravku…"
+                  required
+                />
+              </Field>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <Field label="Dávka">
+                  <div className="vet-input-group">
+                    <Input
+                      type="number"
+                      step="0.25"
+                      min="0"
+                      value={rxDoseQty}
+                      onChange={(e) => setRxDoseQty(e.target.value)}
+                      placeholder="2"
+                    />
+                    <Select value={rxDoseUnit} onChange={(e) => setRxDoseUnit(e.target.value)}>
+                      <option value="ml">ml</option>
+                      <option value="tbl">tbl</option>
+                      <option value="kapky">kapky</option>
+                      <option value="g">g</option>
+                      <option value="mg">mg</option>
+                      <option value="pipeta">pipeta</option>
+                      <option value="ks">ks</option>
+                    </Select>
+                  </div>
+                </Field>
+                <Field label="Frekvence">
+                  <Select value={rxFreq} onChange={(e) => setRxFreq(e.target.value)}>
+                    <option value="1× denně">1× denně</option>
+                    <option value="2× denně">2× denně</option>
+                    <option value="3× denně">3× denně</option>
+                    <option value="obden">Obden</option>
+                    <option value="1× týdně">1× týdně</option>
+                    <option value="jednorázově">Jednorázově</option>
+                  </Select>
+                </Field>
+                <Field label="Délka">
+                  <div className="vet-input-group">
+                    <Input
+                      type="number"
+                      step="1"
+                      min="1"
+                      value={rxDurQty}
+                      onChange={(e) => setRxDurQty(e.target.value)}
+                      placeholder="5"
+                    />
+                    <Select value={rxDurUnit} onChange={(e) => setRxDurUnit(e.target.value)}>
+                      <option value="dní">dní</option>
+                      <option value="týdnů">týdnů</option>
+                      <option value="měsíců">měsíců</option>
+                    </Select>
+                  </div>
+                </Field>
+                <Field label="Kontrola">
+                  <DatePicker
+                    value={rxReviewDate}
+                    onChange={setRxReviewDate}
+                    placeholder="Vyberte datum…"
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
+
+          <Field label="Šablona">
+            <Select
+              searchable
+              searchPlaceholder="Hledat šablonu…"
+              value=""
+              onChange={(e) => handleAttachTemplate(e.target.value)}
+            >
+              <option value="">Přiložit šablonu rad…</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  [{t.practiceId ? 'Moje' : 'Platforma'}] {t.title}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <Field label="Pokyny pro klienta">
+            <Textarea
+              rows={4}
+              style={{ minHeight: 130 }}
+              value={clientInstructions}
+              onChange={(e) => setClientInstructions(e.target.value)}
+              placeholder="Pokyny viditelné v Klientském portálu…"
+            />
+          </Field>
+
+          <Field label="Interní poznámka">
+            <Textarea
+              rows={3}
+              style={{ minHeight: 100 }}
+              value={privateNotes}
+              onChange={(e) => setPrivateNotes(e.target.value)}
+              placeholder="Pouze pro praxi…"
+            />
+          </Field>
         </form>
       </SlideoutDrawer>
 
       <SlideoutDrawer
         open={Boolean(selectedVisit)}
         title={selectedVisit ? `Návštěva ${selectedVisit.visitNumber}` : ''}
-        subtitle={
-          selectedVisit
-            ? `${patientMap.get(selectedVisit.patientId)?.name ?? selectedVisit.patientId} · ${formatDateCz(
-                selectedVisit.visitDate
-              )}`
-            : ''
-        }
-        width={540}
+        width={520}
         onClose={() => setSelectedVisit(null)}
         footer={
           <Button variant="tertiary" onClick={() => setSelectedVisit(null)}>
@@ -510,7 +569,15 @@ export const VisitsWorkspace: React.FC<{
       >
         {selectedVisit && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <Card title="Diagnóza & SOAP">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>
+                {patientMap.get(selectedVisit.patientId)?.name ?? selectedVisit.patientId}
+              </strong>
+              <span style={{ color: 'var(--vet-text-muted)', fontSize: 13.5 }}>
+                {formatDateCz(selectedVisit.visitDate)}
+              </span>
+            </div>
+            <Card title="Vyšetření a diagnóza">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14.5 }}>
                 <div>
                   <Badge tone="info">{formatVisitStatus(selectedVisit.status)}</Badge>
@@ -525,20 +592,20 @@ export const VisitsWorkspace: React.FC<{
                 )}
                 {selectedVisit.clinicalFindings && (
                   <div>
-                    <strong>Klinický nález:</strong> {applyCzechTypography(selectedVisit.clinicalFindings)}
+                    <strong>Nález:</strong> {applyCzechTypography(selectedVisit.clinicalFindings)}
                   </div>
                 )}
               </div>
             </Card>
             {selectedVisit.prescriptions && selectedVisit.prescriptions.length > 0 && (
-              <Card title="Předepsaná medikace">
+              <Card title="Medikace">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14.5 }}>
                   {selectedVisit.prescriptions.map((rx, i) => (
-                    <div key={i} style={{ paddingBottom: 8, borderBottom: '1px solid var(--vet-border)' }}>
+                    <div key={i} style={{ paddingBottom: 8, borderBottom: '1px solid var(--vet-border-subtle)' }}>
                       <div><strong>{rx.medicineName}</strong></div>
                       <div style={{ color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                        Dávka: {rx.dosage} · Frekvence: {rx.frequency} · Délka: {rx.duration}
-                        {rx.nextReviewDate ? ` · Kontrola: ${formatDateCz(rx.nextReviewDate)}` : ''}
+                        {rx.dosage} · {rx.frequency} · {rx.duration}
+                        {rx.nextReviewDate ? ` · Kontrola ${formatDateCz(rx.nextReviewDate)}` : ''}
                       </div>
                     </div>
                   ))}
@@ -546,14 +613,14 @@ export const VisitsWorkspace: React.FC<{
               </Card>
             )}
             {selectedVisit.clientInstructions && (
-              <Card tone="mint" title="Pokyny pro majitele">
+              <Card tone="mint" title="Pokyny pro klienta">
                 <div style={{ whiteSpace: 'pre-wrap', fontSize: 14.5 }}>
                   {applyCzechTypography(selectedVisit.clientInstructions)}
                 </div>
               </Card>
             )}
             {selectedVisit.privateNotes && (
-              <Card tone="cream" title="Soukromá poznámka lékařky">
+              <Card tone="cream" title="Interní poznámka">
                 <div style={{ whiteSpace: 'pre-wrap', fontSize: 14.5 }}>
                   {applyCzechTypography(selectedVisit.privateNotes)}
                 </div>

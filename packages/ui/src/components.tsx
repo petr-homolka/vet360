@@ -53,7 +53,7 @@ export const Card: React.FC<
               <h3
                 style={{
                   margin: 0,
-                  fontSize: '1.15rem',
+                  fontSize: '1.1rem',
                   fontWeight: 600,
                   lineHeight: 1.3,
                 }}
@@ -65,7 +65,7 @@ export const Card: React.FC<
               <div
                 style={{
                   marginTop: 4,
-                  fontSize: '0.88rem',
+                  fontSize: 13.5,
                   color: 'var(--vet-text-muted)',
                 }}
               >
@@ -90,12 +90,18 @@ export const Badge: React.FC<{ tone?: BadgeTone; children: React.ReactNode }> = 
 
 export const Field: React.FC<{
   label: string;
+  required?: boolean;
   hint?: string;
   children: React.ReactNode;
-}> = ({ label, hint, children }) => (
+}> = ({ label, required, hint, children }) => (
   <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-    <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--vet-text)' }}>
+    <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--vet-text)', lineHeight: 1.3 }}>
       {label}
+      {required && (
+        <span style={{ color: 'var(--vet-danger)', marginLeft: 4 }} aria-hidden="true">
+          *
+        </span>
+      )}
     </span>
     {children}
     {hint && (
@@ -109,7 +115,7 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({
   ...props
 }) => <input className={`vet-input ${className}`.trim()} {...props} />;
 
-export { Select } from './controls.js';
+export { Select, Switch } from './controls.js';
 
 export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = ({
   className = '',
@@ -206,7 +212,7 @@ export const UnderlineTabs: React.FC<{
 export const TableToolbar: React.FC<{
   countText?: string;
   searchValue?: string;
-  onSearchChange?: (value: string) => void;
+  onSearchChange?: (v: string) => void;
   searchPlaceholder?: string;
   right?: React.ReactNode;
 }> = ({
