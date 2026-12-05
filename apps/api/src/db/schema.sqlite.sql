@@ -9,8 +9,33 @@ CREATE TABLE IF NOT EXISTS practices (
   iban TEXT,
   phone TEXT,
   email TEXT,
+  website TEXT,
+  street TEXT,
+  city TEXT,
+  zip TEXT,
+  country TEXT DEFAULT 'Česká republika',
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS practice_settings (
+  practice_id TEXT PRIMARY KEY,
+  settings_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  key_prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT,
+  FOREIGN KEY (practice_id) REFERENCES practices(id)
 );
 
 CREATE TABLE IF NOT EXISTS practice_modules (

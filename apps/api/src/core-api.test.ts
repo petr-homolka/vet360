@@ -234,4 +234,84 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     });
     expect(cross.status).toBe(404);
   });
+
+  it('loads and persists Brevo settings, profile, API keys, and password changes', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+
+    const initial = await jsonReq(baseUrl, 'GET', '/api/v1/settings', token);
+    expect(initial.status).toBe(200);
+    expect(initial.data.settings.timezone).toBe('Europe/Prague');
+    expect(initial.data.sessions.length).toBeGreaterThan(0);
+    expect(Array.isArray(initial.data.auditLogs)).toBe(true);
+
+    const profRes = await jsonReq(baseUrl, 'PATCH', '/api/v1/settings/profile', token, {
+      fullName: 'MVDr. Jana Nováková Ph.D.',
+      practice: {
+        name: 'Terénní praxe Nováková s.r.o.',
+        website: 'https://vet360.cz',
+        city: 'Benešov',
+        zip: '25601',
+      },
+    });
+    expect(profRes.status).toBe(200);
+    expect(profRes.data.user.fullName).toBe('MVDr. Jana Nováková Ph.D.');
+    expect(profRes.data.practice.website).toBe('https://vet360.cz');
+    expect(profRes.data.practice.city).toBe('Benešov');
+
+    const prefRes = await jsonReq(baseUrl, 'PATCH', '/api/v1/settings/preferences', token, {
+      dateFormat: 'YYYY-MM-DD',
+      aiTone: 'concise',
+      invoiceDueDays: 21,
+    });
+    expect(prefRes.status).toBe(200);
+    expect(prefRes.data.settings.dateFormat).toBe('YYYY-MM-DD');
+    expect(prefRes.data.settings.aiTone).toBe('concise');
+    expect(prefRes.data.settings.invoiceDueDays).toBe(21);
+
+    const reloaded = await jsonReq(baseUrl, 'GET', '/api/v1/settings', token);
+    expect(reloaded.data.settings.dateFormat).toBe('YYYY-MM-DD');
+    expect(reloaded.data.practice.city).toBe('Benešov');
+
+    const badPass = await jsonReq(baseUrl, 'POST', '/api/v1/auth/change-password', token, {
+      currentPassword: 'wrong-password',
+      newPassword: 'new-strong-password',
+    });
+    expect(badPass.status).toBe(400);
+
+    const okPass = await jsonReq(baseUrl, 'POST', '/api/v1/auth/change-password', token, {
+      currentPassword: 'vet360-demo',
+      newPassword: 'new-strong-password',
+    });
+    expect(okPass.status).toBe(200);
+
+    const newLogin = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'new-strong-password',
+    });
+    expect(newLogin.status).toBe(200);
+
+    // Restore original password & name for clean subsequent state
+    await jsonReq(baseUrl, 'POST', '/api/v1/auth/change-password', newLogin.data.token, {
+      currentPassword: 'new-strong-password',
+      newPassword: 'vet360-demo',
+    });
+
+    const keyCreate = await jsonReq(baseUrl, 'POST', '/api/v1/settings/api-keys', token, {
+      name: 'Laboratoř Sync',
+    });
+    expect(keyCreate.status).toBe(201);
+    expect(keyCreate.data.secretValue).toContain('vet360_live_');
+    const keyId = keyCreate.data.apiKey.id as string;
+
+    const keyRevoke = await jsonReq(baseUrl, 'DELETE', `/api/v1/settings/api-keys/${keyId}`, token);
+    expect(keyRevoke.status).toBe(200);
+
+    const afterRevoke = await jsonReq(baseUrl, 'GET', '/api/v1/settings', token);
+    const revokedItem = afterRevoke.data.apiKeys.find((k: any) => k.id === keyId);
+    expect(revokedItem.status).toBe('revoked');
+  });
 });

@@ -31,9 +31,103 @@ export interface Practice {
   iban?: string;
   phone?: string;
   email?: string;
+  website?: string;
+  street?: string;
+  city?: string;
+  zip?: string;
+  country?: string;
   isActive: boolean;
   createdAt: string;
 }
+
+export interface PracticeSettings {
+  timezone: string;
+  timeFormat: '24h' | '12h';
+  dateFormat: 'DD.MM.YYYY' | 'DD-MM-YYYY' | 'YYYY-MM-DD';
+  notifyActivity: boolean;
+  notifyLowStock: boolean;
+  lowStockThreshold: number;
+  emailInvoices: boolean;
+  supportAccess: boolean;
+  marketingUpdates: boolean;
+  communicationChannels: { email: boolean; sms: boolean };
+  language: 'cs' | 'sk' | 'en';
+  currency: 'CZK' | 'EUR';
+  defaultVatRate: number;
+  aiDictationEnabled: boolean;
+  aiSoapAutoStructure: boolean;
+  aiTone: 'clinical' | 'friendly' | 'concise';
+  aiMaskSensitiveData: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpLogin: string;
+  smtpFromName: string;
+  smtpBlockUnauthorizedIps: boolean;
+  authorizedIps: string[];
+  crmNotifications: {
+    newVisit: boolean;
+    overdueInvoice: boolean;
+    vaccineReminder: boolean;
+    labResult: boolean;
+  };
+  kanbanStages: Array<{ id: string; label: string; color: string }>;
+  customAttributes: Array<{
+    id: string;
+    entity: 'patient' | 'client' | 'visit';
+    label: string;
+    type: 'text' | 'number' | 'date' | 'boolean';
+  }>;
+  consentGroups: Array<{ id: string; name: string; required: boolean }>;
+  invoiceDueDays: number;
+}
+
+export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
+  timezone: 'Europe/Prague',
+  timeFormat: '24h',
+  dateFormat: 'DD.MM.YYYY',
+  notifyActivity: true,
+  notifyLowStock: true,
+  lowStockThreshold: 10,
+  emailInvoices: true,
+  supportAccess: true,
+  marketingUpdates: false,
+  communicationChannels: { email: true, sms: false },
+  language: 'cs',
+  currency: 'CZK',
+  defaultVatRate: 21,
+  aiDictationEnabled: true,
+  aiSoapAutoStructure: true,
+  aiTone: 'clinical',
+  aiMaskSensitiveData: true,
+  smtpHost: 'smtp.vet360.cz',
+  smtpPort: 587,
+  smtpLogin: 'ordinace@vet360.cz',
+  smtpFromName: 'Vet360 Ordinace',
+  smtpBlockUnauthorizedIps: false,
+  authorizedIps: [],
+  crmNotifications: {
+    newVisit: true,
+    overdueInvoice: true,
+    vaccineReminder: true,
+    labResult: true,
+  },
+  kanbanStages: [
+    { id: 'scheduled', label: 'Naplánováno', color: '#6358de' },
+    { id: 'in_progress', label: 'V ordinaci / výjezdu', color: '#009260' },
+    { id: 'waiting_lab', label: 'Čeká na laboratoř', color: '#d97706' },
+    { id: 'completed', label: 'Dokončeno', color: '#0f766e' },
+  ],
+  customAttributes: [
+    { id: 'attr_insurance', entity: 'patient', label: 'Pojišťovna mazlíčka', type: 'text' },
+    { id: 'attr_stable_zone', entity: 'client', label: 'Výjezdní zóna', type: 'text' },
+  ],
+  consentGroups: [
+    { id: 'gdpr_care', name: 'Souhlas se zpracováním údajů pro veterinární péči', required: true },
+    { id: 'gdpr_vaccine', name: 'E-mailové a SMS upomínky vakcinací', required: false },
+    { id: 'gdpr_portal', name: 'Zpřístupnění zpráv v portálu majitele', required: false },
+  ],
+  invoiceDueDays: 14,
+};
 
 export interface User {
   id: string;

@@ -1,14 +1,18 @@
+import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   buildPatientQrUrl,
   buildPatientUid,
+  DEFAULT_PRACTICE_SETTINGS,
   type Client,
   type ClinicalAlert,
   type ModuleId,
   type Patient,
   type PatientCategory,
   type PatientCustomTab,
+  type Practice,
   type PracticeModuleFlags,
+  type PracticeSettings,
 } from '@vet360/shared-domain';
 import {
   getTaxonomyStats,
@@ -19,6 +23,7 @@ import {
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import {
   createSession,
+  hashPassword,
   revokeAllUserSessions,
   verifyPassword,
 } from '../auth.js';
@@ -103,6 +108,65 @@ export function getPracticeModules(db: DatabaseSync, practiceId: string): Practi
   return flags;
 }
 
+function mapPracticeRow(row: Record<string, unknown> | undefined): Practice | undefined {
+  if (!row) return undefined;
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    ico: row.ico ? String(row.ico) : undefined,
+    dic: row.dic ? String(row.dic) : undefined,
+    isVatPayer: Boolean(row.is_vat_payer),
+    iban: row.iban ? String(row.iban) : undefined,
+    phone: row.phone ? String(row.phone) : undefined,
+    email: row.email ? String(row.email) : undefined,
+    website: row.website ? String(row.website) : undefined,
+    street: row.street ? String(row.street) : undefined,
+    city: row.city ? String(row.city) : undefined,
+    zip: row.zip ? String(row.zip) : undefined,
+    country: row.country ? String(row.country) : 'Česká republika',
+    isActive: Boolean(row.is_active),
+    createdAt: String(row.created_at),
+  };
+}
+
+function getPracticeSettings(db: DatabaseSync, practiceId: string): PracticeSettings {
+  const row = db
+    .prepare('SELECT settings_json FROM practice_settings WHERE practice_id = ?')
+    .get(practiceId) as { settings_json?: string } | undefined;
+  if (!row?.settings_json) {
+    return {
+      ...DEFAULT_PRACTICE_SETTINGS,
+      communicationChannels: { ...DEFAULT_PRACTICE_SETTINGS.communicationChannels },
+      crmNotifications: { ...DEFAULT_PRACTICE_SETTINGS.crmNotifications },
+      kanbanStages: DEFAULT_PRACTICE_SETTINGS.kanbanStages.map((s) => ({ ...s })),
+      customAttributes: DEFAULT_PRACTICE_SETTINGS.customAttributes.map((a) => ({ ...a })),
+      consentGroups: DEFAULT_PRACTICE_SETTINGS.consentGroups.map((g) => ({ ...g })),
+      authorizedIps: [...DEFAULT_PRACTICE_SETTINGS.authorizedIps],
+    };
+  }
+  try {
+    const parsed = JSON.parse(row.settings_json) as Partial<PracticeSettings>;
+    return {
+      ...DEFAULT_PRACTICE_SETTINGS,
+      ...parsed,
+      communicationChannels: {
+        ...DEFAULT_PRACTICE_SETTINGS.communicationChannels,
+        ...(parsed.communicationChannels ?? {}),
+      },
+      crmNotifications: {
+        ...DEFAULT_PRACTICE_SETTINGS.crmNotifications,
+        ...(parsed.crmNotifications ?? {}),
+      },
+      kanbanStages: parsed.kanbanStages ?? DEFAULT_PRACTICE_SETTINGS.kanbanStages,
+      customAttributes: parsed.customAttributes ?? DEFAULT_PRACTICE_SETTINGS.customAttributes,
+      consentGroups: parsed.consentGroups ?? DEFAULT_PRACTICE_SETTINGS.consentGroups,
+      authorizedIps: parsed.authorizedIps ?? DEFAULT_PRACTICE_SETTINGS.authorizedIps,
+    };
+  } catch {
+    return { ...DEFAULT_PRACTICE_SETTINGS };
+  }
+}
+
 export function registerCoreRoutes(router: ApiRouter): void {
   // Health
   router.add('GET', '/api/v1/health', ({ res }) => {
@@ -137,9 +201,9 @@ export function registerCoreRoutes(router: ApiRouter): void {
 
     const token = createSession(db, user, payload.deviceLabel ?? 'web');
     const modules = getPracticeModules(db, user.practice_id);
-    const practice = db
+    const practiceRow = db
       .prepare('SELECT * FROM practices WHERE id = ?')
-      .get(user.practice_id);
+      .get(user.practice_id) as Record<string, unknown> | undefined;
 
     sendJson(res, 200, {
       token,
@@ -151,7 +215,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
         fullName: user.full_name,
         role: user.role,
       },
-      practice,
+      practice: mapPracticeRow(practiceRow),
       modules,
     });
   });
@@ -160,10 +224,10 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const s = requireAuth(ctx);
     if (!s) return;
     const modules = getPracticeModules(ctx.db, s.practiceId);
-    const practice = ctx.db
+    const practiceRow = ctx.db
       .prepare('SELECT * FROM practices WHERE id = ?')
-      .get(s.practiceId);
-    sendJson(ctx.res, 200, { user: s, practice, modules });
+      .get(s.practiceId) as Record<string, unknown> | undefined;
+    sendJson(ctx.res, 200, { user: s, practice: mapPracticeRow(practiceRow), modules });
   });
 
   router.add('POST', '/api/v1/auth/logout', (ctx) => {
@@ -234,6 +298,464 @@ export function registerCoreRoutes(router: ApiRouter): void {
       .prepare('SELECT * FROM locations WHERE practice_id = ? AND is_active = 1')
       .all(s.practiceId);
     sendJson(ctx.res, 200, { locations: rows });
+  });
+
+  router.add('POST', '/api/v1/locations', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může přidávat provozovny.' });
+    }
+    const b = (ctx.body ?? {}) as { name?: string; type?: string; address?: string };
+    const name = b.name?.trim();
+    const type = b.type?.trim() ?? '';
+    if (!name || !['clinic', 'mobile_van', 'home_base'].includes(type)) {
+      return sendJson(ctx.res, 400, {
+        error: 'Název a platný typ provozovny (clinic, mobile_van, home_base) jsou povinné.',
+      });
+    }
+    const id = `loc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    ctx.db
+      .prepare(
+        `INSERT INTO locations (id, practice_id, name, type, address, is_active)
+         VALUES (?, ?, ?, ?, ?, 1)`
+      )
+      .run(id, s.practiceId, name, type, b.address?.trim() ?? null);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'location',
+      entityId: id,
+      action: 'CREATE_LOCATION',
+      summary: `Přidána provozovna / vůz: ${name} (${type}).`,
+    });
+    const created = ctx.db.prepare('SELECT * FROM locations WHERE id = ?').get(id);
+    sendJson(ctx.res, 201, { location: created });
+  });
+
+  // Complete Settings & Profile Suite endpoints (Brevo architecture)
+  router.add('GET', '/api/v1/settings', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const practiceRow = ctx.db
+      .prepare('SELECT * FROM practices WHERE id = ?')
+      .get(s.practiceId) as Record<string, unknown> | undefined;
+    const userRow = ctx.db
+      .prepare(
+        'SELECT id, practice_id, client_id, email, full_name, role, is_active, created_at FROM users WHERE id = ?'
+      )
+      .get(s.userId) as Record<string, unknown> | undefined;
+    const settings = getPracticeSettings(ctx.db, s.practiceId);
+    const modules = getPracticeModules(ctx.db, s.practiceId);
+    const locations = ctx.db
+      .prepare('SELECT * FROM locations WHERE practice_id = ? AND is_active = 1 ORDER BY name')
+      .all(s.practiceId);
+
+    const isStaff = s.role !== 'client_portal';
+    const users = isStaff
+      ? (
+          ctx.db
+            .prepare(
+              'SELECT id, practice_id, client_id, email, full_name, role, is_active, created_at FROM users WHERE practice_id = ? ORDER BY full_name'
+            )
+            .all(s.practiceId) as Record<string, unknown>[]
+        ).map((u) => ({
+          id: String(u.id),
+          practiceId: String(u.practice_id),
+          clientId: u.client_id ? String(u.client_id) : undefined,
+          email: String(u.email),
+          fullName: String(u.full_name),
+          role: String(u.role),
+          isActive: Boolean(u.is_active),
+          createdAt: String(u.created_at),
+        }))
+      : [];
+
+    const sessionRows = ctx.db
+      .prepare(
+        'SELECT token, device_label, created_at, expires_at FROM sessions WHERE user_id = ? ORDER BY created_at DESC'
+      )
+      .all(s.userId) as Array<{
+      token: string;
+      device_label: string | null;
+      created_at: string;
+      expires_at: string;
+    }>;
+    const sessions = sessionRows.map((sess) => ({
+      tokenPrefix: `${sess.token.slice(0, 12)}…${sess.token.slice(-4)}`,
+      deviceLabel: sess.device_label ?? 'web',
+      createdAt: sess.created_at,
+      expiresAt: sess.expires_at,
+      isCurrent: sess.token === s.token,
+    }));
+
+    const apiKeyRows = isStaff
+      ? (
+          ctx.db
+            .prepare(
+              'SELECT id, name, key_prefix, status, created_by, created_at, last_used_at FROM api_keys WHERE practice_id = ? ORDER BY created_at DESC'
+            )
+            .all(s.practiceId) as Array<{
+            id: string;
+            name: string;
+            key_prefix: string;
+            status: string;
+            created_by: string;
+            created_at: string;
+            last_used_at: string | null;
+          }>
+        ).map((k) => ({
+          id: k.id,
+          name: k.name,
+          keyPrefix: k.key_prefix,
+          status: k.status,
+          createdBy: k.created_by,
+          createdAt: k.created_at,
+          lastUsedAt: k.last_used_at ?? undefined,
+        }))
+      : [];
+
+    const auditRows = isStaff
+      ? (
+          ctx.db
+            .prepare(
+              'SELECT id, practice_id, actor_user_id, actor_name, entity_type, entity_id, action, summary, created_at FROM audit_logs WHERE practice_id = ? ORDER BY created_at DESC LIMIT 30'
+            )
+            .all(s.practiceId) as Record<string, unknown>[]
+        ).map((a) => ({
+          id: String(a.id),
+          practiceId: String(a.practice_id),
+          actorUserId: String(a.actor_user_id),
+          actorName: String(a.actor_name),
+          entityType: String(a.entity_type),
+          entityId: String(a.entity_id),
+          action: String(a.action),
+          summary: String(a.summary),
+          createdAt: String(a.created_at),
+        }))
+      : [];
+
+    sendJson(ctx.res, 200, {
+      practice: mapPracticeRow(practiceRow),
+      user: userRow
+        ? {
+            id: String(userRow.id),
+            practiceId: String(userRow.practice_id),
+            clientId: userRow.client_id ? String(userRow.client_id) : undefined,
+            email: String(userRow.email),
+            fullName: String(userRow.full_name),
+            role: String(userRow.role),
+            isActive: Boolean(userRow.is_active),
+            createdAt: String(userRow.created_at),
+          }
+        : undefined,
+      settings,
+      modules,
+      locations,
+      users,
+      sessions,
+      apiKeys: apiKeyRows,
+      auditLogs: auditRows,
+    });
+  });
+
+  router.add('PATCH', '/api/v1/settings/profile', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as {
+      fullName?: string;
+      email?: string;
+      practice?: Partial<Practice>;
+    };
+
+    const nextName = b.fullName?.trim();
+    const nextEmail = b.email?.trim().toLowerCase();
+    if (nextEmail) {
+      const conflict = ctx.db
+        .prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?')
+        .get(nextEmail, s.userId);
+      if (conflict) {
+        return sendJson(ctx.res, 409, { error: 'Tento e-mail již používá jiný účet.' });
+      }
+    }
+
+    if (nextName || nextEmail) {
+      const current = ctx.db
+        .prepare('SELECT full_name, email FROM users WHERE id = ?')
+        .get(s.userId) as { full_name: string; email: string };
+      ctx.db
+        .prepare('UPDATE users SET full_name = ?, email = ? WHERE id = ?')
+        .run(nextName || current.full_name, nextEmail || current.email, s.userId);
+    }
+
+    if (b.practice && (s.role === 'vet_admin' || s.role === 'superadmin')) {
+      const p = b.practice;
+      const currentP = ctx.db
+        .prepare('SELECT * FROM practices WHERE id = ?')
+        .get(s.practiceId) as Record<string, unknown>;
+      ctx.db
+        .prepare(
+          `UPDATE practices
+           SET name = ?, ico = ?, dic = ?, is_vat_payer = ?, iban = ?, phone = ?, email = ?,
+               website = ?, street = ?, city = ?, zip = ?, country = ?
+           WHERE id = ?`
+        )
+        .run(
+          p.name?.trim() || String(currentP.name),
+          p.ico !== undefined ? p.ico.trim() || null : (currentP.ico as string | null) ?? null,
+          p.dic !== undefined ? p.dic.trim() || null : (currentP.dic as string | null) ?? null,
+          p.isVatPayer !== undefined ? (p.isVatPayer ? 1 : 0) : Number(currentP.is_vat_payer),
+          p.iban !== undefined ? p.iban.trim() || null : (currentP.iban as string | null) ?? null,
+          p.phone !== undefined ? p.phone.trim() || null : (currentP.phone as string | null) ?? null,
+          p.email !== undefined ? p.email.trim() || null : (currentP.email as string | null) ?? null,
+          p.website !== undefined ? p.website.trim() || null : (currentP.website as string | null) ?? null,
+          p.street !== undefined ? p.street.trim() || null : (currentP.street as string | null) ?? null,
+          p.city !== undefined ? p.city.trim() || null : (currentP.city as string | null) ?? null,
+          p.zip !== undefined ? p.zip.trim() || null : (currentP.zip as string | null) ?? null,
+          p.country !== undefined
+            ? p.country.trim() || 'Česká republika'
+            : (currentP.country as string | null) ?? 'Česká republika',
+          s.practiceId
+        );
+    }
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: nextName || s.fullName,
+      entityType: 'profile',
+      entityId: s.userId,
+      action: 'UPDATE_PROFILE',
+      summary: 'Aktualizován profil uživatele a údaje praxe.',
+    });
+
+    const userRow = ctx.db
+      .prepare(
+        'SELECT id, practice_id, client_id, email, full_name, role, is_active, created_at FROM users WHERE id = ?'
+      )
+      .get(s.userId) as Record<string, unknown>;
+    const practiceRow = ctx.db
+      .prepare('SELECT * FROM practices WHERE id = ?')
+      .get(s.practiceId) as Record<string, unknown>;
+
+    sendJson(ctx.res, 200, {
+      user: {
+        id: String(userRow.id),
+        practiceId: String(userRow.practice_id),
+        clientId: userRow.client_id ? String(userRow.client_id) : undefined,
+        email: String(userRow.email),
+        fullName: String(userRow.full_name),
+        role: String(userRow.role),
+        isActive: Boolean(userRow.is_active),
+        createdAt: String(userRow.created_at),
+      },
+      practice: mapPracticeRow(practiceRow),
+    });
+  });
+
+  router.add('PATCH', '/api/v1/settings/preferences', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const patch = (ctx.body ?? {}) as Partial<PracticeSettings>;
+    const current = getPracticeSettings(ctx.db, s.practiceId);
+    const merged: PracticeSettings = {
+      ...current,
+      ...patch,
+      communicationChannels: {
+        ...current.communicationChannels,
+        ...(patch.communicationChannels ?? {}),
+      },
+      crmNotifications: {
+        ...current.crmNotifications,
+        ...(patch.crmNotifications ?? {}),
+      },
+      kanbanStages: patch.kanbanStages ?? current.kanbanStages,
+      customAttributes: patch.customAttributes ?? current.customAttributes,
+      consentGroups: patch.consentGroups ?? current.consentGroups,
+      authorizedIps: patch.authorizedIps ?? current.authorizedIps,
+    };
+    const now = new Date().toISOString();
+    ctx.db
+      .prepare(
+        `INSERT INTO practice_settings (practice_id, settings_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(practice_id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at`
+      )
+      .run(s.practiceId, JSON.stringify(merged), now);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'practice_settings',
+      entityId: s.practiceId,
+      action: 'UPDATE_SETTINGS',
+      summary: 'Aktualizováno nastavení praxe a předvoleb.',
+    });
+
+    sendJson(ctx.res, 200, { settings: merged });
+  });
+
+  router.add('POST', '/api/v1/auth/change-password', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as { currentPassword?: string; newPassword?: string };
+    const currentPassword = b.currentPassword ?? '';
+    const newPassword = b.newPassword ?? '';
+    if (newPassword.length < 8) {
+      return sendJson(ctx.res, 400, { error: 'Nové heslo musí mít alespoň 8 znaků.' });
+    }
+    const row = ctx.db
+      .prepare('SELECT password_hash FROM users WHERE id = ?')
+      .get(s.userId) as { password_hash: string } | undefined;
+    if (!row || !verifyPassword(currentPassword, row.password_hash)) {
+      return sendJson(ctx.res, 400, { error: 'Současné heslo není správné.' });
+    }
+    ctx.db
+      .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+      .run(hashPassword(newPassword), s.userId);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'user',
+      entityId: s.userId,
+      action: 'CHANGE_PASSWORD',
+      summary: 'Uživatel změnil své přihlašovací heslo.',
+    });
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  router.add('POST', '/api/v1/settings/api-keys', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může vytvářet API klíče.' });
+    }
+    const b = (ctx.body ?? {}) as { name?: string };
+    const name = b.name?.trim();
+    if (!name) {
+      return sendJson(ctx.res, 400, { error: 'Zadejte název API klíče.' });
+    }
+    const rawSecret = `vet360_live_${crypto.randomBytes(20).toString('hex')}`;
+    const keyPrefix = `vet360_live_…${rawSecret.slice(-4)}`;
+    const keyHash = crypto.createHash('sha256').update(rawSecret).digest('hex');
+    const id = `key_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+
+    ctx.db
+      .prepare(
+        `INSERT INTO api_keys (id, practice_id, name, key_prefix, key_hash, status, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`
+      )
+      .run(id, s.practiceId, name, keyPrefix, keyHash, s.fullName, now);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'api_key',
+      entityId: id,
+      action: 'CREATE_API_KEY',
+      summary: `Vygenerován nový API klíč „${name}“.`,
+    });
+
+    sendJson(ctx.res, 201, {
+      apiKey: {
+        id,
+        name,
+        keyPrefix,
+        status: 'active',
+        createdBy: s.fullName,
+        createdAt: now,
+      },
+      secretValue: rawSecret,
+    });
+  });
+
+  router.add('DELETE', '/api/v1/settings/api-keys/:id', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může rušit API klíče.' });
+    }
+    const result = ctx.db
+      .prepare("UPDATE api_keys SET status = 'revoked' WHERE id = ? AND practice_id = ?")
+      .run(ctx.params.id, s.practiceId);
+    if (result.changes === 0) {
+      return sendJson(ctx.res, 404, { error: 'API klíč nenalezen.' });
+    }
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'api_key',
+      entityId: ctx.params.id,
+      action: 'REVOKE_API_KEY',
+      summary: 'API klíč byl zneplatněn.',
+    });
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  router.add('POST', '/api/v1/settings/users', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může přidávat uživatele.' });
+    }
+    const b = (ctx.body ?? {}) as {
+      fullName?: string;
+      email?: string;
+      role?: string;
+      password?: string;
+    };
+    const fullName = b.fullName?.trim();
+    const email = b.email?.trim().toLowerCase();
+    const role = b.role?.trim() ?? '';
+    const password = b.password ?? '';
+    if (!fullName || !email || !['vet_admin', 'assistant', 'accountant_readonly'].includes(role)) {
+      return sendJson(ctx.res, 400, {
+        error: 'Jméno, e-mail a platná role (vet_admin, assistant, accountant_readonly) jsou povinné.',
+      });
+    }
+    if (password.length < 8) {
+      return sendJson(ctx.res, 400, { error: 'Heslo nového uživatele musí mít alespoň 8 znaků.' });
+    }
+    const exists = ctx.db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(email);
+    if (exists) {
+      return sendJson(ctx.res, 409, { error: 'Uživatel s tímto e-mailem již existuje.' });
+    }
+    const id = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+    ctx.db
+      .prepare(
+        `INSERT INTO users (id, practice_id, email, password_hash, full_name, role, is_active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+      )
+      .run(id, s.practiceId, email, hashPassword(password), fullName, role, now);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'user',
+      entityId: id,
+      action: 'CREATE_USER',
+      summary: `Přidán nový člen týmu: ${fullName} (${role}).`,
+    });
+
+    sendJson(ctx.res, 201, {
+      user: {
+        id,
+        practiceId: s.practiceId,
+        email,
+        fullName,
+        role,
+        isActive: true,
+        createdAt: now,
+      },
+    });
   });
 
   // Clients
