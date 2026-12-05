@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { EventBus } from '@vet360/module-sdk';
+import { applyCzechTypography } from '@vet360/shared-domain';
 import {
   buildClinicalAdvice,
   parseDictationDeterministic,
@@ -127,5 +128,89 @@ export function registerM11Module(
     if (!s || !checkM11Enabled(s.practiceId, ctx.res)) return;
     const b = (ctx.body ?? {}) as { speciesCode?: string; symptoms?: string };
     sendJson(ctx.res, 200, buildClinicalAdvice(b.speciesCode ?? 'PES', b.symptoms ?? ''));
+  });
+
+  router.add('POST', '/api/v1/m11/polish-text', async (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM11Enabled(s.practiceId, ctx.res)) return;
+    const b = (ctx.body ?? {}) as { text?: string; fieldLabel?: string };
+    if (!b.text?.trim()) {
+      return sendJson(ctx.res, 400, { error: 'Text k úpravě je povinný.' });
+    }
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (geminiKey) {
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/api/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(8000),
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `Uprav tento nadiktovaný český veterinární text pro pole "${b.fieldLabel ?? 'klinická poznámka'}" do čisté odborné češtiny (doplň diakritiku, interpunkci a formátování bez vymýšlení či změny klinických faktů, dávek nebo naměřených hodnot). Vrať pouze čistý text:\n\n${b.text}`,
+                    },
+                  ],
+                },
+              ],
+            }),
+          }
+        );
+        if (resp.ok) {
+          const data = (await resp.json()) as any;
+          const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (aiText) {
+            return sendJson(ctx.res, 200, {
+              polishedText: applyCzechTypography(aiText),
+              source: 'gemini-live',
+            });
+          }
+        }
+      } catch {
+        // fallback below
+      }
+    }
+
+    let cleaned = b.text.replace(/\r\n/g, '\n');
+    cleaned = cleaned.replace(/(^|\s)(?:ehm+|hmm+|éé+|aaa+)(?=\s|[.,?!:]|$)/gi, '$1');
+    cleaned = cleaned.replace(/(^|\s)(?:nový\s+odstavec|novy\s+odstavec)(?=\s|[.,?!:]|$)/gi, '\n\n');
+    cleaned = cleaned.replace(/(^|\s)(?:nový\s+řádek|novy\s+radek)(?=\s|[.,?!:]|$)/gi, '\n');
+    cleaned = cleaned.replace(/(^|\s)(?:tečka|tecka)(?=\s|[.,?!:]|$)/gi, '.');
+    cleaned = cleaned.replace(/(^|\s)(?:čárka|carka)(?=\s|[.,?!:]|$)/gi, ',');
+    cleaned = cleaned.replace(/(^|\s)(?:otazník|otaznik)(?=\s|[.,?!:]|$)/gi, '?');
+    cleaned = cleaned.replace(/(^|\s)(?:vykřičník|vykricnik)(?=\s|[.,?!:]|$)/gi, '!');
+    cleaned = cleaned.replace(/(^|\s)(?:dvojtečka|dvojtecka)(?=\s|[.,?!:]|$)/gi, ':');
+    cleaned = cleaned.replace(
+      /\bteplota\s+(\d{2})[.,](\d)\b(?!\s*°?\s*[Cc])/gi,
+      (_m, whole, dec) => `teplota ${whole},${dec} °C`
+    );
+
+    const formatted = cleaned
+      .split('\n')
+      .map((line) => {
+        let l = line
+          .replace(/[ \t]+/g, ' ')
+          .replace(/\s+([.,?!:])/g, '$1')
+          .replace(/([?!:])(?=[A-Za-zÀ-ž0-9])/g, '$1 ')
+          .replace(/([.,])(?=[A-Za-zÀ-ž])/g, '$1 ')
+          .replace(/(?<!\d)([.,])(?=\d)/g, '$1 ')
+          .trim();
+        if (!l) return '';
+        l = l.replace(/^([a-záčďéěíňóřšťúůýž])/, (c) => c.toUpperCase());
+        l = l.replace(/([.!?]\s+)([a-záčďéěíňóřšťúůýž])/g, (_m, s1, ch) => `${s1}${ch.toUpperCase()}`);
+        if (l.includes(' ') && !/[.!?]$/.test(l)) l = `${l}.`;
+        return applyCzechTypography(l);
+      })
+      .join('\n')
+      .trim();
+
+    sendJson(ctx.res, 200, {
+      polishedText: formatted,
+      source: 'deterministic-fallback',
+    });
   });
 }

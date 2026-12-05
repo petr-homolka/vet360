@@ -63,5 +63,25 @@ describe('M11 Optional AI Assistant (strictly gated, USKVBL box scan)', () => {
     expect(scan.status).toBe(200);
     expect(scan.data.items[0].batchNumber).toBe('MEL-991');
     expect(scan.data.items[0].matchedUskvblName).toBeDefined();
+
+    const polish = await jsonReq(baseUrl, 'POST', '/api/v1/m11/polish-text', token, {
+      text: 'pes kulhá čárka teplota 38,5 tečka',
+      fieldLabel: 'Anamnéza',
+    });
+    expect(polish.status).toBe(200);
+    expect(polish.data.polishedText).toContain('38,5 °C.');
+  });
+
+  it('blocks /polish-text with 403 when M11 is disabled', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+    await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', token, { M11: false });
+    const res = await jsonReq(baseUrl, 'POST', '/api/v1/m11/polish-text', token, {
+      text: 'test',
+    });
+    expect(res.status).toBe(403);
   });
 });
