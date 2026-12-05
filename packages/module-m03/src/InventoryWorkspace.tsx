@@ -6,7 +6,12 @@ import {
   Button,
   Card,
   DataTable,
+  DatePicker,
   Field,
+  formatDateCz,
+  formatPluralCz,
+  formatUnitQtyCz,
+  FormSection,
   Input,
   PageHeader,
   Select,
@@ -150,15 +155,16 @@ export const InventoryWorkspace: React.FC<{
       {subTab === 'stock' && (
         <>
           <TableToolbar
-            countText={`Zobrazeno ${visibleBatches.length} šarží`}
+            countText={`Zobrazeno: ${formatPluralCz(visibleBatches.length, 'šarže', 'šarže', 'šarží')}`}
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Hledat přípravek nebo šarži…"
             right={
               <Select
+                aria-label="Filtrovat podle lokace skladu"
+                className="vet-filter-select"
                 value={filterLocation}
                 onChange={(e) => setFilterLocation(e.target.value)}
-                style={{ width: 210, height: 36, borderRadius: 12, fontSize: 14 }}
               >
                 <option value="ALL">Všechny sklady</option>
                 {locations.map((l) => (
@@ -191,7 +197,7 @@ export const InventoryWorkspace: React.FC<{
                 numeric: true,
                 render: (b) => (
                   <span style={{ color: b.stockQty <= b.minStockQty ? 'var(--vet-warning)' : undefined, fontWeight: 600 }}>
-                    {b.stockQty} {b.unit}
+                    {formatUnitQtyCz(b.stockQty, b.unit)}
                   </span>
                 ),
               },
@@ -205,19 +211,25 @@ export const InventoryWorkspace: React.FC<{
                     b.expirationDate < today || (openedExp !== undefined && openedExp < today);
                   return (
                     <Badge tone={expired ? 'danger' : 'success'}>
-                      {expired ? `PROŠLÉ (${openedExp ?? b.expirationDate})` : `Exp. ${b.expirationDate}`}
+                      {expired
+                        ? `PROŠLÉ (${formatDateCz(openedExp ?? b.expirationDate)})`
+                        : `Do ${formatDateCz(b.expirationDate)}`}
                     </Badge>
                   );
                 },
               },
               {
                 key: 'food',
-                header: 'Potravinová',
+                header: 'Režim potravinová zvířata',
                 render: (b) =>
                   b.foodProducingAllowed ? (
-                    <Badge tone="info">Povoleno (M:{b.defaultWithdrawalDaysMeat}d)</Badge>
+                    <Badge tone="info">
+                      {b.defaultWithdrawalDaysMeat > 0
+                        ? `Povoleno · maso ${b.defaultWithdrawalDaysMeat} dní`
+                        : 'Povoleno · bez lhůty'}
+                    </Badge>
                   ) : (
-                    <Badge tone="neutral">Nepotravinová</Badge>
+                    <Badge tone="neutral">Pouze nepotravinová</Badge>
                   ),
               },
               {
@@ -247,7 +259,7 @@ export const InventoryWorkspace: React.FC<{
           rowKey={(r) => r.id}
           emptyText="Zatím žádné výdeje léčiv v lékové knize."
           columns={[
-            { key: 'date', header: 'Datum', numeric: true, render: (r) => r.recordedAt.slice(0, 10) },
+            { key: 'date', header: 'Datum', numeric: true, render: (r) => formatDateCz(r.recordedAt) },
             { key: 'pat', header: 'Pacient', render: (r) => patMap.get(r.patientId) ?? r.patientId },
             {
               key: 'med',
@@ -265,9 +277,9 @@ export const InventoryWorkspace: React.FC<{
               numeric: true,
               render: (r) =>
                 r.withdrawalEndMeat ? (
-                  <Badge tone="warning">Maso do {r.withdrawalEndMeat}</Badge>
+                  <Badge tone="warning">Maso do {formatDateCz(r.withdrawalEndMeat)}</Badge>
                 ) : (
-                  <Badge tone="neutral">Bez lhůty</Badge>
+                  <Badge tone="neutral">Bez ochranné lhůty</Badge>
                 ),
             },
           ]}
@@ -278,6 +290,7 @@ export const InventoryWorkspace: React.FC<{
         open={receiveOpen}
         title="Příjem nové šarže na sklad"
         subtitle="Naskladnění přípravku s kontrolou expirace a režimu potravinových zvířat."
+        width={520}
         onClose={() => setReceiveOpen(false)}
         footer={
           <>
@@ -295,55 +308,68 @@ export const InventoryWorkspace: React.FC<{
           onSubmit={handleReceive}
           style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
         >
-          <Field label="Název přípravku">
-            <Input value={medName} onChange={(e) => setMedName(e.target.value)} required />
-          </Field>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Field label="Číslo šarže">
-              <Input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} required />
-            </Field>
-            <Field label="Expirace">
+          <FormSection title="Identifikace přípravku">
+            <Field label="Název přípravku">
               <Input
-                type="date"
-                value={expDate}
-                onChange={(e) => setExpDate(e.target.value)}
+                value={medName}
+                onChange={(e) => setMedName(e.target.value)}
+                placeholder="Např. Buscopan compositum"
                 required
               />
             </Field>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Field label="Množství">
-              <Input
-                type="number"
-                step="0.1"
-                value={qty}
-                onChange={(e) => setQty(e.target.value)}
-                required
-              />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <Field label="Číslo šarže">
+                <Input
+                  value={batchNo}
+                  onChange={(e) => setBatchNo(e.target.value)}
+                  placeholder="Např. 26A02"
+                  required
+                />
+              </Field>
+              <Field label="Datum expirace">
+                <DatePicker value={expDate} onChange={setExpDate} required />
+              </Field>
+            </div>
+          </FormSection>
+
+          <FormSection title="Množství a umístění">
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <Field label="Množství na sklad">
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={qty}
+                  onChange={(e) => setQty(e.target.value)}
+                  required
+                />
+              </Field>
+              <Field label="Jednotka" hint="Např. ml, ks, bal, g">
+                <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
+              </Field>
+            </div>
+            <Field label="Cílový sklad">
+              <Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
             </Field>
-            <Field label="Jednotka">
-              <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
-            </Field>
-          </div>
-          <Field label="Skladová lokace">
-            <Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          </FormSection>
+
           <label
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 10,
-              padding: '12px 14px',
-              borderRadius: 12,
+              gap: 12,
+              padding: '14px 16px',
+              borderRadius: 14,
               border: '1px solid var(--vet-border)',
+              background: 'var(--vet-surface-subtle)',
               fontWeight: 500,
               fontSize: 14.5,
+              cursor: 'pointer',
             }}
           >
             <input
@@ -351,7 +377,12 @@ export const InventoryWorkspace: React.FC<{
               checked={foodAllowed}
               onChange={(e) => setFoodAllowed(e.target.checked)}
             />
-            Povoleno pro potravinová zvířata
+            <div>
+              <div>Povoleno pro potravinová zvířata</div>
+              <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                Pokud je vypnuto, systém zablokuje podání skotu, ovcím, prasatům i jatečným koním.
+              </div>
+            </div>
           </label>
         </form>
       </SlideoutDrawer>

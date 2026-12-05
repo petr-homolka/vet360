@@ -11,7 +11,13 @@ import {
   Button,
   Card,
   DataTable,
+  DatePicker,
   Field,
+  formatCalendarLayer,
+  formatDateCz,
+  formatPriority,
+  formatRequestStatus,
+  FormSection,
   Input,
   PageHeader,
   SlideoutDrawer,
@@ -95,6 +101,7 @@ export const CalendarRoutesWorkspace: React.FC<{
 
   const handleAddUnavailable = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!blockStart) return;
     await api.post('/api/v1/m02/unavailable', {
       startDate: blockStart,
       endDate: blockEnd || blockStart,
@@ -219,7 +226,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                         </div>
                       )}
                     </div>
-                    <Badge tone="warning">{a.layer}</Badge>
+                    <Badge tone="warning">{formatCalendarLayer(a.layer)}</Badge>
                   </div>
                 ))}
               </div>
@@ -241,7 +248,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                     </strong>
                     {e.travelMinutesBefore ? (
                       <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                        +{e.travelMinutesBefore} min cesta
+                        +{e.travelMinutesBefore} min přejezd
                       </div>
                     ) : null}
                   </div>
@@ -254,13 +261,17 @@ export const CalendarRoutesWorkspace: React.FC<{
                   <span style={{ fontWeight: 600 }}>{applyCzechTypography(e.title)}</span>
                 ),
               },
-              { key: 'layer', header: 'Vrstva', render: (e) => <Badge tone="info">{e.layer}</Badge> },
+              {
+                key: 'layer',
+                header: 'Vrstva',
+                render: (e) => <Badge tone="info">{formatCalendarLayer(e.layer)}</Badge>,
+              },
               {
                 key: 'prio',
                 header: 'Priorita',
                 render: (e) => (
-                  <Badge tone={e.priority === 'urgent' ? 'danger' : 'neutral'}>
-                    {e.priority === 'urgent' ? 'Akutní' : e.priority ?? 'běžná'}
+                  <Badge tone={e.priority === 'urgent' ? 'danger' : e.priority === 'today' ? 'warning' : 'neutral'}>
+                    {formatPriority(e.priority)}
                   </Badge>
                 ),
               },
@@ -288,7 +299,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                         : 'neutral'
                   }
                 >
-                  {r.priority === 'urgent' ? 'AKUTNÍ' : r.priority === 'today' ? 'Dnes' : 'Běžné'}
+                  {formatPriority(r.priority)}
                 </Badge>
               ),
             },
@@ -310,9 +321,25 @@ export const CalendarRoutesWorkspace: React.FC<{
               key: 'date',
               header: 'Požadované datum',
               numeric: true,
-              render: (r) => r.preferredDate,
+              render: (r) => formatDateCz(r.preferredDate),
             },
-            { key: 'status', header: 'Stav', render: (r) => <Badge>{r.status}</Badge> },
+            {
+              key: 'status',
+              header: 'Stav',
+              render: (r) => (
+                <Badge
+                  tone={
+                    r.status === 'approved'
+                      ? 'success'
+                      : r.status === 'rejected'
+                        ? 'danger'
+                        : 'warning'
+                  }
+                >
+                  {formatRequestStatus(r.status)}
+                </Badge>
+              ),
+            },
             {
               key: 'actions',
               header: 'Rozhodnutí',
@@ -350,8 +377,13 @@ export const CalendarRoutesWorkspace: React.FC<{
         >
           {route ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'flex', gap: 10 }}>
-                <Badge tone="info">Zdroj: {route.source}</Badge>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <Badge tone="info">
+                  Zdroj výpočtu:{' '}
+                  {route.source === 'osrm-live'
+                    ? 'OSRM silniční síť'
+                    : 'Vzdušná vzdálenost (offline odhad)'}
+                </Badge>
                 <Badge tone="success">
                   Celkem: {route.totalKm} km · {route.totalMinutes} min jízdy
                 </Badge>
@@ -360,10 +392,10 @@ export const CalendarRoutesWorkspace: React.FC<{
                 rows={route.stops}
                 rowKey={(s) => s.id}
                 columns={[
-                  { key: 'ord', header: '#', numeric: true, render: (s) => <strong>{s.order}.</strong> },
+                  { key: 'ord', header: 'Pořadí', numeric: true, render: (s) => <strong>{s.order}.</strong> },
                   { key: 'lbl', header: 'Zastávka', render: (s) => s.label },
                   { key: 'km', header: 'Úsek (km)', numeric: true, render: (s) => `${s.distanceKmFromPrev} km` },
-                  { key: 'min', header: 'Čas', numeric: true, render: (s) => `${s.travelMinutesFromPrev} min` },
+                  { key: 'min', header: 'Doba jízdy', numeric: true, render: (s) => `${s.travelMinutesFromPrev} min` },
                   {
                     key: 'share',
                     header: 'Podíl výjezdného',
@@ -387,8 +419,8 @@ export const CalendarRoutesWorkspace: React.FC<{
           rowKey={(u) => u.id}
           emptyText="Zatím nemáte naplánované žádné blokace volna či školení."
           columns={[
-            { key: 'from', header: 'Od', numeric: true, render: (u) => u.startDate },
-            { key: 'to', header: 'Do', numeric: true, render: (u) => u.endDate },
+            { key: 'from', header: 'Od data', numeric: true, render: (u) => formatDateCz(u.startDate) },
+            { key: 'to', header: 'Do data', numeric: true, render: (u) => formatDateCz(u.endDate) },
             { key: 'reason', header: 'Důvod', render: (u) => u.reason },
           ]}
         />
@@ -397,14 +429,15 @@ export const CalendarRoutesWorkspace: React.FC<{
       <SlideoutDrawer
         open={blockDrawerOpen}
         title="Blokovat dny nedostupnosti"
-        subtitle="Dovolená, školení nebo svátky se automaticky projeví v Klientském portálu."
+        subtitle="Dovolená, školení nebo svátky se automaticky zohlední při objednávání v Klientském portálu."
+        width={520}
         onClose={() => setBlockDrawerOpen(false)}
         footer={
           <>
             <Button type="button" variant="tertiary" onClick={() => setBlockDrawerOpen(false)}>
               Zrušit
             </Button>
-            <Button type="submit" form="m02-block-form">
+            <Button type="submit" form="m02-block-form" disabled={!blockStart}>
               Zablokovat termín
             </Button>
           </>
@@ -415,28 +448,30 @@ export const CalendarRoutesWorkspace: React.FC<{
           onSubmit={handleAddUnavailable}
           style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
         >
-          <Field label="Od data">
-            <Input
-              type="date"
-              value={blockStart}
-              onChange={(e) => setBlockStart(e.target.value)}
-              required
-            />
-          </Field>
-          <Field label="Do data (nepovinné pro 1 den)">
-            <Input
-              type="date"
-              value={blockEnd}
-              onChange={(e) => setBlockEnd(e.target.value)}
-            />
-          </Field>
-          <Field label="Důvod">
-            <Input
-              value={blockReason}
-              onChange={(e) => setBlockReason(e.target.value)}
-              placeholder="Např. Kongres KVL, dovolená"
-            />
-          </Field>
+          <FormSection title="Rozsah termínu">
+            <Field label="Od data">
+              <DatePicker
+                value={blockStart}
+                onChange={setBlockStart}
+                required
+                placeholder="Vyberte začátek…"
+              />
+            </Field>
+            <Field label="Do data (volitelné pro jednodenní volno)">
+              <DatePicker
+                value={blockEnd}
+                onChange={setBlockEnd}
+                placeholder="Stejný den nebo konec období…"
+              />
+            </Field>
+            <Field label="Důvod nedostupnosti">
+              <Input
+                value={blockReason}
+                onChange={(e) => setBlockReason(e.target.value)}
+                placeholder="Např. Kongres KVL, dovolená, školení"
+              />
+            </Field>
+          </FormSection>
         </form>
       </SlideoutDrawer>
     </div>

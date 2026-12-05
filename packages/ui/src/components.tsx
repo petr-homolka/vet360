@@ -109,20 +109,13 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({
   ...props
 }) => <input className={`vet-input ${className}`.trim()} {...props} />;
 
-export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = ({
-  className = '',
-  children,
-  ...props
-}) => (
-  <select className={`vet-select ${className}`.trim()} {...props}>
-    {children}
-  </select>
-);
+export { Select } from './controls.js';
 
 export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = ({
   className = '',
+  rows = 4,
   ...props
-}) => <textarea className={`vet-textarea ${className}`.trim()} {...props} />;
+}) => <textarea rows={rows} className={`vet-textarea ${className}`.trim()} {...props} />;
 
 export const PageHeader: React.FC<{
   title: string;

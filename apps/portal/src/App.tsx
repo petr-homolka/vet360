@@ -17,7 +17,10 @@ import {
   Card,
   createApiClient,
   DataTable,
+  DatePicker,
   Field,
+  formatCalendarStatus,
+  formatDateCz,
   Input,
   LoginCard,
   PageHeader,
@@ -265,9 +268,13 @@ export const App: React.FC = () => {
                 key: 'when',
                 header: 'Termín',
                 numeric: true,
-                render: (e) => `${e.startAt.slice(0, 10)} v ${e.startAt.slice(11, 16)}`,
+                render: (e) => `${formatDateCz(e.startAt)} v ${e.startAt.slice(11, 16)}`,
               },
-              { key: 'status', header: 'Stav', render: (e) => <Badge tone="info">{e.status}</Badge> },
+              {
+                key: 'status',
+                header: 'Stav',
+                render: (e) => <Badge tone="info">{formatCalendarStatus(e.status)}</Badge>,
+              },
             ]}
           />
         </section>
@@ -336,10 +343,9 @@ export const App: React.FC = () => {
           style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
         >
           <Field label="Preferované datum">
-            <Input
-              type="date"
+            <DatePicker
               value={reqDate}
-              onChange={(e) => setReqDate(e.target.value)}
+              onChange={setReqDate}
               required
             />
           </Field>

@@ -12,6 +12,10 @@ import {
   Card,
   DataTable,
   Field,
+  formatCatalogItemType,
+  formatEetStatus,
+  formatPluralCz,
+  FormSection,
   Input,
   PageHeader,
   QrCodeSvg,
@@ -57,6 +61,12 @@ export const BillingWorkspace: React.FC<{
   }, [catalog, clientId, clients, patientId, patients, selectedItemId]);
 
   const clientMap = new Map(clients.map((c) => [c.id, c.displayName]));
+
+  const selectedCatalogItem = catalog.find((c) => c.id === selectedItemId) ?? catalog[0];
+  const parsedQty = Math.max(0, Number(qty) || 0);
+  const previewNet = selectedCatalogItem ? selectedCatalogItem.unitPriceNet * parsedQty : 0;
+  const previewVat = selectedCatalogItem ? previewNet * (selectedCatalogItem.vatRate / 100) : 0;
+  const previewGross = previewNet + previewVat;
 
   const handleIssue = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,7 +157,7 @@ export const BillingWorkspace: React.FC<{
       )}
 
       <TableToolbar
-        countText={`Zobrazeno ${filteredDocs.length} dokladů · kliknutím zobrazíte SPAYD QR platbu`}
+        countText={`Zobrazeno: ${formatPluralCz(filteredDocs.length, 'doklad', 'doklady', 'dokladů')} · kliknutím zobrazíte SPAYD QR platbu`}
         searchValue={search}
         onSearchChange={setSearch}
         searchPlaceholder="Hledat číslo dokladu, VS nebo klienta…"
@@ -169,7 +179,7 @@ export const BillingWorkspace: React.FC<{
             header: 'Klient',
             render: (d) => clientMap.get(d.clientId) ?? d.clientId,
           },
-          { key: 'vs', header: 'VS', numeric: true, render: (d) => d.variableSymbol },
+          { key: 'vs', header: 'Var. symbol', numeric: true, render: (d) => d.variableSymbol },
           {
             key: 'total',
             header: 'Celkem s DPH',
@@ -189,11 +199,7 @@ export const BillingWorkspace: React.FC<{
                       : 'neutral'
                 }
               >
-                {d.eetStatus === 'sent'
-                  ? 'Odesláno'
-                  : d.eetStatus === 'skipped_non_contact'
-                    ? 'Převod (mimo EET)'
-                    : d.eetStatus}
+                {formatEetStatus(d.eetStatus)}
               </Badge>
             ),
           },
@@ -217,6 +223,7 @@ export const BillingWorkspace: React.FC<{
         open={issueOpen}
         title="Vystavit účtenku nebo fakturu"
         subtitle="Automatické vygenerování SPAYD QR kódu a zatřídění podle pravidel EET 2.0."
+        width={520}
         onClose={() => setIssueOpen(false)}
         footer={
           <>
@@ -224,7 +231,7 @@ export const BillingWorkspace: React.FC<{
               Zrušit
             </Button>
             <Button type="submit" form="m04-issue-form">
-              Vystavit doklad
+              Vystavit doklad ({formatCzk(previewGross)})
             </Button>
           </>
         }
@@ -234,44 +241,81 @@ export const BillingWorkspace: React.FC<{
           onSubmit={handleIssue}
           style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
         >
-          <Field label="Typ dokladu">
-            <Select value={docType} onChange={(e) => setDocType(e.target.value as DocumentType)}>
-              <option value="receipt">Pokladní účtenka</option>
-              <option value="invoice">Faktura</option>
-            </Select>
-          </Field>
-          <Field label="Klient">
-            <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.displayName}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Způsob úhrady">
-            <Select
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+          <FormSection title="Odběratel a způsob úhrady">
+            <Field label="Typ dokladu">
+              <Select value={docType} onChange={(e) => setDocType(e.target.value as DocumentType)}>
+                <option value="receipt">Pokladní účtenka</option>
+                <option value="invoice">Faktura</option>
+              </Select>
+            </Field>
+            <Field label="Klient">
+              <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.displayName}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Způsob úhrady">
+              <Select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+              >
+                <option value="qr">QR platba u lékařky (EET 2.0)</option>
+                <option value="cash">Hotovost (EET 2.0)</option>
+                <option value="card">Terminál / karta (EET 2.0)</option>
+                <option value="bank_transfer">Bankovní převod na dálku (mimo EET)</option>
+              </Select>
+            </Field>
+          </FormSection>
+
+          <FormSection title="Položka a množství">
+            <Field label="Položka z ceníku">
+              <Select value={selectedItemId} onChange={(e) => setSelectedItemId(e.target.value)}>
+                {catalog.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    [{formatCatalogItemType(i.itemType)}] {i.name} ({i.unitPriceNet} Kč / {i.unit})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              label={selectedCatalogItem ? `Množství (${selectedCatalogItem.unit})` : 'Množství'}
             >
-              <option value="qr">QR platba u lékařky (EET 2.0)</option>
-              <option value="cash">Hotovost (EET 2.0)</option>
-              <option value="card">Terminál / karta (EET 2.0)</option>
-              <option value="bank_transfer">Bankovní převod na dálku (mimo EET)</option>
-            </Select>
-          </Field>
-          <Field label="Položka z ceníku">
-            <Select value={selectedItemId} onChange={(e) => setSelectedItemId(e.target.value)}>
-              {catalog.map((i) => (
-                <option key={i.id} value={i.id}>
-                  [{i.itemType}] {i.name} ({i.unitPriceNet} Kč)
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Množství">
-            <Input type="number" step="0.5" value={qty} onChange={(e) => setQty(e.target.value)} />
-          </Field>
+              <Input type="number" step="0.5" min="0.5" value={qty} onChange={(e) => setQty(e.target.value)} />
+            </Field>
+          </FormSection>
+
+          {selectedCatalogItem && (
+            <Card tone="mint">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--vet-text-muted)' }}>Základ bez DPH</span>
+                  <span className="tabular-nums">{formatCzk(previewNet)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--vet-text-muted)' }}>
+                    DPH ({selectedCatalogItem.vatRate} %)
+                  </span>
+                  <span className="tabular-nums">{formatCzk(previewVat)}</span>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    paddingTop: 8,
+                    borderTop: '1px solid var(--vet-sidebar-border)',
+                    fontSize: 16,
+                    fontWeight: 700,
+                  }}
+                >
+                  <span>Celkem k úhradě</span>
+                  <span className="tabular-nums">{formatCzk(previewGross)}</span>
+                </div>
+              </div>
+            </Card>
+          )}
         </form>
       </SlideoutDrawer>
 
@@ -281,7 +325,7 @@ export const BillingWorkspace: React.FC<{
         subtitle={
           selectedDoc ? clientMap.get(selectedDoc.clientId) ?? selectedDoc.clientId : ''
         }
-        width={520}
+        width={540}
         onClose={() => setSelectedDoc(null)}
         footer={
           <Button variant="tertiary" onClick={() => setSelectedDoc(null)}>
@@ -302,7 +346,7 @@ export const BillingWorkspace: React.FC<{
                     {formatCzk(selectedDoc.totalGross)}
                   </div>
                   <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 6 }}>
-                    EET 2.0: {selectedDoc.eetReceiptId ?? selectedDoc.eetStatus}
+                    EET 2.0: {selectedDoc.eetReceiptId ?? formatEetStatus(selectedDoc.eetStatus)}
                   </div>
                 </div>
               </div>
@@ -312,7 +356,11 @@ export const BillingWorkspace: React.FC<{
               rowKey={(i) => `${i.code}-${i.name}-${i.quantity}`}
               columns={[
                 { key: 'name', header: 'Položka', render: (i) => i.name },
-                { key: 'type', header: 'Skupina', render: (i) => <Badge>{i.itemType}</Badge> },
+                {
+                  key: 'type',
+                  header: 'Skupina',
+                  render: (i) => <Badge>{formatCatalogItemType(i.itemType)}</Badge>,
+                },
                 { key: 'qty', header: 'Množství', numeric: true, render: (i) => `${i.quantity} ${i.unit}` },
                 {
                   key: 'price',
