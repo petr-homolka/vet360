@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/clientprofilepage.tsx","./src/patientprofilepage.tsx","./src/main.tsx"],"version":"5.9.3"}
