@@ -1,4 +1,4 @@
-/* Vet360 Design System — Authentic Brevo UI/UX Tokens + Stripe compact mode */
+/* Vet360 Design System — Exact Brevo UI/UX Tokens + Stripe compact mode */
 
 :root,
 [data-theme='brevo'] {
@@ -6,13 +6,13 @@
   --vet-font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --vet-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --vet-font-size-base: 16px;
-  --vet-row-height: 58px;
+  --vet-font-size-base: 15px;
+  --vet-row-height: 56px;
   --vet-control-height: 40px;
-  --vet-radius-sm: 10px;
-  --vet-radius-md: 12px;
-  --vet-radius-lg: 16px;
-  --vet-radius-xl: 20px;
+  --vet-radius-sm: 8px;
+  --vet-radius-md: 10px;
+  --vet-radius-lg: 12px;
+  --vet-radius-xl: 16px;
   --vet-space-card: 24px;
 
   /* Brevo pure white canvas & charcoal neutrals */
@@ -20,9 +20,10 @@
   --vet-surface: #ffffff;
   --vet-surface-subtle: #fafafa;
   --vet-surface-muted: #f5f5f5;
-  --vet-row-hover: #f0f0f0;
-  --vet-border: #e3e3e3;
-  --vet-border-strong: #cfcfcf;
+  --vet-row-hover: #f5f5f5;
+  --vet-border: #d9dce1;
+  --vet-border-subtle: #ededed;
+  --vet-border-strong: #c7ccd4;
 
   --vet-text: #1b1b1b;
   --vet-text-muted: #696969;
@@ -31,7 +32,7 @@
   /* Brevo Mint Sidebar & Forest Brand Greens */
   --vet-sidebar-bg: #f9fff6;
   --vet-sidebar-hover: #e8fedf;
-  --vet-sidebar-active: #d7fec8;
+  --vet-sidebar-active: #c7f9b8;
   --vet-sidebar-border: #d8efe8;
   --vet-brand-green: #0b996f;
   --vet-brand-green-dark: #02835c;
@@ -82,6 +83,7 @@
   --vet-surface-muted: #f0f4f8;
   --vet-row-hover: #f4f7fa;
   --vet-border: #e3e8ee;
+  --vet-border-subtle: #edf2f7;
   --vet-border-strong: #c1c9d2;
 
   --vet-sidebar-bg: #f6f9fc;
@@ -164,11 +166,11 @@ h3,
   padding: 0 18px;
   border-radius: var(--vet-radius-lg);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -201,7 +203,7 @@ h3,
   background: linear-gradient(0deg, var(--vet-surface-subtle) 0%, var(--vet-surface) 100%);
   color: var(--vet-text);
   border-color: var(--vet-border-strong);
-  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.08);
+  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.06);
 }
 .vet-btn-secondary:hover:not(:disabled) {
   background: var(--vet-iris-soft);
@@ -229,8 +231,8 @@ h3,
 /* ---------------- Cards ---------------- */
 .vet-card {
   background: var(--vet-surface);
-  border: 1px solid var(--vet-border);
-  border-radius: var(--vet-radius-lg);
+  border: 1px solid var(--vet-border-subtle);
+  border-radius: var(--vet-radius-xl);
   padding: var(--vet-space-card);
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
@@ -247,8 +249,8 @@ h3,
 
 .vet-stat-card {
   background: var(--vet-surface);
-  border: 1px solid var(--vet-border);
-  border-radius: var(--vet-radius-lg);
+  border: 1px solid var(--vet-border-subtle);
+  border-radius: var(--vet-radius-xl);
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
@@ -264,7 +266,7 @@ h3,
   background: var(--vet-surface-subtle);
 }
 
-/* ---------------- Form Inputs, Skinned Select, Checkboxes & DatePicker ---------------- */
+/* ---------------- Form Inputs, Skinned Select, Switch, Checkboxes & DatePicker ---------------- */
 .vet-input,
 .vet-textarea,
 .vet-select-trigger {
@@ -272,10 +274,10 @@ h3,
   background: var(--vet-surface);
   color: var(--vet-text);
   border: 1px solid var(--vet-border);
-  border-radius: var(--vet-radius-lg);
-  padding: 8px 14px;
+  border-radius: var(--vet-radius-md);
+  padding: 0 12px;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 14px;
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
@@ -285,7 +287,7 @@ h3,
 }
 
 .vet-textarea {
-  min-height: 124px;
+  min-height: 132px;
   padding: 12px 14px;
   line-height: 1.55;
   resize: vertical;
@@ -343,11 +345,51 @@ h3,
   border-radius: var(--vet-radius-lg);
   box-shadow: var(--vet-shadow-md);
   padding: 6px;
-  max-height: 268px;
+  max-height: 296px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vet-popover-list {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.vet-popover-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 2px 2px 4px;
+  border-bottom: 1px solid var(--vet-border-subtle);
+}
+
+.vet-popover-search-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--vet-text-muted);
+  pointer-events: none;
+  display: inline-flex;
+}
+
+.vet-popover-search-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--vet-border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: var(--vet-text);
+  background: var(--vet-surface-subtle);
+}
+
+.vet-popover-search-input:focus {
+  outline: none;
+  border-color: var(--vet-iris);
+  background: var(--vet-surface);
 }
 
 .vet-select-option {
@@ -358,11 +400,11 @@ h3,
   gap: 10px;
   padding: 9px 12px;
   border: none;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--vet-text);
   font-family: inherit;
-  font-size: 14.5px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
   transition: background-color 100ms ease;
@@ -377,6 +419,59 @@ h3,
   background: var(--vet-iris-soft);
   color: var(--vet-iris);
   font-weight: 600;
+}
+
+/* Brevo Toggle Switch */
+.vet-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 14px;
+  color: var(--vet-text);
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+}
+
+.vet-switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: #757575;
+  transition: background-color 160ms ease;
+  flex-shrink: 0;
+}
+
+.vet-switch-checked .vet-switch-track {
+  background: var(--vet-iris);
+}
+
+.vet-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  transition: transform 160ms ease;
+}
+
+.vet-switch-checked .vet-switch-thumb {
+  transform: translateX(18px);
+}
+
+/* Compact Value + Unit Input Group */
+.vet-input-group {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 8px;
+  align-items: center;
 }
 
 /* Custom Skinned DatePicker Calendar */
@@ -398,7 +493,7 @@ h3,
 .vet-datepicker-nav-btn {
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--vet-border);
   background: var(--vet-surface);
   color: var(--vet-text);
@@ -432,7 +527,7 @@ h3,
 .vet-cal-day {
   height: 34px;
   border: none;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--vet-text);
   font-family: inherit;
@@ -464,7 +559,7 @@ h3,
 .vet-datepicker-footer {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid var(--vet-border);
+  border-top: 1px solid var(--vet-border-subtle);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -477,7 +572,7 @@ input[type='checkbox'] {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  border-radius: 6px;
+  border-radius: 5px;
   border: 1.5px solid var(--vet-border-strong);
   background: var(--vet-surface);
   cursor: pointer;
@@ -503,12 +598,11 @@ input[type='checkbox']:focus-visible {
   outline-offset: 2px;
 }
 
-/* Form sections in drawers */
+/* Form sections (legacy wrapper kept thin if referenced) */
 .vet-form-section {
-  padding: 16px 18px;
-  border: 1px solid var(--vet-border);
-  border-radius: var(--vet-radius-lg);
-  background: var(--vet-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 /* Fixed-width Search & Filter controls */
@@ -548,8 +642,8 @@ input[type='checkbox']:focus-visible {
 .vet-table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--vet-border);
-  border-radius: var(--vet-radius-lg);
+  border: 1px solid var(--vet-border-subtle);
+  border-radius: var(--vet-radius-xl);
   background: var(--vet-surface);
 }
 
@@ -560,22 +654,22 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-table th {
-  height: 54px;
-  font-size: 13.5px;
+  height: 52px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--vet-text-muted);
   background: var(--vet-surface);
   padding: 0 20px;
-  border-bottom: 1px solid var(--vet-border);
+  border-bottom: 1px solid var(--vet-border-subtle);
   white-space: nowrap;
 }
 
 .vet-table td {
   height: var(--vet-row-height);
   padding: 12px 20px;
-  border-bottom: 1px solid var(--vet-border);
+  border-bottom: 1px solid var(--vet-border-subtle);
   vertical-align: middle;
-  font-size: 15px;
+  font-size: 14.5px;
 }
 
 .vet-table tr:last-child td {
@@ -597,7 +691,7 @@ input[type='checkbox']:focus-visible {
   gap: 6px;
   padding: 3px 10px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   line-height: 18px;
   white-space: nowrap;
@@ -630,7 +724,7 @@ input[type='checkbox']:focus-visible {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 22px;
-  border-bottom: 1px solid var(--vet-border);
+  border-bottom: 1px solid var(--vet-border-subtle);
   margin-bottom: 24px;
 }
 
@@ -704,7 +798,7 @@ input[type='checkbox']:focus-visible {
   height: 44px;
   margin: 0 10px;
   padding: 0 12px;
-  border-radius: var(--vet-radius-lg);
+  border-radius: var(--vet-radius-xl);
   border: none;
   background: transparent;
   color: var(--vet-text);
@@ -731,7 +825,7 @@ input[type='checkbox']:focus-visible {
   margin: 10px 14px;
 }
 
-/* ---------------- Brevo Slideout Drawer ---------------- */
+/* ---------------- Exact Brevo Slideout Drawer ---------------- */
 .vet-drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -750,28 +844,48 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-drawer-header {
-  min-height: 88px;
+  height: 68px;
+  min-height: 68px;
   background: var(--vet-sidebar-active);
-  padding: 20px 24px;
+  padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid var(--vet-sidebar-border);
+}
+
+.vet-drawer-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #474747;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease;
+}
+
+.vet-drawer-close:hover {
+  background: rgba(27, 27, 27, 0.08);
 }
 
 .vet-drawer-body {
   flex: 1;
   overflow-y: auto;
   padding: 24px;
+  background: var(--vet-surface);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .vet-drawer-footer {
   padding: 16px 24px;
-  border-top: 1px solid var(--vet-border);
+  border-top: 1px solid var(--vet-border-subtle);
   background: var(--vet-surface);
   display: flex;
   justify-content: space-between;

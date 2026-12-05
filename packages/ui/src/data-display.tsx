@@ -155,7 +155,6 @@ export const Modal: React.FC<{
         padding: 20,
         zIndex: 1000,
       }}
-      onClick={onClose}
     >
       <div
         className="vet-card"
@@ -166,7 +165,6 @@ export const Modal: React.FC<{
           overflowY: 'auto',
           boxShadow: 'var(--vet-shadow-md)',
         }}
-        onClick={(e) => e.stopPropagation()}
       >
         <div
           style={{
@@ -200,11 +198,16 @@ export const SlideoutDrawer: React.FC<{
   footer?: React.ReactNode;
   width?: number;
   children: React.ReactNode;
-}> = ({ open, title, subtitle, onClose, footer, width = 500, children }) => {
+}> = ({ open, title, onClose, footer, width = 480, children }) => {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (document.querySelector('.vet-popover-menu, .vet-datepicker-popover')) {
+          return;
+        }
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -212,50 +215,31 @@ export const SlideoutDrawer: React.FC<{
 
   if (!open) return null;
   return (
-    <div className="vet-drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="vet-drawer-backdrop" role="dialog" aria-modal="true">
       <div
         className="vet-drawer-panel"
         style={{ width: `min(100vw, ${width}px)` }}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="vet-drawer-header">
-          <div>
-            <h2
-              style={{
-                margin: 0,
-                fontSize: '1.3rem',
-                fontWeight: 600,
-                lineHeight: 1.25,
-                color: 'var(--vet-text)',
-              }}
-            >
-              {title}
-            </h2>
-            {subtitle && (
-              <div style={{ marginTop: 4, fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                {subtitle}
-              </div>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Zavřít panel"
+          <h2
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: 12,
-              border: '1px solid var(--vet-sidebar-border)',
-              background: '#ffffff',
+              margin: 0,
+              fontSize: 20,
+              fontWeight: 600,
+              lineHeight: 1.25,
               color: 'var(--vet-text)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
             }}
           >
-            <X size={18} strokeWidth={1.75} />
+            {title}
+          </h2>
+          <button
+            type="button"
+            className="vet-drawer-close"
+            onClick={onClose}
+            aria-label="Zavřít panel (ESC)"
+            title="Zavřít (ESC)"
+          >
+            <X size={20} strokeWidth={1.75} />
           </button>
         </div>
 
@@ -280,7 +264,7 @@ export const ThemeSwitcher: React.FC<{
       background: 'var(--vet-surface-muted)',
       padding: 3,
       borderRadius: 12,
-      border: '1px solid var(--vet-border)',
+      border: '1px solid var(--vet-border-subtle)',
     }}
   >
     <button

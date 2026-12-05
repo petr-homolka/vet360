@@ -17,7 +17,6 @@ import {
   formatDateCz,
   formatPriority,
   formatRequestStatus,
-  FormSection,
   Input,
   PageHeader,
   SlideoutDrawer,
@@ -428,9 +427,8 @@ export const CalendarRoutesWorkspace: React.FC<{
 
       <SlideoutDrawer
         open={blockDrawerOpen}
-        title="Blokovat dny nedostupnosti"
-        subtitle="Dovolená, školení nebo svátky se automaticky zohlední při objednávání v Klientském portálu."
-        width={520}
+        title="Blokovat volno"
+        width={480}
         onClose={() => setBlockDrawerOpen(false)}
         footer={
           <>
@@ -438,7 +436,7 @@ export const CalendarRoutesWorkspace: React.FC<{
               Zrušit
             </Button>
             <Button type="submit" form="m02-block-form" disabled={!blockStart}>
-              Zablokovat termín
+              Uložit
             </Button>
           </>
         }
@@ -446,32 +444,30 @@ export const CalendarRoutesWorkspace: React.FC<{
         <form
           id="m02-block-form"
           onSubmit={handleAddUnavailable}
-          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
         >
-          <FormSection title="Rozsah termínu">
-            <Field label="Od data">
-              <DatePicker
-                value={blockStart}
-                onChange={setBlockStart}
-                required
-                placeholder="Vyberte začátek…"
-              />
-            </Field>
-            <Field label="Do data (volitelné pro jednodenní volno)">
-              <DatePicker
-                value={blockEnd}
-                onChange={setBlockEnd}
-                placeholder="Stejný den nebo konec období…"
-              />
-            </Field>
-            <Field label="Důvod nedostupnosti">
-              <Input
-                value={blockReason}
-                onChange={(e) => setBlockReason(e.target.value)}
-                placeholder="Např. Kongres KVL, dovolená, školení"
-              />
-            </Field>
-          </FormSection>
+          <Field label="Od" required>
+            <DatePicker
+              value={blockStart}
+              onChange={setBlockStart}
+              required
+              placeholder="Vyberte datum…"
+            />
+          </Field>
+          <Field label="Do">
+            <DatePicker
+              value={blockEnd}
+              onChange={setBlockEnd}
+              placeholder="Vyberte datum…"
+            />
+          </Field>
+          <Field label="Důvod">
+            <Input
+              value={blockReason}
+              onChange={(e) => setBlockReason(e.target.value)}
+              placeholder="Např. Kongres KVL, dovolená"
+            />
+          </Field>
         </form>
       </SlideoutDrawer>
     </div>

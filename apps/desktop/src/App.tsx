@@ -51,7 +51,6 @@ import {
   formatExternalIdType,
   formatPluralCz,
   formatPriority,
-  FormSection,
   Input,
   LoginCard,
   PageHeader,
@@ -60,6 +59,7 @@ import {
   SidebarLayout,
   SlideoutDrawer,
   StatCard,
+  Switch,
   TableToolbar,
   UnderlineTabs,
   type NavItem,
@@ -1079,9 +1079,8 @@ const NewClientDrawer: React.FC<{
   return (
     <SlideoutDrawer
       open={open}
-      title="Nový klient / chovatel"
-      subtitle="Založte majitele zvířat, stáj nebo farmu s přímým napojením na ARES 2."
-      width={520}
+      title="Nový klient"
+      width={480}
       onClose={onClose}
       footer={
         <>
@@ -1089,7 +1088,7 @@ const NewClientDrawer: React.FC<{
             Zrušit
           </Button>
           <Button type="submit" form="new-client-form">
-            Uložit klienta
+            Uložit
           </Button>
         </>
       }
@@ -1097,60 +1096,50 @@ const NewClientDrawer: React.FC<{
       <form
         id="new-client-form"
         onSubmit={submit}
-        style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
       >
-        <FormSection title="Typ a identifikace subjektu">
-          <Field label="Typ subjektu">
-            <Select value={type} onChange={(e) => setType(e.target.value as ClientType)}>
-              <option value="person">Fyzická osoba</option>
-              <option value="company">Firma / Stáj</option>
-              <option value="farm">Farma (ÚEHz)</option>
-              <option value="municipality">Obec / Město</option>
-              <option value="rescue_station">Záchranná stanice</option>
-            </Select>
-          </Field>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-            <div style={{ flex: 1 }}>
-              <Field label="IČO (volitelné)" hint="Po zadání 8 číslic načte název a sídlo z ARES 2">
-                <Input value={ico} onChange={(e) => setIco(e.target.value)} placeholder="Např. 12345678" />
-              </Field>
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={lookupAres}
-              style={{ marginTop: 26 }}
-            >
-              Načíst z ARES
-            </Button>
+        <Field label="Typ">
+          <Select value={type} onChange={(e) => setType(e.target.value as ClientType)}>
+            <option value="person">Fyzická osoba</option>
+            <option value="company">Firma / Stáj</option>
+            <option value="farm">Farma (ÚEHz)</option>
+            <option value="municipality">Obec / Město</option>
+            <option value="rescue_station">Záchranná stanice</option>
+          </Select>
+        </Field>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
+          <div style={{ flex: 1 }}>
+            <Field label="IČO">
+              <Input value={ico} onChange={(e) => setIco(e.target.value)} placeholder="12345678" />
+            </Field>
           </div>
-        </FormSection>
-
-        <FormSection title="Kontaktní údaje">
-          <Field label="Jméno nebo název stáje / farmy">
-            <Input
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Např. Jan Novák nebo Stáj Podlesí s.r.o."
-              required
-            />
-          </Field>
-          <Field label="Telefon">
-            <Input
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+420 777 123 456"
-              required
-            />
-          </Field>
-          <Field label="Obec / město">
-            <Input
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              placeholder="Např. Benešov"
-            />
-          </Field>
-        </FormSection>
+          <Button type="button" variant="secondary" onClick={lookupAres}>
+            ARES
+          </Button>
+        </div>
+        <Field label="Název" required>
+          <Input
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="Jan Novák / Stáj Podlesí"
+            required
+          />
+        </Field>
+        <Field label="Telefon" required>
+          <Input
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+420 777 123 456"
+            required
+          />
+        </Field>
+        <Field label="Obec">
+          <Input
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="Benešov"
+          />
+        </Field>
       </form>
     </SlideoutDrawer>
   );
@@ -1207,8 +1196,7 @@ const NewPatientDrawer: React.FC<{
     <SlideoutDrawer
       open={open}
       title="Nový pacient"
-      subtitle="Automatické vygenerování interního UID, QR karty a ITIS taxonomie."
-      width={520}
+      width={480}
       onClose={onClose}
       footer={
         <>
@@ -1216,7 +1204,7 @@ const NewPatientDrawer: React.FC<{
             Zrušit
           </Button>
           <Button type="submit" form="new-patient-form">
-            Vytvořit pacienta
+            Uložit
           </Button>
         </>
       }
@@ -1224,63 +1212,52 @@ const NewPatientDrawer: React.FC<{
       <form
         id="new-patient-form"
         onSubmit={submit}
-        style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
       >
-        <FormSection title="Zařazení pacienta">
-          <Field label="Majitel / Chovatel">
-            <Select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.displayName}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Jméno zvířete nebo označení skupiny">
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Např. Bety nebo Výkrmové stádo č. 2"
-              required
-            />
-          </Field>
-          <Field label="Druh zvířete (katalog + ITIS)">
-            <Select value={speciesCode} onChange={(e) => setSpeciesCode(e.target.value)}>
-              {SPECIES_TAXONOMY.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.czechName} ({s.latinName})
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </FormSection>
-
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            padding: '14px 16px',
-            borderRadius: 14,
-            border: '1px solid var(--vet-border)',
-            background: 'var(--vet-surface-subtle)',
-            fontWeight: 500,
-            fontSize: 14.5,
-            cursor: 'pointer',
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={isFoodProducing}
-            onChange={(e) => setIsFoodProducing(e.target.checked)}
+        <Field label="Majitel" required>
+          <Select
+            searchable
+            searchPlaceholder="Hledat majitele…"
+            value={clientId}
+            onChange={(e) => setClientId(e.target.value)}
+          >
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.displayName}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Jméno" required>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Bety"
+            required
           />
-          <div>
-            <div>Potravinové zvíře</div>
-            <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-              Zapne přísný režim povolených léčiv a výpočet ochranných lhůt na maso a mléko.
-            </div>
-          </div>
-        </label>
+        </Field>
+        <Field label="Druh" required>
+          <Select
+            searchable
+            searchPlaceholder="Hledat druh…"
+            value={speciesCode}
+            onChange={(e) => setSpeciesCode(e.target.value)}
+          >
+            {SPECIES_TAXONOMY.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.czechName} ({s.latinName})
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 600 }}>Režim léčiv</div>
+          <Switch
+            checked={isFoodProducing}
+            onChange={setIsFoodProducing}
+            label={isFoodProducing ? 'Potravinové zvíře' : 'Nepotravinové zvíře'}
+          />
+        </div>
       </form>
     </SlideoutDrawer>
   );

@@ -11,11 +11,11 @@ import {
   formatDateCz,
   formatPluralCz,
   formatUnitQtyCz,
-  FormSection,
   Input,
   PageHeader,
   Select,
   SlideoutDrawer,
+  Switch,
   TableToolbar,
   UnderlineTabs,
   type createApiClient,
@@ -288,9 +288,8 @@ export const InventoryWorkspace: React.FC<{
 
       <SlideoutDrawer
         open={receiveOpen}
-        title="Příjem nové šarže na sklad"
-        subtitle="Naskladnění přípravku s kontrolou expirace a režimu potravinových zvířat."
-        width={520}
+        title="Příjem šarže"
+        width={480}
         onClose={() => setReceiveOpen(false)}
         footer={
           <>
@@ -298,7 +297,7 @@ export const InventoryWorkspace: React.FC<{
               Zrušit
             </Button>
             <Button type="submit" form="m03-receive-form">
-              Naskladnit šarži
+              Uložit
             </Button>
           </>
         }
@@ -306,84 +305,65 @@ export const InventoryWorkspace: React.FC<{
         <form
           id="m03-receive-form"
           onSubmit={handleReceive}
-          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
         >
-          <FormSection title="Identifikace přípravku">
-            <Field label="Název přípravku">
+          <Field label="Přípravek" required>
+            <Input
+              value={medName}
+              onChange={(e) => setMedName(e.target.value)}
+              placeholder="Buscopan compositum"
+              required
+            />
+          </Field>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <Field label="Šarže" required>
               <Input
-                value={medName}
-                onChange={(e) => setMedName(e.target.value)}
-                placeholder="Např. Buscopan compositum"
+                value={batchNo}
+                onChange={(e) => setBatchNo(e.target.value)}
+                placeholder="26A02"
                 required
               />
             </Field>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <Field label="Číslo šarže">
-                <Input
-                  value={batchNo}
-                  onChange={(e) => setBatchNo(e.target.value)}
-                  placeholder="Např. 26A02"
-                  required
-                />
-              </Field>
-              <Field label="Datum expirace">
-                <DatePicker value={expDate} onChange={setExpDate} required />
-              </Field>
-            </div>
-          </FormSection>
-
-          <FormSection title="Množství a umístění">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <Field label="Množství na sklad">
-                <Input
-                  type="number"
-                  step="0.1"
-                  value={qty}
-                  onChange={(e) => setQty(e.target.value)}
-                  required
-                />
-              </Field>
-              <Field label="Jednotka" hint="Např. ml, ks, bal, g">
-                <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
-              </Field>
-            </div>
-            <Field label="Cílový sklad">
-              <Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
+            <Field label="Expirace" required>
+              <DatePicker value={expDate} onChange={setExpDate} required />
             </Field>
-          </FormSection>
-
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              padding: '14px 16px',
-              borderRadius: 14,
-              border: '1px solid var(--vet-border)',
-              background: 'var(--vet-surface-subtle)',
-              fontWeight: 500,
-              fontSize: 14.5,
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={foodAllowed}
-              onChange={(e) => setFoodAllowed(e.target.checked)}
-            />
-            <div>
-              <div>Povoleno pro potravinová zvířata</div>
-              <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                Pokud je vypnuto, systém zablokuje podání skotu, ovcím, prasatům i jatečným koním.
-              </div>
+          </div>
+          <Field label="Množství" required>
+            <div className="vet-input-group">
+              <Input
+                type="number"
+                step="0.1"
+                value={qty}
+                onChange={(e) => setQty(e.target.value)}
+                required
+              />
+              <Select value={unit} onChange={(e) => setUnit(e.target.value)}>
+                <option value="ml">ml</option>
+                <option value="ks">ks</option>
+                <option value="bal">bal</option>
+                <option value="tbl">tbl</option>
+                <option value="g">g</option>
+                <option value="dávka">dávka</option>
+              </Select>
             </div>
-          </label>
+          </Field>
+          <Field label="Sklad">
+            <Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600 }}>Potravinová zvířata</div>
+            <Switch
+              checked={foodAllowed}
+              onChange={setFoodAllowed}
+              label={foodAllowed ? 'Povoleno pro potravinová' : 'Pouze nepotravinová'}
+            />
+          </div>
         </form>
       </SlideoutDrawer>
     </div>

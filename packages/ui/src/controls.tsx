@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { formatDateCz } from './labels.js';
 
 interface ParsedOption {
   value: string;
   label: string;
   disabled?: boolean;
+}
+
+function normalizeSearch(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 }
 
 function collectOptions(children: React.ReactNode): ParsedOption[] {
@@ -56,6 +63,8 @@ function computePopoverCoords(
 export interface SelectProps
   extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'children'> {
   children?: React.ReactNode;
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }
 
 export const Select: React.FC<SelectProps> = ({
@@ -65,20 +74,28 @@ export const Select: React.FC<SelectProps> = ({
   defaultValue,
   onChange,
   disabled,
+  searchable,
+  searchPlaceholder = 'Hledat…',
   children,
   'aria-label': ariaLabel,
 }) => {
   const options = useMemo(() => collectOptions(children), [children]);
+  const isSearchable = searchable ?? options.length >= 7;
+
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 220 });
   const [highlightedIdx, setHighlightedIdx] = useState(-1);
   const highlightedIdxRef = useRef(-1);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    highlightedIdxRef.current = highlightedIdx;
-  }, [highlightedIdx]);
+  const filteredOptions = useMemo(() => {
+    if (!isSearchable || !query.trim()) return options;
+    const q = normalizeSearch(query.trim());
+    return options.filter((o) => normalizeSearch(o.label).includes(q));
+  }, [isSearchable, options, query]);
 
   const currentValue =
     value !== undefined
@@ -91,17 +108,30 @@ export const Select: React.FC<SelectProps> = ({
 
   const updateCoords = () => {
     if (!triggerRef.current) return;
-    const estHeight = Math.min(268, Math.max(80, options.length * 42 + 12));
-    setCoords(computePopoverCoords(triggerRef.current, estHeight, 200, true));
+    const count = Math.max(1, filteredOptions.length);
+    const searchExtra = isSearchable ? 44 : 0;
+    const estHeight = Math.min(296, Math.max(88, count * 40 + 14 + searchExtra));
+    setCoords(computePopoverCoords(triggerRef.current, estHeight, 220, true));
   };
 
   useEffect(() => {
-    if (!open) return;
+    highlightedIdxRef.current = highlightedIdx;
+  }, [highlightedIdx]);
+
+  useEffect(() => {
+    if (!open) {
+      setQuery('');
+      return;
+    }
     updateCoords();
-    const selIdx = options.findIndex((o) => o.value === currentValue);
+    const selIdx = filteredOptions.findIndex((o) => o.value === currentValue);
     const startIdx = selIdx >= 0 ? selIdx : 0;
     setHighlightedIdx(startIdx);
     highlightedIdxRef.current = startIdx;
+
+    if (isSearchable) {
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
 
     const handleDown = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -111,12 +141,13 @@ export const Select: React.FC<SelectProps> = ({
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
         triggerRef.current?.focus();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setHighlightedIdx((prev) => {
-          const next = Math.min(options.length - 1, prev + 1);
+          const next = Math.min(filteredOptions.length - 1, prev + 1);
           highlightedIdxRef.current = next;
           return next;
         });
@@ -128,9 +159,9 @@ export const Select: React.FC<SelectProps> = ({
           return next;
         });
       } else if (e.key === 'Enter' && highlightedIdxRef.current >= 0) {
-        e.preventDefault();
-        const opt = options[highlightedIdxRef.current];
+        const opt = filteredOptions[highlightedIdxRef.current];
         if (opt && !opt.disabled) {
+          e.preventDefault();
           onChange?.({ target: { value: opt.value } } as React.ChangeEvent<HTMLSelectElement>);
           setOpen(false);
         }
@@ -139,16 +170,16 @@ export const Select: React.FC<SelectProps> = ({
     const handleReposition = () => updateCoords();
 
     document.addEventListener('mousedown', handleDown);
-    document.addEventListener('keydown', handleKey);
+    document.addEventListener('keydown', handleKey, true);
     window.addEventListener('resize', handleReposition);
     window.addEventListener('scroll', handleReposition, true);
     return () => {
       document.removeEventListener('mousedown', handleDown);
-      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('keydown', handleKey, true);
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
     };
-  }, [open, options.length, currentValue]);
+  }, [open, filteredOptions.length, currentValue, isSearchable]);
 
   const handleSelect = (opt: ParsedOption) => {
     if (opt.disabled) return;
@@ -195,34 +226,96 @@ export const Select: React.FC<SelectProps> = ({
               zIndex: 2000,
             }}
           >
-            {options.map((opt, idx) => {
-              const isSelected = opt.value === currentValue;
-              const isHighlighted = idx === highlightedIdx;
-              return (
-                <button
-                  key={`${opt.value}-${idx}`}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  disabled={opt.disabled}
-                  className={`vet-select-option ${
-                    isSelected ? 'vet-select-option-selected' : ''
-                  } ${isHighlighted ? 'vet-select-option-highlighted' : ''}`}
-                  onClick={() => handleSelect(opt)}
+            {isSearchable && (
+              <div className="vet-popover-search">
+                <span className="vet-popover-search-icon">
+                  <Search size={14} strokeWidth={1.8} />
+                </span>
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  className="vet-popover-search-input"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setHighlightedIdx(0);
+                    highlightedIdxRef.current = 0;
+                  }}
+                  placeholder={searchPlaceholder}
+                />
+              </div>
+            )}
+
+            <div className="vet-popover-list">
+              {filteredOptions.length === 0 ? (
+                <div
+                  style={{
+                    padding: '12px',
+                    fontSize: 13.5,
+                    color: 'var(--vet-text-muted)',
+                    textAlign: 'center',
+                  }}
                 >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {opt.label}
-                  </span>
-                  {isSelected && <Check size={15} strokeWidth={2.2} style={{ color: 'var(--vet-iris)', flexShrink: 0 }} />}
-                </button>
-              );
-            })}
+                  Nic nenalezeno
+                </div>
+              ) : (
+                filteredOptions.map((opt, idx) => {
+                  const isSelected = opt.value === currentValue;
+                  const isHighlighted = idx === highlightedIdx;
+                  return (
+                    <button
+                      key={`${opt.value}-${idx}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={opt.disabled}
+                      className={`vet-select-option ${
+                        isSelected ? 'vet-select-option-selected' : ''
+                      } ${isHighlighted ? 'vet-select-option-highlighted' : ''}`}
+                      onClick={() => handleSelect(opt)}
+                    >
+                      <span
+                        style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      >
+                        {opt.label}
+                      </span>
+                      {isSelected && (
+                        <Check
+                          size={15}
+                          strokeWidth={2.2}
+                          style={{ color: 'var(--vet-iris)', flexShrink: 0 }}
+                        />
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>,
           document.body
         )}
     </>
   );
 };
+
+export const Switch: React.FC<{
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+}> = ({ checked, onChange, label }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    className={`vet-switch ${checked ? 'vet-switch-checked' : ''}`}
+    onClick={() => onChange(!checked)}
+  >
+    <span className="vet-switch-track">
+      <span className="vet-switch-thumb" />
+    </span>
+    <span>{label}</span>
+  </button>
+);
 
 const CZECH_MONTHS = [
   'Leden',
@@ -312,6 +405,7 @@ export const DatePicker: React.FC<{
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
         triggerRef.current?.focus();
       }
@@ -319,12 +413,12 @@ export const DatePicker: React.FC<{
     const handleReposition = () => updateCoords();
 
     document.addEventListener('mousedown', handleDown);
-    document.addEventListener('keydown', handleKey);
+    document.addEventListener('keydown', handleKey, true);
     window.addEventListener('resize', handleReposition);
     window.addEventListener('scroll', handleReposition, true);
     return () => {
       document.removeEventListener('mousedown', handleDown);
-      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('keydown', handleKey, true);
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
     };
@@ -349,7 +443,6 @@ export const DatePicker: React.FC<{
   };
 
   const firstDayOfMonth = new Date(viewYear, viewMonth, 1);
-  // Monday = 0 ... Sunday = 6
   const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
 
@@ -487,21 +580,7 @@ export const DatePicker: React.FC<{
 };
 
 export const FormSection: React.FC<{
-  title: string;
+  title?: string;
   description?: string;
   children: React.ReactNode;
-}> = ({ title, description, children }) => (
-  <div className="vet-form-section">
-    <div style={{ marginBottom: 12 }}>
-      <div className="vet-heading" style={{ fontSize: 15, fontWeight: 600 }}>
-        {title}
-      </div>
-      {description && (
-        <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-          {description}
-        </div>
-      )}
-    </div>
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>{children}</div>
-  </div>
-);
+}> = ({ children }) => <div className="vet-form-section">{children}</div>;
