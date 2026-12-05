@@ -1168,6 +1168,46 @@ input[type='checkbox']:focus-visible {
   }
 }
 
+.vet-segment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.vet-segment-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--vet-border);
+  background: var(--vet-surface);
+  color: var(--vet-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.vet-segment-pill:hover {
+  border-color: var(--vet-text-muted);
+  background: var(--vet-surface-muted);
+}
+
+.vet-segment-pill-active {
+  border-color: var(--vet-iris);
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--vet-iris);
+}
+
 @media print {
   .no-print {
     display: none !important;

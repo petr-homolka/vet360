@@ -18,17 +18,20 @@ import {
 import {
   applyCzechTypography,
   CATEGORY_LABELS,
+  CATEGORY_SHORT_LABELS,
   formatCzk,
-  SPECIES_TAXONOMY,
+  getSpeciesByCategory,
   type CalendarEvent,
   type CatalogItem,
   type Client,
   type ClientType,
+  type ExternalIdType,
   type ModuleId,
   type Patient,
   type PatientCategory,
   type Practice,
   type PracticeModuleFlags,
+  type SpeciesTaxonomyEntry,
   type User,
 } from '@vet360/shared-domain';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
@@ -635,16 +638,10 @@ export const App: React.FC = () => {
             tabs={[
               { id: 'ALL', label: 'Vše', count: patients.length },
               ...(
-                [
-                  ['COMPANION', 'Domácí zvířata'],
-                  ['EQUINE', 'Koně'],
-                  ['LIVESTOCK', 'Hospodářská'],
-                  ['EXOTIC', 'Exotická'],
-                  ['WILDLIFE', 'Divoká'],
-                ] as Array<readonly [PatientCategory, string]>
-              ).map(([cat, shortLabel]) => ({
+                ['COMPANION', 'EQUINE', 'LIVESTOCK', 'EXOTIC', 'WILDLIFE'] as PatientCategory[]
+              ).map((cat) => ({
                 id: cat,
-                label: shortLabel,
+                label: CATEGORY_SHORT_LABELS[cat],
                 count: patients.filter((p) => p.category === cat).length,
               })),
             ]}
@@ -675,7 +672,9 @@ export const App: React.FC = () => {
                   <div>
                     <div style={{ fontWeight: 600 }}>{p.name}</div>
                     <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                      {p.speciesName} {p.latinName ? `(${p.latinName})` : ''}
+                      {p.speciesName}
+                      {p.breed ? ` · ${p.breed}` : ''}
+                      {p.latinName ? ` (${p.latinName})` : ''}
                     </div>
                   </div>
                 ),
@@ -1024,6 +1023,18 @@ export const App: React.FC = () => {
                     {selectedPatient.familyName ?? '—'} ({selectedPatient.itisTsn ?? '—'})
                   </strong>
                 </div>
+                {selectedPatient.breed && (
+                  <div>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Plemeno / varianta</div>
+                    <strong>{selectedPatient.breed}</strong>
+                  </div>
+                )}
+                {selectedPatient.isGroup && (
+                  <div>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Skupinová karta</div>
+                    <strong>{selectedPatient.animalCount ?? 'Neuvedený počet'} ks</strong>
+                  </div>
+                )}
                 <div style={{ gridColumn: '1 / -1' }}>
                   <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Externí čísla (čip / známka / UELN)</div>
                   <div>
@@ -1034,6 +1045,12 @@ export const App: React.FC = () => {
                       : 'Zatím bez čipu nebo známky'}
                   </div>
                 </div>
+                {selectedPatient.wildlifeOriginNote && (
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Místo a okolnosti nálezu</div>
+                    <div>{applyCzechTypography(selectedPatient.wildlifeOriginNote)}</div>
+                  </div>
+                )}
                 {selectedPatient.husbandryNotes && (
                   <div style={{ gridColumn: '1 / -1' }}>
                     <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Podmínky chovu</div>
@@ -1062,6 +1079,7 @@ export const App: React.FC = () => {
         api={api}
         onCreated={loadData}
         onCreateClient={() => setClientDrawerOpen(true)}
+        defaultCategory={patientCategoryFilter === 'ALL' ? 'COMPANION' : patientCategoryFilter}
       />
     </SidebarLayout>
     </DictationProvider>
@@ -1188,6 +1206,66 @@ const NewClientDrawer: React.FC<{
   );
 };
 
+const PATIENT_SEGMENT_META: Array<{
+  category: PatientCategory;
+  title: string;
+  hint: string;
+  ownerLabel: string;
+  nameLabel: string;
+  namePlaceholder: string;
+}> = [
+  {
+    category: 'COMPANION',
+    title: 'Domácí zvířata',
+    hint: 'Psi, kočky, hlodavci',
+    ownerLabel: 'Majitel',
+    nameLabel: 'Jméno zvířete',
+    namePlaceholder: 'Např. Bety',
+  },
+  {
+    category: 'EQUINE',
+    title: 'Koně',
+    hint: 'Koně, poníci, osli',
+    ownerLabel: 'Majitel / stáj',
+    nameLabel: 'Jméno koně',
+    namePlaceholder: 'Např. Apollo',
+  },
+  {
+    category: 'LIVESTOCK',
+    title: 'Hospodářská',
+    hint: 'Skot, ovce, drůbež, ryby',
+    ownerLabel: 'Chovatel / farma',
+    nameLabel: 'Jméno / označení kusu',
+    namePlaceholder: 'Např. Dojnice 042',
+  },
+  {
+    category: 'EXOTIC',
+    title: 'Exotická',
+    hint: 'Ptáci, plazi, terária',
+    ownerLabel: 'Majitel / chovatel',
+    nameLabel: 'Jméno zvířete',
+    namePlaceholder: 'Např. Kiwi',
+  },
+  {
+    category: 'WILDLIFE',
+    title: 'Divoká',
+    hint: 'Nález / záchranná stanice',
+    ownerLabel: 'Nálezce / záchranná stanice',
+    nameLabel: 'Označení nálezu',
+    namePlaceholder: 'Např. Ježek – Sázava',
+  },
+];
+
+const buildCustomSpeciesCode = (name: string): string => {
+  const letters = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z]/g, '')
+    .toUpperCase()
+    .slice(0, 3);
+  return letters.length >= 2 ? letters : 'JIN';
+};
+
 const NewPatientDrawer: React.FC<{
   open: boolean;
   onClose: () => void;
@@ -1195,53 +1273,140 @@ const NewPatientDrawer: React.FC<{
   api: ReturnType<typeof createApiClient>;
   onCreated: () => Promise<void>;
   onCreateClient?: () => void;
-}> = ({ open, onClose, clients, api, onCreated, onCreateClient }) => {
+  defaultCategory?: PatientCategory;
+}> = ({
+  open,
+  onClose,
+  clients,
+  api,
+  onCreated,
+  onCreateClient,
+  defaultCategory = 'COMPANION',
+}) => {
+  const [category, setCategory] = useState<PatientCategory>(defaultCategory);
   const [clientId, setClientId] = useState(clients[0]?.id ?? '');
   const [name, setName] = useState('');
-  const [speciesCode, setSpeciesCode] = useState('PES');
+  const [speciesText, setSpeciesText] = useState(() => getSpeciesByCategory(defaultCategory)[0]?.czechName ?? 'Pes domácí');
+  const [selectedSpeciesEntry, setSelectedSpeciesEntry] = useState<SpeciesTaxonomyEntry | undefined>(
+    () => getSpeciesByCategory(defaultCategory)[0]
+  );
+  const [breed, setBreed] = useState('');
+  const [externalIdValue, setExternalIdValue] = useState('');
   const [isFoodProducing, setIsFoodProducing] = useState(false);
+  const [isGroup, setIsGroup] = useState(false);
+  const [animalCount, setAnimalCount] = useState('10');
+  const [husbandryNotes, setHusbandryNotes] = useState('');
+  const [wildlifeOriginNote, setWildlifeOriginNote] = useState('');
 
   useEffect(() => {
     if (!clientId && clients[0]) setClientId(clients[0].id);
   }, [clientId, clients]);
 
-  const matchedTaxonomy = SPECIES_TAXONOMY.find((s) => s.code === speciesCode);
-  const selectedSpecies = matchedTaxonomy ?? {
-    code: speciesCode.toUpperCase().slice(0, 6) || 'JINE',
-    category: 'EXOTIC' as PatientCategory,
-    czechName: speciesCode,
-    latinName: undefined,
-    familyName: undefined,
-    itisTsn: undefined,
-    defaultFoodProducing: false,
+  const applyCategorySelection = (nextCat: PatientCategory) => {
+    setCategory(nextCat);
+    const firstSpecies = getSpeciesByCategory(nextCat)[0];
+    setSelectedSpeciesEntry(firstSpecies);
+    setSpeciesText(firstSpecies?.czechName ?? '');
+    setBreed('');
+    setExternalIdValue('');
+    setIsFoodProducing(firstSpecies?.defaultFoodProducing ?? false);
+    setIsGroup(
+      nextCat === 'LIVESTOCK' &&
+        Boolean(firstSpecies && ['KUR', 'KRO', 'KAC', 'VCE', 'RYB'].includes(firstSpecies.code))
+    );
+    setHusbandryNotes('');
+    setWildlifeOriginNote('');
   };
 
   useEffect(() => {
-    if (matchedTaxonomy) {
-      setIsFoodProducing(matchedTaxonomy.defaultFoodProducing);
+    if (open) {
+      applyCategorySelection(defaultCategory);
     }
-  }, [matchedTaxonomy]);
+  }, [open, defaultCategory]);
+
+  const categorySpecies = useMemo(() => getSpeciesByCategory(category), [category]);
+
+  const matchedTaxonomy = useMemo(() => {
+    if (selectedSpeciesEntry && selectedSpeciesEntry.category === category) {
+      return selectedSpeciesEntry;
+    }
+    const q = speciesText.trim().toLowerCase();
+    return categorySpecies.find((s) => s.czechName.toLowerCase() === q);
+  }, [category, categorySpecies, selectedSpeciesEntry, speciesText]);
+
+  const speciesOptions = useMemo(
+    () =>
+      categorySpecies.map((s) => ({
+        value: s.czechName,
+        label: s.czechName,
+        subtitle: `${s.latinName}${s.subGroup ? ` · ${s.subGroup}` : ''}`,
+        badge: s.subGroup,
+        meta: s,
+      })),
+    [categorySpecies]
+  );
+
+  const breedOptions = useMemo(
+    () =>
+      (matchedTaxonomy?.commonBreeds ?? []).map((b) => ({
+        value: b,
+        label: b,
+      })),
+    [matchedTaxonomy]
+  );
+
+  const segmentMeta = useMemo(
+    () =>
+      PATIENT_SEGMENT_META.find((m) => m.category === category) ?? PATIENT_SEGMENT_META[0],
+    [category]
+  );
+
+  const resolveExternalIdType = (): ExternalIdType => {
+    if (category === 'EQUINE') return 'EQUINE_UELN';
+    if (category === 'LIVESTOCK') return 'EAR_TAG';
+    if (category === 'EXOTIC') return 'CITES';
+    return 'CHIP';
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedSpecies = speciesText.trim() || matchedTaxonomy?.czechName || 'Jiný druh';
+    const speciesCode = matchedTaxonomy?.code ?? buildCustomSpeciesCode(trimmedSpecies);
+    const trimmedExternal = externalIdValue.trim();
+
     await api.post('/api/v1/patients', {
       clientId,
-      name,
-      category: selectedSpecies.category,
+      name: name.trim(),
+      category,
       isFoodProducing,
       equinePassportStatus:
-        selectedSpecies.category === 'EQUINE'
+        category === 'EQUINE'
           ? isFoodProducing
             ? 'FOOD_PRODUCING'
             : 'EXCLUDED_FROM_FOOD_CHAIN'
           : 'NOT_APPLICABLE',
-      speciesCode: selectedSpecies.code,
-      speciesName: selectedSpecies.czechName,
-      latinName: selectedSpecies.latinName,
-      familyName: selectedSpecies.familyName,
-      itisTsn: selectedSpecies.itisTsn,
+      speciesCode,
+      speciesName: matchedTaxonomy?.czechName ?? trimmedSpecies,
+      latinName: matchedTaxonomy?.latinName,
+      familyName: matchedTaxonomy?.familyName,
+      itisTsn: matchedTaxonomy?.itisTsn,
+      breed: breed.trim() || undefined,
+      isGroup: category === 'LIVESTOCK' ? isGroup : false,
+      animalCount:
+        category === 'LIVESTOCK' && isGroup
+          ? Math.max(1, Number.parseInt(animalCount, 10) || 1)
+          : undefined,
+      externalIds: trimmedExternal
+        ? [{ type: resolveExternalIdType(), value: trimmedExternal }]
+        : [],
+      husbandryNotes: husbandryNotes.trim() || undefined,
+      wildlifeOriginNote: category === 'WILDLIFE' ? wildlifeOriginNote.trim() || undefined : undefined,
     });
     setName('');
+    setBreed('');
+    setExternalIdValue('');
+    setHusbandryNotes('');
+    setWildlifeOriginNote('');
     onClose();
     await onCreated();
   };
@@ -1250,7 +1415,8 @@ const NewPatientDrawer: React.FC<{
     <SlideoutDrawer
       open={open}
       title="Nový pacient"
-      width={480}
+      subtitle="Výběr kategorie okamžitě přizpůsobí druhy, plemena i evidenci."
+      width={520}
       onClose={onClose}
       footer={
         <>
@@ -1266,9 +1432,38 @@ const NewPatientDrawer: React.FC<{
       <form
         id="new-patient-form"
         onSubmit={submit}
-        style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
       >
-        <Field label="Majitel" required>
+        <Field label="Kategorie zvířete" required>
+          <div className="vet-segment-grid" role="radiogroup" aria-label="Kategorie zvířete">
+            {PATIENT_SEGMENT_META.map((seg) => {
+              const active = seg.category === category;
+              return (
+                <button
+                  key={seg.category}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`vet-segment-pill ${active ? 'vet-segment-pill-active' : ''}`}
+                  onClick={() => applyCategorySelection(seg.category)}
+                >
+                  <span style={{ fontWeight: 600 }}>{seg.title}</span>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: active ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
+                      fontWeight: 400,
+                    }}
+                  >
+                    {seg.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+
+        <Field label={segmentMeta.ownerLabel} required>
           <Select
             searchable
             searchPlaceholder="Hledat majitele…"
@@ -1284,38 +1479,201 @@ const NewPatientDrawer: React.FC<{
             ))}
           </Select>
         </Field>
-        <Field label="Jméno" required>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Bety"
+
+        <Field label={`Druh (${segmentMeta.title})`} required>
+          <AutocompleteInput
+            listKey={`core-species-${category}`}
+            value={speciesText}
+            onChange={(val) => {
+              setSpeciesText(val);
+              const exact = categorySpecies.find(
+                (s) => s.czechName.toLowerCase() === val.trim().toLowerCase()
+              );
+              setSelectedSpeciesEntry(exact);
+            }}
+            onSelect={(opt) => {
+              const entry = opt.meta as SpeciesTaxonomyEntry | undefined;
+              setSelectedSpeciesEntry(entry);
+              setSpeciesText(entry?.czechName ?? opt.value);
+              setBreed('');
+              if (entry) {
+                setIsFoodProducing(entry.defaultFoodProducing);
+                if (category === 'LIVESTOCK') {
+                  setIsGroup(['KUR', 'KRO', 'KAC', 'VCE', 'RYB'].includes(entry.code));
+                }
+              }
+            }}
+            onClear={() => {
+              setSelectedSpeciesEntry(undefined);
+              setSpeciesText('');
+              setBreed('');
+            }}
+            options={speciesOptions}
+            allowCreate
+            createLabel="Přidat vlastní druh"
+            placeholder="Vyberte nebo napište druh z tohoto segmentu…"
             required
           />
         </Field>
-        <Field label="Druh" required>
-          <Select
-            searchable
-            allowCreate
-            listKey="core-custom-species"
-            searchPlaceholder="Hledat druh…"
-            value={speciesCode}
-            onChange={(e) => setSpeciesCode(e.target.value)}
+
+        <div className="vet-form-row">
+          <Field
+            label={
+              category === 'LIVESTOCK' && isGroup
+                ? 'Označení skupiny / stáda'
+                : segmentMeta.nameLabel
+            }
+            required
           >
-            {SPECIES_TAXONOMY.map((s) => (
-              <option key={s.code} value={s.code}>
-                {s.czechName} ({s.latinName})
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 600 }}>Režim léčiv</div>
-          <Switch
-            checked={isFoodProducing}
-            onChange={setIsFoodProducing}
-            label={isFoodProducing ? 'Potravinové zvíře' : 'Nepotravinové zvíře'}
-          />
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={
+                category === 'LIVESTOCK' && isGroup
+                  ? 'Např. Hejno nosnic – výběh sever'
+                  : segmentMeta.namePlaceholder
+              }
+              required
+            />
+          </Field>
+
+          <Field label={category === 'WILDLIFE' ? 'Varianta / druhové určení' : 'Plemeno'}>
+            <AutocompleteInput
+              listKey={`core-breeds-${category}-${matchedTaxonomy?.code ?? 'custom'}`}
+              value={breed}
+              onChange={setBreed}
+              onClear={() => setBreed('')}
+              options={breedOptions}
+              allowCreate
+              createLabel="Přidat plemeno"
+              placeholder={
+                matchedTaxonomy?.commonBreeds?.[0]
+                  ? `Např. ${matchedTaxonomy.commonBreeds[0]}`
+                  : 'Nepovinné'
+              }
+            />
+          </Field>
         </div>
+
+        {category === 'COMPANION' && (
+          <Field label="Číslo mikročipu">
+            <Input
+              value={externalIdValue}
+              onChange={(e) => setExternalIdValue(e.target.value)}
+              placeholder="Např. 203098100123456"
+            />
+          </Field>
+        )}
+
+        {category === 'EQUINE' && (
+          <>
+            <Field label="UELN / číslo čipu (ÚEK)">
+              <Input
+                value={externalIdValue}
+                onChange={(e) => setExternalIdValue(e.target.value)}
+                placeholder="Např. 203009000123456"
+              />
+            </Field>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600 }}>Status v průkazu koně</div>
+              <Switch
+                checked={isFoodProducing}
+                onChange={setIsFoodProducing}
+                label={
+                  isFoodProducing
+                    ? 'Potravinový kůň (nutná evidence ochranných lhůt)'
+                    : 'Vyřazen z potravního řetězce (nepotravinový kůň)'
+                }
+              />
+            </div>
+          </>
+        )}
+
+        {category === 'LIVESTOCK' && (
+          <>
+            <div className="vet-form-row">
+              <Field label="Ušní známka / kód ÚEHz">
+                <Input
+                  value={externalIdValue}
+                  onChange={(e) => setExternalIdValue(e.target.value)}
+                  placeholder="Např. CZ 452190-042"
+                />
+              </Field>
+              {isGroup && (
+                <Field label="Počet kusů ve skupině">
+                  <Input
+                    type="number"
+                    min={1}
+                    value={animalCount}
+                    onChange={(e) => setAnimalCount(e.target.value)}
+                  />
+                </Field>
+              )}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600 }}>Režim evidence a léčiv</div>
+              <Switch
+                checked={isGroup}
+                onChange={setIsGroup}
+                label="Skupinová karta (stádo, hejno, včelstvo, sádky)"
+              />
+              <Switch
+                checked={isFoodProducing}
+                onChange={setIsFoodProducing}
+                label={
+                  isFoodProducing
+                    ? 'Potravinové zvíře (hlídat ochranné lhůty EU 2019/6)'
+                    : 'Nepotravinový hospodářský chov (hobby / alpaka)'
+                }
+              />
+            </div>
+          </>
+        )}
+
+        {category === 'EXOTIC' && (
+          <>
+            <div className="vet-form-row">
+              <Field label="CITES / kroužek / čip">
+                <Input
+                  value={externalIdValue}
+                  onChange={(e) => setExternalIdValue(e.target.value)}
+                  placeholder="Např. CZ-CITES-2026-014"
+                />
+              </Field>
+              <Field label="Podmínky chovu / terárium">
+                <Input
+                  value={husbandryNotes}
+                  onChange={(e) => setHusbandryNotes(e.target.value)}
+                  placeholder="Teplota, UV, vlhkost…"
+                />
+              </Field>
+            </div>
+            {matchedTaxonomy?.requiresFoodProducingChoice && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>Režim léčiv</div>
+                <Switch
+                  checked={isFoodProducing}
+                  onChange={setIsFoodProducing}
+                  label={
+                    isFoodProducing
+                      ? 'Potravinové zvíře'
+                      : 'Nepotravinové zvíře (zájmový chov)'
+                  }
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {category === 'WILDLIFE' && (
+          <Field label="Místo a okolnosti nálezu">
+            <Input
+              value={wildlifeOriginNote}
+              onChange={(e) => setWildlifeOriginNote(e.target.value)}
+              placeholder="Např. U silnice za obcí Sázava, poraněné křídlo"
+            />
+          </Field>
+        )}
       </form>
     </SlideoutDrawer>
   );

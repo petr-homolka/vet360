@@ -6,6 +6,8 @@ import {
   buildPatientUid,
   calculateDocumentTotals,
   calculateWithdrawalDates,
+  findSpeciesByCode,
+  getSpeciesByCategory,
 } from './index.js';
 
 describe('shared-domain core helpers', () => {
@@ -104,5 +106,27 @@ describe('shared-domain core helpers', () => {
     ).toBe(
       'SPD*1.0*ACC:CZ6508000000192000145399*AM:768.50*CC:CZK*X-VS:202600042*MSG:Faktura c. 42'
     );
+  });
+
+  it('segments veterinary species strictly by patient category with breeds', () => {
+    const companion = getSpeciesByCategory('COMPANION');
+    const equine = getSpeciesByCategory('EQUINE');
+    const livestock = getSpeciesByCategory('LIVESTOCK');
+    const exotic = getSpeciesByCategory('EXOTIC');
+    const wildlife = getSpeciesByCategory('WILDLIFE');
+
+    expect(companion.some((s) => s.code === 'PES')).toBe(true);
+    expect(companion.some((s) => s.code === 'KON' || s.code === 'RYB')).toBe(false);
+    expect(equine.some((s) => s.code === 'KON')).toBe(true);
+    expect(livestock.some((s) => s.code === 'SKO' && s.defaultFoodProducing)).toBe(true);
+    expect(exotic.some((s) => s.code === 'ZEL')).toBe(true);
+    expect(wildlife.some((s) => s.code === 'JEZ')).toBe(true);
+    expect(wildlife.some((s) => s.code === 'PES')).toBe(false);
+
+    expect(findSpeciesByCode('KRZ')?.category).toBe('COMPANION');
+    expect(findSpeciesByCode('KRZ')?.defaultFoodProducing).toBe(false);
+    expect(findSpeciesByCode('KRA')?.category).toBe('LIVESTOCK');
+    expect(findSpeciesByCode('KRA')?.defaultFoodProducing).toBe(true);
+    expect((findSpeciesByCode('PES')?.commonBreeds?.length ?? 0)).toBeGreaterThan(5);
   });
 });
