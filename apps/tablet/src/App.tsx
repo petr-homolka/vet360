@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LogOut, Search, Stethoscope } from 'lucide-react';
 import {
   applyCzechTypography,
   CATEGORY_LABELS,
@@ -12,7 +13,6 @@ import {
   Button,
   Card,
   createApiClient,
-  Input,
   LoginCard,
   OfflineStatusBar,
   PatientQrCard,
@@ -108,31 +108,48 @@ export const App: React.FC = () => {
   const selected = filtered.find((p) => p.id === selectedId) ?? filtered[0] ?? null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: 'var(--vet-bg)' }}>
       <header
         style={{
+          height: 56,
           background: 'var(--vet-surface)',
           borderBottom: '1px solid var(--vet-border)',
-          padding: '10px 18px',
+          padding: '0 24px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
         }}
       >
-        <strong style={{ color: 'var(--vet-accent)', fontSize: '1.1em' }}>
-          Vet360 Tablet · Terénní vyšetření
-        </strong>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 10,
+              background: 'var(--vet-brand-green)',
+              color: '#ffffff',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Stethoscope size={17} />
+          </div>
+          <strong className="vet-heading" style={{ fontSize: 16 }}>
+            Vet360 Tablet · Terénní vyšetření
+          </strong>
+        </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           <OfflineStatusBar online={online} pendingCount={0} />
           <Button
             variant="secondary"
-            style={{ height: 34 }}
+            size="sm"
             onClick={() => {
               localStorage.removeItem(TOKEN_KEY);
               setToken(null);
             }}
           >
-            Odhlásit
+            <LogOut size={14} /> Odhlásit
           </Button>
         </div>
       </header>
@@ -147,20 +164,27 @@ export const App: React.FC = () => {
       >
         <aside
           style={{
-            borderRight: '1px solid var(--vet-border)',
-            background: 'var(--vet-surface)',
-            padding: 14,
+            borderRight: '2px solid var(--vet-sidebar-border)',
+            background: 'var(--vet-sidebar-bg)',
+            padding: 16,
             display: 'flex',
             flexDirection: 'column',
             gap: 10,
             overflowY: 'auto',
           }}
         >
-          <Input
-            placeholder="Hledat pacienta, UID nebo majitele…"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+          <div className="vet-search-wrap" style={{ width: '100%', marginBottom: 6 }}>
+            <span className="vet-search-icon">
+              <Search size={16} />
+            </span>
+            <input
+              type="search"
+              className="vet-input vet-search-input"
+              placeholder="Hledat pacienta, UID nebo majitele…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
           {filtered.map((p) => {
             const active = selected?.id === p.id;
             return (
@@ -173,21 +197,21 @@ export const App: React.FC = () => {
                 }}
                 style={{
                   textAlign: 'left',
-                  padding: 12,
-                  borderRadius: 'var(--vet-radius-md)',
-                  border: active ? '2px solid var(--vet-accent)' : '1px solid var(--vet-border)',
-                  background: active ? 'var(--vet-accent-soft)' : 'var(--vet-surface)',
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  border: active ? '1px solid var(--vet-sidebar-border)' : '1px solid transparent',
+                  background: active ? 'var(--vet-sidebar-active)' : '#ffffff',
                   cursor: 'pointer',
                   fontFamily: 'inherit',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>{p.name}</strong>
-                  <span className="tabular-nums" style={{ fontSize: '0.78em', color: 'var(--vet-text-muted)' }}>
+                  <strong style={{ fontSize: 15 }}>{p.name}</strong>
+                  <span className="tabular-nums" style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
                     {p.uid}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.84em', color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 3 }}>
                   {p.speciesName} · {clientMap.get(p.clientId)?.displayName ?? ''}
                 </div>
               </button>
@@ -195,7 +219,7 @@ export const App: React.FC = () => {
           })}
         </aside>
 
-        <main style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <main style={{ padding: '28px 32px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
           {selected ? (
             <>
               <PatientQrCard
@@ -204,19 +228,19 @@ export const App: React.FC = () => {
               />
 
               <Card title="Taxonomie, identifikace a podmínky chovu">
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
-                    <div style={{ fontSize: '0.8em', color: 'var(--vet-text-muted)' }}>Kategorie</div>
+                    <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>Kategorie</div>
                     <strong>{CATEGORY_LABELS[selected.category]}</strong>
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.8em', color: 'var(--vet-text-muted)' }}>Vědecký název (ITIS)</div>
+                    <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>Vědecký název (ITIS)</div>
                     <strong>
                       {selected.latinName ?? '—'} {selected.itisTsn ? `(TSN ${selected.itisTsn})` : ''}
                     </strong>
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.8em', color: 'var(--vet-text-muted)' }}>Externí čísla</div>
+                    <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>Externí čísla</div>
                     <div>
                       {selected.externalIds.length > 0
                         ? selected.externalIds.map((e) => `${e.type}: ${e.value}`).join(', ')
@@ -224,12 +248,12 @@ export const App: React.FC = () => {
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: '0.8em', color: 'var(--vet-text-muted)' }}>Chov / ustájení</div>
+                    <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>Chov / ustájení</div>
                     <div>{applyCzechTypography(selected.husbandryNotes ?? 'Standardní chov')}</div>
                   </div>
                 </div>
                 {selected.clinicalAlerts.length > 0 && (
-                  <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {selected.clinicalAlerts.map((a) => (
                       <Badge key={a.id} tone={a.severity === 'high' ? 'danger' : 'warning'}>
                         {a.label}: {a.detail}
@@ -240,7 +264,7 @@ export const App: React.FC = () => {
               </Card>
 
               <Card title="Elektronický podpis chovatele (souhlas se zákrokem / off-label)">
-                <p style={{ marginTop: 0, fontSize: '0.9em', color: 'var(--vet-text-muted)' }}>
+                <p style={{ marginTop: 0, fontSize: 14.5, color: 'var(--vet-text-muted)' }}>
                   {applyCzechTypography(
                     'Majitel nebo pověřená osoba svým podpisem potvrzuje poučení o průběhu zákroku a případných ochranných lhůtách.'
                   )}
@@ -251,8 +275,8 @@ export const App: React.FC = () => {
                   height={160}
                   style={{
                     border: '1px dashed var(--vet-border-strong)',
-                    borderRadius: 10,
-                    background: '#FFFFFF',
+                    borderRadius: 14,
+                    background: 'var(--vet-surface-subtle)',
                     touchAction: 'none',
                     maxWidth: '100%',
                   }}
@@ -268,7 +292,7 @@ export const App: React.FC = () => {
                     const ctx = e.currentTarget.getContext('2d');
                     if (!ctx) return;
                     ctx.lineWidth = 2.5;
-                    ctx.strokeStyle = '#15201C';
+                    ctx.strokeStyle = '#1B1B1B';
                     const pt = getCoords(e);
                     ctx.lineTo(pt.x, pt.y);
                     ctx.stroke();
@@ -277,7 +301,7 @@ export const App: React.FC = () => {
                     drawingRef.current = false;
                   }}
                 />
-                <div style={{ display: 'flex', gap: 10, marginTop: 10, alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 12, marginTop: 14, alignItems: 'center' }}>
                   <Button
                     onClick={() =>
                       setSignedMsg(

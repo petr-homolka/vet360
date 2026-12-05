@@ -1,5 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
+  BookOpen,
+  Calendar,
+  Download,
+  Home,
+  Package,
+  PawPrint,
+  Plus,
+  Receipt,
+  Settings,
+  ShieldAlert,
+  Sparkles,
+  Stethoscope,
+  Users,
+} from 'lucide-react';
+import {
   applyCzechTypography,
   CATEGORY_LABELS,
   formatCzk,
@@ -9,6 +25,7 @@ import {
   type Client,
   type ModuleId,
   type Patient,
+  type PatientCategory,
   type Practice,
   type PracticeModuleFlags,
   type User,
@@ -29,10 +46,14 @@ import {
   Field,
   Input,
   LoginCard,
-  Modal,
+  PageHeader,
   PatientQrCard,
   Select,
   SidebarLayout,
+  SlideoutDrawer,
+  StatCard,
+  TableToolbar,
+  UnderlineTabs,
   type NavItem,
   type VetTheme,
 } from '@vet360/ui';
@@ -72,10 +93,18 @@ export const App: React.FC = () => {
   const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
 
+  const [clientSearch, setClientSearch] = useState('');
+  const [clientTypeFilter, setClientTypeFilter] = useState<'ALL' | 'person' | 'company' | 'farm'>('ALL');
+  const [patientSearch, setPatientSearch] = useState('');
+  const [patientCategoryFilter, setPatientCategoryFilter] = useState<'ALL' | PatientCategory>('ALL');
+  const [catalogTab, setCatalogTab] = useState<'practice' | 'uskvbl'>('practice');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [settingsSection, setSettingsSection] = useState<'modules' | 'backup' | 'security'>('modules');
+
   const [uskvblQuery, setUskvblQuery] = useState('');
   const [uskvblResults, setUskvblResults] = useState<any[]>([]);
-  const [clientModalOpen, setClientModalOpen] = useState(false);
-  const [patientModalOpen, setPatientModalOpen] = useState(false);
+  const [clientDrawerOpen, setClientDrawerOpen] = useState(false);
+  const [patientDrawerOpen, setPatientDrawerOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
   const online = useOnlineStatus();
@@ -170,7 +199,8 @@ export const App: React.FC = () => {
     const content =
       kind === 'html' ? res.prohlizecHtml : JSON.stringify(res.payload, null, 2);
     const mime = kind === 'html' ? 'text/html;charset=utf-8' : 'application/json;charset=utf-8';
-    const filename = kind === 'html' ? 'prohlizec.html' : `vet360-zaloha-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename =
+      kind === 'html' ? 'prohlizec.html' : `vet360-zaloha-${new Date().toISOString().slice(0, 10)}.json`;
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -203,23 +233,71 @@ export const App: React.FC = () => {
   }
 
   const navItems: NavItem[] = [
-    { id: 'dashboard', label: 'Přehled dne' },
-    ...(modules.M01 ? [{ id: 'm01', label: 'Klinické návštěvy' }] : []),
-    ...(modules.M02 ? [{ id: 'm02', label: 'Kalendáře & Trasy' }] : []),
-    ...(modules.M03 ? [{ id: 'm03', label: 'Sklad léčiv & Auto' }] : []),
-    ...(modules.M04 ? [{ id: 'm04', label: 'Doklady & EET 2.0' }] : []),
-    ...(modules.M11 ? [{ id: 'm11', label: 'AI asistent' }] : []),
-    { id: 'clients', label: 'Klienti a farmy', badge: clients.length },
-    { id: 'patients', label: 'Katalog zvířat', badge: patients.length },
-    { id: 'catalog', label: 'Ceník & ÚSKVBL', badge: catalog.length },
-    { id: 'settings', label: 'Moduly & Záloha' },
+    { id: 'dashboard', label: 'Přehled dne', icon: <Home size={19} strokeWidth={1.6} /> },
+    { id: 'clients', label: 'Klienti', badge: clients.length, icon: <Users size={19} strokeWidth={1.6} /> },
+    { id: 'patients', label: 'Zvířata', badge: patients.length, icon: <PawPrint size={19} strokeWidth={1.6} /> },
+    ...(modules.M01
+      ? [{ id: 'm01', label: 'Návštěvy', icon: <Stethoscope size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M02
+      ? [{ id: 'm02', label: 'Kalendář & Trasy', icon: <Calendar size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M03
+      ? [{ id: 'm03', label: 'Sklad léčiv', icon: <Package size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M04
+      ? [{ id: 'm04', label: 'Doklady & EET', icon: <Receipt size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M11
+      ? [{ id: 'm11', label: 'AI asistent', icon: <Sparkles size={19} strokeWidth={1.6} /> }]
+      : []),
+    { id: 'catalog', label: 'Ceník & ÚSKVBL', icon: <BookOpen size={19} strokeWidth={1.6} /> },
+    {
+      id: 'settings',
+      label: 'Nastavení',
+      icon: <Settings size={19} strokeWidth={1.6} />,
+      section: 'bottom',
+    },
   ];
 
   const clientMap = new Map(clients.map((c) => [c.id, c]));
+  const alertsCount = calendar.filter((e) => e.status === 'alert').length;
+  const activeModulesCount = Object.values(modules).filter(Boolean).length;
+
+  const filteredClients = clients.filter((c) => {
+    if (clientTypeFilter !== 'ALL' && c.type !== clientTypeFilter) return false;
+    if (!clientSearch.trim()) return true;
+    const q = clientSearch.toLowerCase();
+    return (
+      c.displayName.toLowerCase().includes(q) ||
+      c.billingAddress.city.toLowerCase().includes(q) ||
+      c.phone.toLowerCase().includes(q) ||
+      (c.ico ?? '').includes(q)
+    );
+  });
+
+  const filteredPatients = patients.filter((p) => {
+    if (patientCategoryFilter !== 'ALL' && p.category !== patientCategoryFilter) return false;
+    if (!patientSearch.trim()) return true;
+    const q = patientSearch.toLowerCase();
+    const owner = clientMap.get(p.clientId)?.displayName.toLowerCase() ?? '';
+    return (
+      p.name.toLowerCase().includes(q) ||
+      p.uid.toLowerCase().includes(q) ||
+      p.speciesName.toLowerCase().includes(q) ||
+      owner.includes(q)
+    );
+  });
+
+  const filteredCatalog = catalog.filter((i) => {
+    if (!catalogSearch.trim()) return true;
+    const q = catalogSearch.toLowerCase();
+    return i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q);
+  });
 
   return (
     <SidebarLayout
-      appTitle="Vet360 Desktop"
+      appTitle="Vet360"
       practiceName={practice?.name ?? 'Veterinární praxe'}
       userName={user.fullName}
       navItems={navItems}
@@ -233,35 +311,130 @@ export const App: React.FC = () => {
       onLogout={handleLogout}
     >
       {tab === 'dashboard' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
-            <Card>
-              <div style={{ fontSize: '0.82em', color: 'var(--vet-text-muted)' }}>Klienti a farmy</div>
-              <div className="tabular-nums" style={{ fontSize: '1.9em', fontWeight: 800 }}>
-                {clients.length}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+          <PageHeader
+            title={`Dobrý den, ${user.fullName}`}
+            subtitle={applyCzechTypography(
+              `Aktivní přehled praxe ${practice?.name ?? ''}. Dnešní kalendář, hlídání lhůt a rychlé akce.`
+            )}
+            actions={
+              <>
+                {modules.M02 && (
+                  <Button variant="secondary" onClick={() => setTab('m02')}>
+                    <Calendar size={16} /> Otevřít kalendář
+                  </Button>
+                )}
+                {modules.M01 && (
+                  <Button onClick={() => setTab('m01')}>
+                    <Plus size={16} /> Nová návštěva
+                  </Button>
+                )}
+              </>
+            }
+          />
+
+          {alertsCount > 0 && (
+            <Card tone="cream">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 16,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <div
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      background: 'var(--vet-warning-soft)',
+                      color: 'var(--vet-warning)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ShieldAlert size={20} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 15 }}>
+                      {applyCzechTypography(
+                        `Dnes máte ${alertsCount} aktivních hlídacích upozornění (expirace šarží, ochranné lhůty, STK).`
+                      )}
+                    </div>
+                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                      Všechny vrstvy jsou sloučené v přehledu níže a připravené k vyřízení.
+                    </div>
+                  </div>
+                </div>
+                {modules.M02 && (
+                  <Button variant="tertiary" onClick={() => setTab('m02')}>
+                    Zobrazit detail <ArrowRight size={15} />
+                  </Button>
+                )}
               </div>
             </Card>
-            <Card>
-              <div style={{ fontSize: '0.82em', color: 'var(--vet-text-muted)' }}>Evidovaná zvířata / skupiny</div>
-              <div className="tabular-nums" style={{ fontSize: '1.9em', fontWeight: 800 }}>
-                {patients.length}
-              </div>
-            </Card>
-            <Card>
-              <div style={{ fontSize: '0.82em', color: 'var(--vet-text-muted)' }}>Hlídací události dne</div>
-              <div className="tabular-nums" style={{ fontSize: '1.9em', fontWeight: 800, color: 'var(--vet-warning)' }}>
-                {calendar.filter((e) => e.status === 'alert').length}
-              </div>
-            </Card>
-            <Card>
-              <div style={{ fontSize: '0.82em', color: 'var(--vet-text-muted)' }}>Aktivní moduly</div>
-              <div className="tabular-nums" style={{ fontSize: '1.9em', fontWeight: 800, color: 'var(--vet-accent)' }}>
-                {Object.values(modules).filter(Boolean).length} / 13
-              </div>
-            </Card>
+          )}
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 20,
+            }}
+          >
+            <StatCard
+              label="Klienti a farmy"
+              value={clients.length}
+              hint="Jednotlivci, stáje i zemědělská hospodářství"
+              icon={<Users size={17} />}
+              onClick={() => setTab('clients')}
+            />
+            <StatCard
+              label="Katalog zvířat"
+              value={patients.length}
+              hint="Individuální karty s QR kódem a skupinové chovy"
+              icon={<PawPrint size={17} />}
+              onClick={() => setTab('patients')}
+            />
+            <StatCard
+              label="Hlídání dne"
+              value={alertsCount}
+              hint="Expirace léčiv, lhůty masa/mléka a legislativa"
+              icon={<Calendar size={17} />}
+              onClick={() => setTab('m02')}
+            />
+            <StatCard
+              label="Aktivní moduly"
+              value={`${activeModulesCount} / 13`}
+              hint="Přizpůsobitelná stavebnice praxe"
+              icon={<Settings size={17} />}
+              onClick={() => setTab('settings')}
+            />
           </div>
 
-          <Card title="Hlídání a události dne (kalendářové vrstvy)">
+          <section>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 14,
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600 }}>
+                Události a hlídání dne
+              </h2>
+              {modules.M02 && (
+                <Button variant="tertiary" size="sm" onClick={() => setTab('m02')}>
+                  Celý kalendář & trasa <ArrowRight size={14} />
+                </Button>
+              )}
+            </div>
             <DataTable
               rows={calendar}
               rowKey={(e) => e.id}
@@ -269,16 +442,18 @@ export const App: React.FC = () => {
                 {
                   key: 'layer',
                   header: 'Vrstva',
-                  render: (e) => <Badge tone={e.status === 'alert' ? 'warning' : 'info'}>{e.layer}</Badge>,
+                  render: (e) => (
+                    <Badge tone={e.status === 'alert' ? 'warning' : 'info'}>{e.layer}</Badge>
+                  ),
                 },
                 {
                   key: 'title',
                   header: 'Událost',
                   render: (e) => (
                     <div>
-                      <strong>{applyCzechTypography(e.title)}</strong>
+                      <div style={{ fontWeight: 600 }}>{applyCzechTypography(e.title)}</div>
                       {e.description && (
-                        <div style={{ fontSize: '0.84em', color: 'var(--vet-text-muted)' }}>
+                        <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
                           {applyCzechTypography(e.description)}
                         </div>
                       )}
@@ -303,7 +478,7 @@ export const App: React.FC = () => {
                 },
               ]}
             />
-          </Card>
+          </section>
         </div>
       )}
 
@@ -323,13 +498,37 @@ export const App: React.FC = () => {
       {tab === 'm11' && modules.M11 && <AiAssistantWorkspace api={api} patients={patients} />}
 
       {tab === 'clients' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h1 style={{ margin: 0, fontSize: '1.3em' }}>Klienti, stáje a farmy</h1>
-            <Button onClick={() => setClientModalOpen(true)}>+ Nový klient</Button>
-          </div>
+        <div>
+          <PageHeader
+            title="Klienti a farmy"
+            count={clients.length}
+            subtitle="Správa majitelů zvířat, stájí a hospodářství včetně přímého napojení na ARES 2."
+            actions={
+              <Button onClick={() => setClientDrawerOpen(true)}>
+                <Plus size={16} /> Nový klient
+              </Button>
+            }
+          />
+          <TableToolbar
+            countText={`Zobrazeno ${filteredClients.length} z ${clients.length} klientů`}
+            searchValue={clientSearch}
+            onSearchChange={setClientSearch}
+            searchPlaceholder="Hledat jméno, obec, telefon, IČO…"
+            right={
+              <Select
+                value={clientTypeFilter}
+                onChange={(e) => setClientTypeFilter(e.target.value as any)}
+                style={{ width: 190, height: 36, borderRadius: 12, fontSize: 14 }}
+              >
+                <option value="ALL">Všechny typy</option>
+                <option value="person">Fyzická osoba</option>
+                <option value="company">Firma / Stáj</option>
+                <option value="farm">Farma (ÚEHz)</option>
+              </Select>
+            }
+          />
           <DataTable
-            rows={clients}
+            rows={filteredClients}
             rowKey={(c) => c.id}
             columns={[
               {
@@ -337,23 +536,31 @@ export const App: React.FC = () => {
                 header: 'Název / Jméno',
                 render: (c) => (
                   <div>
-                    <strong>{c.displayName}</strong>
+                    <div style={{ fontWeight: 600 }}>{c.displayName}</div>
                     {c.arrivalNote && (
-                      <div style={{ fontSize: '0.82em', color: 'var(--vet-text-muted)' }}>
+                      <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
                         {applyCzechTypography(c.arrivalNote)}
                       </div>
                     )}
                   </div>
                 ),
               },
-              { key: 'type', header: 'Typ', render: (c) => <Badge>{c.type}</Badge> },
+              {
+                key: 'type',
+                header: 'Typ',
+                render: (c) => (
+                  <Badge tone={c.type === 'farm' ? 'info' : 'neutral'}>
+                    {c.type === 'person' ? 'Osoba' : c.type === 'company' ? 'Firma / Stáj' : 'Farma'}
+                  </Badge>
+                ),
+              },
               {
                 key: 'ids',
                 header: 'IČO / Hospodářství',
                 numeric: true,
                 render: (c) => c.farmNumber || c.ico || '—',
               },
-              { key: 'city', header: 'Obec', render: (c) => c.billingAddress.city },
+              { key: 'city', header: 'Obec', render: (c) => c.billingAddress.city || '—' },
               { key: 'phone', header: 'Telefon', numeric: true, render: (c) => c.phone },
             ]}
           />
@@ -361,31 +568,64 @@ export const App: React.FC = () => {
       )}
 
       {tab === 'patients' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h1 style={{ margin: 0, fontSize: '1.3em' }}>Katalog zvířat a skupin</h1>
-            <Button onClick={() => setPatientModalOpen(true)}>+ Nový pacient</Button>
-          </div>
-          {selectedPatient && (
-            <PatientQrCard
-              patient={selectedPatient}
-              ownerName={clientMap.get(selectedPatient.clientId)?.displayName}
-              onPrint={() => window.print()}
-            />
-          )}
+        <div>
+          <PageHeader
+            title="Katalog zvířat"
+            count={patients.length}
+            subtitle="Kliknutím na řádek zobrazíte kartu zvířete s QR kódem a taxonomií ITIS."
+            actions={
+              <Button onClick={() => setPatientDrawerOpen(true)}>
+                <Plus size={16} /> Nový pacient
+              </Button>
+            }
+          />
+
+          <UnderlineTabs
+            activeId={patientCategoryFilter}
+            onChange={(id) => setPatientCategoryFilter(id as 'ALL' | PatientCategory)}
+            tabs={[
+              { id: 'ALL', label: 'Vše', count: patients.length },
+              ...(
+                [
+                  ['COMPANION', 'Domácí zvířata'],
+                  ['EQUINE', 'Koně'],
+                  ['LIVESTOCK', 'Hospodářská'],
+                  ['EXOTIC', 'Exotická'],
+                  ['WILDLIFE', 'Divoká'],
+                ] as Array<readonly [PatientCategory, string]>
+              ).map(([cat, shortLabel]) => ({
+                id: cat,
+                label: shortLabel,
+                count: patients.filter((p) => p.category === cat).length,
+              })),
+            ]}
+          />
+
+          <TableToolbar
+            countText={`Zobrazeno ${filteredPatients.length} pacientů`}
+            searchValue={patientSearch}
+            onSearchChange={setPatientSearch}
+            searchPlaceholder="Hledat jméno, UID, druh nebo majitele…"
+          />
+
           <DataTable
-            rows={patients}
+            rows={filteredPatients}
             rowKey={(p) => p.id}
             onRowClick={(p) => setSelectedPatient(p)}
             columns={[
-              { key: 'uid', header: 'Interní UID', numeric: true, render: (p) => <strong>{p.uid}</strong> },
+              {
+                key: 'uid',
+                header: 'Interní UID',
+                numeric: true,
+                render: (p) => <span style={{ fontWeight: 600 }}>{p.uid}</span>,
+              },
               {
                 key: 'name',
                 header: 'Pacient / Druh',
                 render: (p) => (
                   <div>
-                    <strong>{p.name}</strong>
-                    <div style={{ fontSize: '0.82em', color: 'var(--vet-text-muted)' }}>
+                    <div style={{ fontWeight: 600 }}>{p.name}</div>
+                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
                       {p.speciesName} {p.latinName ? `(${p.latinName})` : ''}
                     </div>
                   </div>
@@ -398,7 +638,7 @@ export const App: React.FC = () => {
               },
               {
                 key: 'food',
-                header: 'Potravinové',
+                header: 'Režim léčiv',
                 render: (p) =>
                   p.isFoodProducing ? (
                     <Badge tone="warning">Potravinové</Badge>
@@ -417,159 +657,317 @@ export const App: React.FC = () => {
       )}
 
       {tab === 'catalog' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <Card title="Vyhledání v oficiálním českém registru veterinárních léčiv ÚSKVBL">
-            <form onSubmit={handleSearchUskvbl} style={{ display: 'flex', gap: 10 }}>
-              <Input
-                placeholder="Zadejte název léku, účinnou látku nebo reg. číslo (např. Melox, Buscopan, Amox)…"
-                value={uskvblQuery}
-                onChange={(e) => setUskvblQuery(e.target.value)}
-              />
-              <Button type="submit">Hledat v ÚSKVBL</Button>
-            </form>
-            {uskvblResults.length > 0 && (
-              <div style={{ marginTop: 14 }}>
-                <DataTable
-                  rows={uskvblResults}
-                  rowKey={(r) => r.preparationId}
-                  columns={[
-                    {
-                      key: 'name',
-                      header: 'Přípravek ÚSKVBL',
-                      render: (r) => (
-                        <div>
-                          <strong>{r.name}</strong>
-                          <div style={{ fontSize: '0.8em', color: 'var(--vet-text-muted)' }}>
-                            {r.substances.join(', ')} · Reg: {r.registrationNumber ?? '—'}
-                          </div>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'species',
-                      header: 'Cílové druhy',
-                      render: (r) => r.targetSpecies.slice(0, 4).join(', ') || '—',
-                    },
-                    {
-                      key: 'status',
-                      header: 'Stav',
-                      render: (r) =>
-                        r.cancelledInfo ? (
-                          <Badge tone="danger">{r.cancelledInfo}</Badge>
-                        ) : (
-                          <Badge tone="success">Aktivní v ÚSKVBL</Badge>
-                        ),
-                    },
-                  ]}
-                />
-              </div>
-            )}
-          </Card>
+        <div>
+          <PageHeader
+            title="Ceník & Registr léčiv ÚSKVBL"
+            subtitle="Oddělený ceník výkonů, výjezdného a léčiv + lokální vyhledávání v českém registru ÚSKVBL."
+          />
 
-          <Card title="Ceník praxe (odděleně výjezd, výkony, materiál a léčiva)">
-            <DataTable
-              rows={catalog}
-              rowKey={(i) => i.id}
-              columns={[
-                { key: 'code', header: 'Kód', numeric: true, render: (i) => i.code },
-                { key: 'name', header: 'Položka', render: (i) => i.name },
-                { key: 'type', header: 'Typ', render: (i) => <Badge>{i.itemType}</Badge> },
-                {
-                  key: 'price',
-                  header: 'Cena bez DPH',
-                  numeric: true,
-                  render: (i) => formatCzk(i.unitPriceNet),
-                },
-                { key: 'vat', header: 'DPH', numeric: true, render: (i) => `${i.vatRate} %` },
-              ]}
-            />
-          </Card>
+          <UnderlineTabs
+            activeId={catalogTab}
+            onChange={(id) => setCatalogTab(id as 'practice' | 'uskvbl')}
+            tabs={[
+              { id: 'practice', label: 'Ceník praxe', count: catalog.length },
+              { id: 'uskvbl', label: 'Registr léčiv ÚSKVBL (2 269 přípravků)' },
+            ]}
+          />
+
+          {catalogTab === 'practice' && (
+            <>
+              <TableToolbar
+                countText={`Položky ceníku: ${filteredCatalog.length}`}
+                searchValue={catalogSearch}
+                onSearchChange={setCatalogSearch}
+                searchPlaceholder="Hledat kód nebo název položky…"
+              />
+              <DataTable
+                rows={filteredCatalog}
+                rowKey={(i) => i.id}
+                columns={[
+                  { key: 'code', header: 'Kód', numeric: true, render: (i) => i.code },
+                  {
+                    key: 'name',
+                    header: 'Položka',
+                    render: (i) => <span style={{ fontWeight: 600 }}>{i.name}</span>,
+                  },
+                  { key: 'type', header: 'Skupina', render: (i) => <Badge>{i.itemType}</Badge> },
+                  {
+                    key: 'price',
+                    header: 'Cena bez DPH',
+                    numeric: true,
+                    render: (i) => formatCzk(i.unitPriceNet),
+                  },
+                  { key: 'vat', header: 'DPH', numeric: true, render: (i) => `${i.vatRate} %` },
+                ]}
+              />
+            </>
+          )}
+
+          {catalogTab === 'uskvbl' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <Card
+                title="Vyhledávání v českém registru ÚSKVBL"
+                subtitle="Hledejte podle názvu přípravku, účinné látky nebo registračního čísla."
+              >
+                <form onSubmit={handleSearchUskvbl} style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 260 }}>
+                    <Input
+                      placeholder="Např. Melox, Buscopan, Amox…"
+                      value={uskvblQuery}
+                      onChange={(e) => setUskvblQuery(e.target.value)}
+                    />
+                  </div>
+                  <Button type="submit">Hledat v ÚSKVBL</Button>
+                </form>
+              </Card>
+
+              <DataTable
+                rows={uskvblResults}
+                rowKey={(r) => r.preparationId}
+                emptyText="Zadejte název léku výše a klikněte na Hledat v ÚSKVBL."
+                columns={[
+                  {
+                    key: 'name',
+                    header: 'Přípravek ÚSKVBL',
+                    render: (r) => (
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{r.name}</div>
+                        <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                          {r.substances.join(', ')} · Reg: {r.registrationNumber ?? '—'}
+                        </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'species',
+                    header: 'Cílové druhy',
+                    render: (r) => r.targetSpecies.slice(0, 4).join(', ') || '—',
+                  },
+                  {
+                    key: 'status',
+                    header: 'Stav registrace',
+                    render: (r) =>
+                      r.cancelledInfo ? (
+                        <Badge tone="danger">{r.cancelledInfo}</Badge>
+                      ) : (
+                        <Badge tone="success">Aktivní v ÚSKVBL</Badge>
+                      ),
+                  },
+                ]}
+              />
+            </div>
+          )}
         </div>
       )}
 
       {tab === 'settings' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <Card title="Záloha praxe a krizová nezávislost (Vet360 LITE)">
-            <p style={{ marginTop: 0, color: 'var(--vet-text-muted)' }}>
-              {applyCzechTypography(
-                'Stáhněte si kdykoliv kompletní data praxe v otevřeném formátu JSON nebo samostatný nouzový prohlížeč prohlizec.html, který funguje v notebooku bez internetu a bez serveru.'
-              )}
-            </p>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <Button onClick={() => handleDownloadBackup('html')}>
-                Stáhnout nouzový prohlizec.html
-              </Button>
-              <Button variant="secondary" onClick={() => handleDownloadBackup('json')}>
-                Stáhnout úplný export JSON
-              </Button>
-              <Button
-                variant="danger"
-                onClick={async () => {
-                  await api.post('/api/v1/auth/revoke-all', {});
-                  await handleLogout();
-                }}
-              >
-                Vzdáleně odhlásit všechna zařízení
-              </Button>
-            </div>
-          </Card>
+        <div>
+          <PageHeader
+            title="Nastavení praxe"
+            subtitle="Správa nezávislých modulů, zálohování Vet360 LITE a zabezpečení přihlášených zařízení."
+          />
 
-          <Card title="Stavebnice nezávislých modulů (zapnout / vypnout)">
-            <DataTable
-              rows={Object.keys(MODULE_DESCRIPTIONS) as ModuleId[]}
-              rowKey={(id) => id}
-              columns={[
-                { key: 'id', header: 'Modul', numeric: true, render: (id) => <strong>{id}</strong> },
-                {
-                  key: 'name',
-                  header: 'Název a účel',
-                  render: (id) => (
-                    <div>
-                      <strong>{MODULE_DESCRIPTIONS[id].name}</strong>
-                      <div style={{ fontSize: '0.84em', color: 'var(--vet-text-muted)' }}>
-                        {MODULE_DESCRIPTIONS[id].desc}
-                      </div>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'state',
-                  header: 'Stav',
-                  render: (id) =>
-                    modules[id] ? (
-                      <Badge tone="success">Zapnuto</Badge>
-                    ) : (
-                      <Badge tone="neutral">Vypnuto</Badge>
-                    ),
-                },
-                {
-                  key: 'action',
-                  header: 'Akce',
-                  render: (id) => (
-                    <Button
-                      variant="secondary"
-                      style={{ height: 32 }}
-                      onClick={() => handleToggleModule(id)}
-                    >
-                      {modules[id] ? 'Vypnout' : 'Zapnout'}
+          <div className="vet-settings-shell">
+            <aside className="vet-settings-nav">
+              <button
+                type="button"
+                className={`vet-settings-nav-item ${
+                  settingsSection === 'modules' ? 'vet-settings-nav-item-active' : ''
+                }`}
+                onClick={() => setSettingsSection('modules')}
+              >
+                <Settings size={17} /> Moduly praxe
+              </button>
+              <button
+                type="button"
+                className={`vet-settings-nav-item ${
+                  settingsSection === 'backup' ? 'vet-settings-nav-item-active' : ''
+                }`}
+                onClick={() => setSettingsSection('backup')}
+              >
+                <Download size={17} /> Záloha & Vet360 LITE
+              </button>
+              <button
+                type="button"
+                className={`vet-settings-nav-item ${
+                  settingsSection === 'security' ? 'vet-settings-nav-item-active' : ''
+                }`}
+                onClick={() => setSettingsSection('security')}
+              >
+                <ShieldAlert size={17} /> Zabezpečení relací
+              </button>
+            </aside>
+
+            <div>
+              {settingsSection === 'modules' && (
+                <div>
+                  <h2 style={{ margin: '0 0 8px 0', fontSize: '1.25rem', fontWeight: 600 }}>
+                    Stavebnice nezávislých modulů
+                  </h2>
+                  <p style={{ margin: '0 0 20px 0', color: 'var(--vet-text-muted)', fontSize: 14.5 }}>
+                    Zapínejte pouze funkce, které vaše praxe skutečně používá. Ostatní zůstanou skryté.
+                  </p>
+                  <DataTable
+                    rows={Object.keys(MODULE_DESCRIPTIONS) as ModuleId[]}
+                    rowKey={(id) => id}
+                    columns={[
+                      {
+                        key: 'id',
+                        header: 'Kód',
+                        numeric: true,
+                        render: (id) => <strong>{id}</strong>,
+                      },
+                      {
+                        key: 'name',
+                        header: 'Modul a účel',
+                        render: (id) => (
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{MODULE_DESCRIPTIONS[id].name}</div>
+                            <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                              {MODULE_DESCRIPTIONS[id].desc}
+                            </div>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: 'state',
+                        header: 'Stav',
+                        render: (id) =>
+                          modules[id] ? (
+                            <Badge tone="success">Zapnuto</Badge>
+                          ) : (
+                            <Badge tone="neutral">Vypnuto</Badge>
+                          ),
+                      },
+                      {
+                        key: 'action',
+                        header: 'Akce',
+                        render: (id) => (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleToggleModule(id)}
+                          >
+                            {modules[id] ? 'Vypnout' : 'Zapnout'}
+                          </Button>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              )}
+
+              {settingsSection === 'backup' && (
+                <Card
+                  tone="cream"
+                  title="Záloha praxe a krizová nezávislost (Vet360 LITE)"
+                  subtitle="Export kompletních dat v otevřených formátech bez závislosti na serveru."
+                >
+                  <p style={{ marginTop: 0, color: 'var(--vet-text-muted)', fontSize: 15 }}>
+                    {applyCzechTypography(
+                      'Stáhněte si kdykoliv kompletní data praxe v otevřeném formátu JSON nebo samostatný nouzový prohlížeč prohlizec.html, který funguje v notebooku i v terénu bez internetu.'
+                    )}
+                  </p>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 18 }}>
+                    <Button onClick={() => handleDownloadBackup('html')}>
+                      <Download size={16} /> Stáhnout prohlizec.html
                     </Button>
-                  ),
-                },
-              ]}
-            />
-          </Card>
+                    <Button variant="secondary" onClick={() => handleDownloadBackup('json')}>
+                      Stáhnout úplný export JSON
+                    </Button>
+                  </div>
+                </Card>
+              )}
+
+              {settingsSection === 'security' && (
+                <Card
+                  title="Vzdálené zneplatnění přístupu"
+                  subtitle="Krizové odhlášení ztraceného telefonu nebo tabletu v terénu."
+                >
+                  <p style={{ marginTop: 0, color: 'var(--vet-text-muted)', fontSize: 15 }}>
+                    {applyCzechTypography(
+                      'Pokud ztratíte terénní telefon nebo tablet, jedním kliknutím okamžitě ukončíte všechny aktivní relace na všech zařízeních.'
+                    )}
+                  </p>
+                  <Button
+                    variant="danger"
+                    onClick={async () => {
+                      await api.post('/api/v1/auth/revoke-all', {});
+                      await handleLogout();
+                    }}
+                  >
+                    Vzdáleně odhlásit všechna zařízení
+                  </Button>
+                </Card>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
-      <NewClientModal
-        open={clientModalOpen}
-        onClose={() => setClientModalOpen(false)}
+      <SlideoutDrawer
+        open={Boolean(selectedPatient)}
+        title={selectedPatient ? selectedPatient.name : ''}
+        subtitle={
+          selectedPatient
+            ? `${selectedPatient.speciesName}${
+                selectedPatient.latinName ? ` (${selectedPatient.latinName})` : ''
+              }`
+            : undefined
+        }
+        onClose={() => setSelectedPatient(null)}
+        footer={
+          selectedPatient && (
+            <>
+              <Button variant="tertiary" onClick={() => setSelectedPatient(null)}>
+                Zavřít
+              </Button>
+              <Button variant="secondary" onClick={() => window.print()}>
+                Vytisknout QR kartu
+              </Button>
+            </>
+          )
+        }
+      >
+        {selectedPatient && (
+          <>
+            <PatientQrCard
+              patient={selectedPatient}
+              ownerName={clientMap.get(selectedPatient.clientId)?.displayName}
+            />
+            <Card title="Identifikace a taxonomie ITIS">
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: 14.5 }}>
+                <div>
+                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Interní UID</div>
+                  <strong className="tabular-nums">{selectedPatient.uid}</strong>
+                </div>
+                <div>
+                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Kategorie</div>
+                  <strong>{CATEGORY_LABELS[selectedPatient.category]}</strong>
+                </div>
+                <div>
+                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Čeleď</div>
+                  <strong>{selectedPatient.familyName ?? '—'}</strong>
+                </div>
+                <div>
+                  <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>ITIS TSN</div>
+                  <strong className="tabular-nums">{selectedPatient.itisTsn ?? '—'}</strong>
+                </div>
+              </div>
+            </Card>
+          </>
+        )}
+      </SlideoutDrawer>
+
+      <NewClientDrawer
+        open={clientDrawerOpen}
+        onClose={() => setClientDrawerOpen(false)}
         api={api}
         onCreated={loadData}
       />
-      <NewPatientModal
-        open={patientModalOpen}
-        onClose={() => setPatientModalOpen(false)}
+      <NewPatientDrawer
+        open={patientDrawerOpen}
+        onClose={() => setPatientDrawerOpen(false)}
         clients={clients}
         api={api}
         onCreated={loadData}
@@ -578,7 +976,7 @@ export const App: React.FC = () => {
   );
 };
 
-const NewClientModal: React.FC<{
+const NewClientDrawer: React.FC<{
   open: boolean;
   onClose: () => void;
   api: ReturnType<typeof createApiClient>;
@@ -615,8 +1013,27 @@ const NewClientModal: React.FC<{
   };
 
   return (
-    <Modal open={open} title="Nový klient / chovatel" onClose={onClose}>
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <SlideoutDrawer
+      open={open}
+      title="Nový klient / chovatel"
+      subtitle="Založte majitele zvířat nebo farmu s napojením na ARES 2."
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="tertiary" onClick={onClose}>
+            Zrušit
+          </Button>
+          <Button type="submit" form="new-client-form">
+            Uložit klienta
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="new-client-form"
+        onSubmit={submit}
+        style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+      >
         <Field label="Typ subjektu">
           <Select value={type} onChange={(e) => setType(e.target.value as any)}>
             <option value="person">Fyzická osoba</option>
@@ -624,13 +1041,18 @@ const NewClientModal: React.FC<{
             <option value="farm">Farma (ÚEHz)</option>
           </Select>
         </Field>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
           <div style={{ flex: 1 }}>
-            <Field label="IČO (volitelné – načte údaje z ARES 2)">
-              <Input value={ico} onChange={(e) => setIco(e.target.value)} placeholder="8 číslic" />
+            <Field label="IČO (volitelné)" hint="8 číslic načte údaje z ARES 2">
+              <Input value={ico} onChange={(e) => setIco(e.target.value)} placeholder="12345678" />
             </Field>
           </div>
-          <Button type="button" variant="secondary" onClick={lookupAres}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={lookupAres}
+            style={{ marginBottom: 22 }}
+          >
             Načíst z ARES
           </Button>
         </div>
@@ -643,13 +1065,12 @@ const NewClientModal: React.FC<{
         <Field label="Obec">
           <Input value={city} onChange={(e) => setCity(e.target.value)} />
         </Field>
-        <Button type="submit">Uložit klienta</Button>
       </form>
-    </Modal>
+    </SlideoutDrawer>
   );
 };
 
-const NewPatientModal: React.FC<{
+const NewPatientDrawer: React.FC<{
   open: boolean;
   onClose: () => void;
   clients: Client[];
@@ -665,7 +1086,8 @@ const NewPatientModal: React.FC<{
     if (!clientId && clients[0]) setClientId(clients[0].id);
   }, [clientId, clients]);
 
-  const selectedSpecies = SPECIES_TAXONOMY.find((s) => s.code === speciesCode) ?? SPECIES_TAXONOMY[0];
+  const selectedSpecies =
+    SPECIES_TAXONOMY.find((s) => s.code === speciesCode) ?? SPECIES_TAXONOMY[0];
 
   useEffect(() => {
     setIsFoodProducing(selectedSpecies.defaultFoodProducing);
@@ -696,8 +1118,27 @@ const NewPatientModal: React.FC<{
   };
 
   return (
-    <Modal open={open} title="Nový pacient (včetně ITIS taxonomie)" onClose={onClose}>
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <SlideoutDrawer
+      open={open}
+      title="Nový pacient"
+      subtitle="Automatické vygenerování interního UID, QR karty a ITIS taxonomie."
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="tertiary" onClick={onClose}>
+            Zrušit
+          </Button>
+          <Button type="submit" form="new-patient-form">
+            Vytvořit pacienta
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="new-patient-form"
+        onSubmit={submit}
+        style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+      >
         <Field label="Majitel / Chovatel">
           <Select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
             {clients.map((c) => (
@@ -719,7 +1160,20 @@ const NewPatientModal: React.FC<{
             ))}
           </Select>
         </Field>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '12px 14px',
+            borderRadius: 12,
+            border: '1px solid var(--vet-border)',
+            background: 'var(--vet-surface-subtle)',
+            fontWeight: 500,
+            fontSize: 14.5,
+            cursor: 'pointer',
+          }}
+        >
           <input
             type="checkbox"
             checked={isFoodProducing}
@@ -727,8 +1181,7 @@ const NewPatientModal: React.FC<{
           />
           Potravinové zvíře (přísný režim léčiv a ochranných lhůt)
         </label>
-        <Button type="submit">Vytvořit pacienta a vygenerovat UID + QR</Button>
       </form>
-    </Modal>
+    </SlideoutDrawer>
   );
 };

@@ -1,71 +1,109 @@
-/* Vet360 Design Tokens: Brevo (default, airy & calm) + Stripe (compact & precise) */
+/* Vet360 Design System — Authentic Brevo UI/UX Tokens + Stripe compact mode */
 
 :root,
 [data-theme='brevo'] {
-  --vet-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --vet-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  --vet-font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --vet-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --vet-font-size-base: 15px;
-  --vet-row-height: 52px;
-  --vet-control-height: 42px;
-  --vet-radius-sm: 8px;
-  --vet-radius-md: 10px;
-  --vet-radius-lg: 14px;
-  --vet-space-card: 22px;
 
-  --vet-bg: #F7F9F8;
-  --vet-surface: #FFFFFF;
-  --vet-surface-muted: #EFF4F1;
-  --vet-border: #DCE5E0;
-  --vet-border-strong: #BFCFC7;
+  --vet-font-size-base: 16px;
+  --vet-row-height: 58px;
+  --vet-control-height: 40px;
+  --vet-radius-sm: 10px;
+  --vet-radius-md: 12px;
+  --vet-radius-lg: 16px;
+  --vet-radius-xl: 20px;
+  --vet-space-card: 24px;
 
-  --vet-text: #15201C;
-  --vet-text-muted: #4A5E56;
-  --vet-text-subtle: #697D74;
+  /* Brevo pure white canvas & charcoal neutrals */
+  --vet-bg: #ffffff;
+  --vet-surface: #ffffff;
+  --vet-surface-subtle: #fafafa;
+  --vet-surface-muted: #f5f5f5;
+  --vet-row-hover: #f0f0f0;
+  --vet-border: #e3e3e3;
+  --vet-border-strong: #cfcfcf;
 
-  --vet-accent: #0B6E4F;
-  --vet-accent-hover: #08573E;
-  --vet-accent-soft: #E6F4EE;
-  --vet-accent-text: #FFFFFF;
+  --vet-text: #1b1b1b;
+  --vet-text-muted: #696969;
+  --vet-text-subtle: #696969;
 
-  --vet-danger: #B42318;
-  --vet-danger-soft: #FEF3F2;
-  --vet-warning: #B54708;
-  --vet-warning-soft: #FFFAEB;
-  --vet-success: #067647;
-  --vet-success-soft: #ECFDF3;
-  --vet-info: #175CD3;
-  --vet-info-soft: #EFF8FF;
+  /* Brevo Mint Sidebar & Forest Brand Greens */
+  --vet-sidebar-bg: #f9fff6;
+  --vet-sidebar-hover: #e8fedf;
+  --vet-sidebar-active: #d7fec8;
+  --vet-sidebar-border: #d8efe8;
+  --vet-brand-green: #0b996f;
+  --vet-brand-green-dark: #02835c;
 
-  --vet-shadow-sm: 0 1px 2px rgba(21, 32, 28, 0.05);
-  --vet-shadow-md: 0 4px 12px rgba(21, 32, 28, 0.08);
+  /* Primary Charcoal CTA & Iris Purple Focus/Interactive */
+  --vet-accent: #1b1b1b;
+  --vet-accent-hover: #2c2c2c;
+  --vet-accent-active: #474747;
+  --vet-accent-soft: #d7fec8;
+  --vet-accent-text: #ffffff;
+
+  --vet-iris: #6358de;
+  --vet-iris-soft: #efeefc;
+  --vet-iris-border: #dbd9f7;
+
+  /* Cream Tip/Banner & Semantic Palette */
+  --vet-cream: #fffdf6;
+  --vet-cream-banner: #fffaeb;
+
+  --vet-danger: #cf1a3b;
+  --vet-danger-soft: #ffecee;
+  --vet-warning: #c2410c;
+  --vet-warning-soft: #fff4f0;
+  --vet-success: #02835c;
+  --vet-success-soft: #d8efe8;
+  --vet-info: #4b40c9;
+  --vet-info-soft: #efeefc;
+
+  --vet-backdrop: rgba(92, 109, 85, 0.4);
+  --vet-shadow-sm: 0 1px 2px rgba(28, 28, 28, 0.06);
+  --vet-shadow-md: 0 6px 20px rgba(27, 27, 27, 0.08);
+  --vet-shadow-drawer: -8px 0 32px rgba(27, 27, 27, 0.12);
 }
 
 [data-theme='stripe'] {
   --vet-font-size-base: 14px;
-  --vet-row-height: 40px;
+  --vet-row-height: 44px;
   --vet-control-height: 36px;
-  --vet-radius-sm: 4px;
-  --vet-radius-md: 6px;
-  --vet-radius-lg: 8px;
-  --vet-space-card: 16px;
+  --vet-radius-sm: 6px;
+  --vet-radius-md: 8px;
+  --vet-radius-lg: 10px;
+  --vet-radius-xl: 12px;
+  --vet-space-card: 18px;
 
-  --vet-bg: #F6F9FC;
-  --vet-surface: #FFFFFF;
-  --vet-surface-muted: #F0F4F8;
-  --vet-border: #E3E8EE;
-  --vet-border-strong: #C1C9D2;
+  --vet-bg: #f6f9fc;
+  --vet-surface: #ffffff;
+  --vet-surface-subtle: #fafbfc;
+  --vet-surface-muted: #f0f4f8;
+  --vet-row-hover: #f4f7fa;
+  --vet-border: #e3e8ee;
+  --vet-border-strong: #c1c9d2;
 
-  --vet-text: #0A2540;
+  --vet-sidebar-bg: #f6f9fc;
+  --vet-sidebar-hover: #ebf1f6;
+  --vet-sidebar-active: #e3ebf3;
+  --vet-sidebar-border: #dce4ec;
+  --vet-brand-green: #0a2540;
+  --vet-brand-green-dark: #0a2540;
+
+  --vet-text: #0a2540;
   --vet-text-muted: #425466;
   --vet-text-subtle: #697386;
 
-  --vet-accent: #0A2540;
-  --vet-accent-hover: #1A3A5C;
-  --vet-accent-soft: #EBF1F6;
-  --vet-accent-text: #FFFFFF;
+  --vet-accent: #0a2540;
+  --vet-accent-hover: #1a3a5c;
+  --vet-accent-active: #274c74;
+  --vet-accent-soft: #ebf1f6;
+  --vet-accent-text: #ffffff;
 
-  --vet-shadow-sm: 0 1px 3px rgba(10, 37, 64, 0.06);
-  --vet-shadow-md: 0 4px 12px rgba(10, 37, 64, 0.09);
+  --vet-iris: #635bff;
+  --vet-iris-soft: #f0efff;
+  --vet-iris-border: #d8d6ff;
 }
 
 * {
@@ -80,84 +118,145 @@ body {
   background: var(--vet-bg);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+.vet-heading {
+  font-family: var(--vet-font-display);
+  color: var(--vet-text);
+  letter-spacing: -0.02em;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------------- Buttons ---------------- */
 .vet-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   height: var(--vet-control-height);
-  padding: 0 16px;
-  border-radius: var(--vet-radius-md);
+  padding: 0 18px;
+  border-radius: var(--vet-radius-lg);
   font-family: inherit;
-  font-size: 0.93em;
+  font-size: 14.5px;
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
   text-decoration: none;
+  white-space: nowrap;
+}
+
+.vet-btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--vet-radius-md);
+  font-size: 13px;
 }
 
 .vet-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
   cursor: not-allowed;
 }
 
 .vet-btn-primary {
-  background: var(--vet-accent);
+  background: linear-gradient(0deg, var(--vet-accent) 0%, var(--vet-accent-hover) 100%);
   color: var(--vet-accent-text);
+  box-shadow: 0 1px 2px rgba(27, 27, 27, 0.14);
 }
 .vet-btn-primary:hover:not(:disabled) {
   background: var(--vet-accent-hover);
 }
+.vet-btn-primary:active:not(:disabled) {
+  background: var(--vet-accent-active);
+}
 
 .vet-btn-secondary {
-  background: var(--vet-surface);
+  background: linear-gradient(0deg, var(--vet-surface-subtle) 0%, var(--vet-surface) 100%);
   color: var(--vet-text);
   border-color: var(--vet-border-strong);
+  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.08);
 }
 .vet-btn-secondary:hover:not(:disabled) {
-  background: var(--vet-surface-muted);
+  background: var(--vet-iris-soft);
+  border-color: var(--vet-iris-border);
 }
 
 .vet-btn-danger {
   background: var(--vet-danger);
-  color: #FFFFFF;
+  color: #ffffff;
+}
+.vet-btn-danger:hover:not(:disabled) {
+  filter: brightness(0.94);
 }
 
-.vet-btn-ghost {
+.vet-btn-ghost,
+.vet-btn-tertiary {
   background: transparent;
-  color: var(--vet-text-muted);
+  color: var(--vet-iris);
 }
-.vet-btn-ghost:hover:not(:disabled) {
-  background: var(--vet-surface-muted);
-  color: var(--vet-text);
+.vet-btn-ghost:hover:not(:disabled),
+.vet-btn-tertiary:hover:not(:disabled) {
+  background: var(--vet-iris-soft);
 }
 
+/* ---------------- Cards ---------------- */
 .vet-card {
   background: var(--vet-surface);
   border: 1px solid var(--vet-border);
   border-radius: var(--vet-radius-lg);
   padding: var(--vet-space-card);
-  box-shadow: var(--vet-shadow-sm);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
+.vet-card-cream {
+  background: var(--vet-cream);
+  border-color: #ece6d2;
+}
+
+.vet-card-mint {
+  background: var(--vet-sidebar-bg);
+  border-color: var(--vet-sidebar-border);
+}
+
+.vet-stat-card {
+  background: var(--vet-surface);
+  border: 1px solid var(--vet-border);
+  border-radius: var(--vet-radius-lg);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.vet-stat-card-clickable {
+  cursor: pointer;
+}
+.vet-stat-card-clickable:hover {
+  border-color: var(--vet-iris-border);
+  background: var(--vet-surface-subtle);
+}
+
+/* ---------------- Form Inputs ---------------- */
 .vet-input,
 .vet-select,
 .vet-textarea {
   width: 100%;
   background: var(--vet-surface);
   color: var(--vet-text);
-  border: 1px solid var(--vet-border-strong);
-  border-radius: var(--vet-radius-md);
-  padding: 8px 12px;
+  border: 1px solid var(--vet-border);
+  border-radius: var(--vet-radius-lg);
+  padding: 8px 14px;
   font-family: inherit;
-  font-size: 0.95em;
+  font-size: 15px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .vet-input,
@@ -165,14 +264,46 @@ body {
   height: var(--vet-control-height);
 }
 
+.vet-input:hover,
+.vet-select:hover,
+.vet-textarea:hover {
+  border-color: var(--vet-text-muted);
+}
+
 .vet-input:focus,
 .vet-select:focus,
 .vet-textarea:focus {
-  outline: 2px solid var(--vet-accent);
-  outline-offset: 1px;
-  border-color: var(--vet-accent);
+  outline: none;
+  border-color: var(--vet-iris);
+  box-shadow: inset 0 0 0 1px var(--vet-iris);
 }
 
+/* Search bar input */
+.vet-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: clamp(280px, 30vw, 380px);
+  max-width: 100%;
+}
+
+.vet-search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--vet-text-muted);
+  pointer-events: none;
+  display: inline-flex;
+}
+
+.vet-search-input {
+  height: 36px;
+  padding-left: 36px;
+  padding-right: 12px;
+  border-radius: var(--vet-radius-md);
+  font-size: 14px;
+}
+
+/* ---------------- Tables ---------------- */
 .vet-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -188,40 +319,46 @@ body {
 }
 
 .vet-table th {
-  font-size: 0.8em;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  height: 54px;
+  font-size: 13.5px;
+  font-weight: 500;
   color: var(--vet-text-muted);
-  background: var(--vet-surface-muted);
-  padding: 10px 14px;
+  background: var(--vet-surface);
+  padding: 0 20px;
   border-bottom: 1px solid var(--vet-border);
   white-space: nowrap;
 }
 
 .vet-table td {
   height: var(--vet-row-height);
-  padding: 10px 14px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--vet-border);
   vertical-align: middle;
+  font-size: 15px;
 }
 
 .vet-table tr:last-child td {
   border-bottom: none;
 }
 
-.vet-table tbody tr:hover {
-  background: var(--vet-bg);
+.vet-table tbody tr {
+  transition: background-color 110ms ease;
 }
 
+.vet-table tbody tr:hover {
+  background: var(--vet-row-hover);
+}
+
+/* ---------------- Badges ---------------- */
 .vet-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.8em;
-  font-weight: 600;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
   white-space: nowrap;
 }
 
@@ -246,11 +383,216 @@ body {
   color: var(--vet-info);
 }
 
+/* ---------------- Brevo Underline Tabs ---------------- */
+.vet-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  border-bottom: 1px solid var(--vet-border);
+  margin-bottom: 24px;
+}
+
+.vet-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 2px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--vet-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.vet-tab-btn:hover {
+  color: var(--vet-text);
+}
+
+.vet-tab-btn-active {
+  color: var(--vet-text);
+  font-weight: 600;
+  border-bottom-color: var(--vet-iris);
+}
+
+/* ---------------- Brevo Sidebar Shell ---------------- */
+.vet-sidebar {
+  width: 232px;
+  flex-shrink: 0;
+  background: var(--vet-sidebar-bg);
+  border-right: 2px solid var(--vet-sidebar-border);
+  border-bottom: 2px solid var(--vet-sidebar-border);
+  border-bottom-right-radius: 32px;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  transition: width 180ms ease;
+  z-index: 30;
+}
+
+.vet-sidebar-collapsed {
+  width: 72px;
+}
+
+.vet-sidebar-top {
+  height: 56px;
+  background: var(--vet-sidebar-hover);
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--vet-sidebar-border);
+}
+
+.vet-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 44px;
+  margin: 0 10px;
+  padding: 0 12px;
+  border-radius: var(--vet-radius-lg);
+  border: none;
+  background: transparent;
+  color: var(--vet-text);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 400;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 120ms ease, font-weight 120ms ease;
+}
+
+.vet-nav-item:hover {
+  background: var(--vet-sidebar-hover);
+}
+
+.vet-nav-item-active {
+  background: var(--vet-sidebar-active);
+  font-weight: 600;
+}
+
+.vet-sidebar-divider {
+  height: 2px;
+  background: var(--vet-sidebar-border);
+  margin: 10px 14px;
+}
+
+/* ---------------- Brevo Slideout Drawer ---------------- */
+.vet-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--vet-backdrop);
+  display: flex;
+  justify-content: flex-end;
+  z-index: 1000;
+}
+
+.vet-drawer-panel {
+  height: 100vh;
+  background: var(--vet-surface);
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--vet-shadow-drawer);
+}
+
+.vet-drawer-header {
+  min-height: 88px;
+  background: var(--vet-sidebar-active);
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--vet-sidebar-border);
+}
+
+.vet-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.vet-drawer-footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--vet-border);
+  background: var(--vet-surface);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---------------- Brevo Settings 2-Column Shell ---------------- */
+.vet-settings-shell {
+  display: grid;
+  grid-template-columns: 228px 1fr;
+  gap: 32px;
+  align-items: start;
+}
+
+.vet-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vet-settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--vet-radius-md);
+  border: none;
+  background: transparent;
+  color: var(--vet-text-muted);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.vet-settings-nav-item:hover {
+  background: var(--vet-surface-muted);
+  color: var(--vet-text);
+}
+
+.vet-settings-nav-item-active {
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .vet-settings-shell {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
   }
   body {
-    background: #FFFFFF;
+    background: #ffffff;
   }
 }
