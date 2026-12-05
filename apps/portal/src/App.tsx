@@ -122,6 +122,38 @@ export const App: React.FC = () => {
     setNewBreed('');
   };
 
+  const loadPortalSpeciesOptions = useCallback(
+    async (q: string) => {
+      const res = await api.get<{ items: SpeciesTaxonomyEntry[] }>(
+        `/api/v1/taxonomy/species?category=${newCategory}&q=${encodeURIComponent(q)}&limit=35`
+      );
+      return res.items.map((s) => ({
+        value: s.czechName,
+        label: s.czechName,
+        subtitle: s.latinName,
+        badge: s.subGroup,
+        meta: s,
+      }));
+    },
+    [api, newCategory]
+  );
+
+  const portalSpeciesCode = matchedPortalTaxonomy?.code ?? '';
+
+  const loadPortalBreedOptions = useCallback(
+    async (q: string) => {
+      if (!portalSpeciesCode) return [];
+      const res = await api.get<{ items: string[] }>(
+        `/api/v1/taxonomy/breeds?speciesCode=${encodeURIComponent(portalSpeciesCode)}&q=${encodeURIComponent(q)}&limit=40`
+      );
+      return res.items.map((b) => ({
+        value: b,
+        label: b,
+      }));
+    },
+    [api, portalSpeciesCode]
+  );
+
   const handlePrefillAnimal = async (e: React.FormEvent) => {
     e.preventDefault();
     const sp = matchedPortalTaxonomy;
@@ -398,6 +430,8 @@ export const App: React.FC = () => {
                 badge: s.subGroup,
                 meta: s,
               }))}
+              loadOptions={loadPortalSpeciesOptions}
+              minQueryLength={0}
               allowCreate
               createLabel="Přidat vlastní druh"
               placeholder="Vyberte nebo napište druh…"
@@ -414,6 +448,8 @@ export const App: React.FC = () => {
                 value: b,
                 label: b,
               }))}
+              loadOptions={portalSpeciesCode ? loadPortalBreedOptions : undefined}
+              minQueryLength={0}
               allowCreate
               createLabel="Přidat plemeno"
               placeholder="Nepovinné"

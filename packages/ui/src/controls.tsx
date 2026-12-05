@@ -521,6 +521,7 @@ export const AutocompleteInput: React.FC<{
   required?: boolean;
   disabled?: boolean;
   debounceMs?: number;
+  minQueryLength?: number;
   className?: string;
   style?: React.CSSProperties;
 }> = ({
@@ -538,6 +539,7 @@ export const AutocompleteInput: React.FC<{
   required,
   disabled,
   debounceMs = 180,
+  minQueryLength = 2,
   className = '',
   style,
 }) => {
@@ -578,17 +580,17 @@ export const AutocompleteInput: React.FC<{
   }, [allStaticOptions, value]);
 
   const displayedOptions = useMemo(() => {
-    if (!loadOptions || value.trim().length < 2) return localFiltered;
+    if (!loadOptions || value.trim().length < minQueryLength) return localFiltered;
     const seen = new Set<string>();
     const merged: AutocompleteOption[] = [];
-    for (const item of [...asyncOptions, ...localFiltered]) {
+    for (const item of [...localFiltered, ...asyncOptions]) {
       const k = normalizeSearch(item.value);
       if (seen.has(k)) continue;
       seen.add(k);
       merged.push(item);
     }
     return merged;
-  }, [asyncOptions, loadOptions, localFiltered, value]);
+  }, [asyncOptions, loadOptions, localFiltered, minQueryLength, value]);
 
   const hasExactMatch = useMemo(() => {
     const q = normalizeSearch(value.trim());
@@ -599,9 +601,15 @@ export const AutocompleteInput: React.FC<{
   }, [displayedOptions, value]);
 
   useEffect(() => {
+    reqIdRef.current += 1;
+    setAsyncOptions([]);
+    setLoading(false);
+  }, [loadOptions]);
+
+  useEffect(() => {
     if (!open || !loadOptions) return;
     const trimmed = value.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.length < minQueryLength) {
       setAsyncOptions([]);
       setLoading(false);
       return;
@@ -625,7 +633,7 @@ export const AutocompleteInput: React.FC<{
       }
     }, debounceMs);
     return () => window.clearTimeout(timer);
-  }, [debounceMs, loadOptions, open, value]);
+  }, [debounceMs, loadOptions, minQueryLength, open, value]);
 
   const updateCoords = () => {
     if (!inputRef.current) return;
