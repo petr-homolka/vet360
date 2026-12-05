@@ -1,5 +1,6 @@
-import React from 'react';
-import { Search } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Mic, MicOff, Search, Sparkles, Wand2 } from 'lucide-react';
+import { cleanDictatedCzechText, useDictationConfig } from './dictation.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'tertiary';
 export type ButtonSize = 'md' | 'sm';
@@ -117,11 +118,272 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({
 
 export { AutocompleteInput, Select, Switch, type AutocompleteOption } from './controls.js';
 
-export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = ({
+export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  dictation?: boolean;
+  fieldHint?: string;
+}
+
+const AI_MODE_STORAGE_KEY = 'vet360:dictation-use-ai';
+
+export const Textarea: React.FC<TextareaProps> = ({
   className = '',
+  style,
   rows = 4,
+  value,
+  defaultValue,
+  onChange,
+  disabled,
+  dictation = true,
+  fieldHint,
   ...props
-}) => <textarea rows={rows} className={`vet-textarea ${className}`.trim()} {...props} />;
+}) => {
+  const { aiEnabled, onAiPolish } = useDictationConfig();
+  const [uncontrolledVal, setUncontrolledVal] = useState(() =>
+    defaultValue !== undefined ? String(defaultValue) : ''
+  );
+  const [isRecording, setIsRecording] = useState(false);
+  const [interimText, setInterimText] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [polishing, setPolishing] = useState(false);
+  const [useAi, setUseAi] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(AI_MODE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const recognitionRef = useRef<any>(null);
+  const valueRef = useRef('');
+
+  const currentVal = value !== undefined ? String(value) : uncontrolledVal;
+  valueRef.current = currentVal;
+
+  const emitChange = (nextVal: string) => {
+    if (value === undefined) setUncontrolledVal(nextVal);
+    onChange?.({ target: { value: nextVal } } as React.ChangeEvent<HTMLTextAreaElement>);
+  };
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore cleanup error
+      }
+    };
+  }, []);
+
+  const toggleAiMode = (nextAi: boolean) => {
+    setUseAi(nextAi);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(AI_MODE_STORAGE_KEY, nextAi ? 'true' : 'false');
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleToggleRecording = () => {
+    if (disabled) return;
+    setNotice(null);
+
+    if (isRecording) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      setIsRecording(false);
+      setInterimText('');
+      return;
+    }
+
+    const SpeechRec =
+      typeof window !== 'undefined'
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null;
+
+    if (!SpeechRec) {
+      setNotice('Hlasový přepis podporuje Chrome / Edge (nebo diktujte z klávesnice).');
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'cs-CZ';
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      rec.onresult = (event: any) => {
+        let finalChunk = '';
+        let interimChunk = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0]?.transcript ?? '';
+          if (event.results[i].isFinal) {
+            finalChunk += transcript;
+          } else {
+            interimChunk += transcript;
+          }
+        }
+        setInterimText(interimChunk.trim());
+        if (finalChunk.trim()) {
+          const cleaned = cleanDictatedCzechText(finalChunk.trim());
+          const prev = valueRef.current;
+          const sep = prev && !/[\s\n]$/.test(prev) ? ' ' : '';
+          emitChange(`${prev}${sep}${cleaned}`);
+        }
+      };
+
+      rec.onerror = (event: any) => {
+        setIsRecording(false);
+        setInterimText('');
+        if (event?.error === 'not-allowed') {
+          setNotice('Přístup k mikrofonu nebyl povolen v prohlížeči.');
+        } else if (event?.error !== 'aborted') {
+          setNotice('Rozpoznávání řeči se zastavilo.');
+        }
+      };
+
+      rec.onend = () => {
+        setIsRecording(false);
+        setInterimText('');
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+      setIsRecording(true);
+    } catch {
+      setNotice('Nepodařilo se spustit mikrofon.');
+      setIsRecording(false);
+    }
+  };
+
+  const handlePolish = async () => {
+    if (!currentVal.trim() || polishing) return;
+    setNotice(null);
+
+    if (aiEnabled && useAi && onAiPolish) {
+      setPolishing(true);
+      try {
+        const res = await onAiPolish(currentVal, fieldHint);
+        if (res.text) {
+          emitChange(res.text);
+        }
+      } catch {
+        emitChange(cleanDictatedCzechText(currentVal));
+        setNotice('AI nedostupné – upraveno lokálně bez AI.');
+      } finally {
+        setPolishing(false);
+      }
+      return;
+    }
+
+    emitChange(cleanDictatedCzechText(currentVal));
+  };
+
+  if (!dictation) {
+    return (
+      <textarea
+        rows={rows}
+        value={value}
+        defaultValue={defaultValue}
+        onChange={onChange}
+        disabled={disabled}
+        className={`vet-textarea ${className}`.trim()}
+        style={style}
+        {...props}
+      />
+    );
+  }
+
+  return (
+    <div className="vet-textarea-box">
+      <textarea
+        rows={rows}
+        value={currentVal}
+        disabled={disabled}
+        onChange={(e) => {
+          if (value === undefined) setUncontrolledVal(e.target.value);
+          onChange?.(e);
+        }}
+        className={`vet-textarea vet-textarea-inner ${className}`.trim()}
+        style={style}
+        {...props}
+      />
+      <div className="vet-textarea-toolbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={handleToggleRecording}
+            className={`vet-dictate-btn ${isRecording ? 'vet-dictate-btn-recording' : ''}`}
+            title={isRecording ? 'Zastavit diktování' : 'Diktovat text hlasem (cs-CZ)'}
+          >
+            {isRecording ? <MicOff size={14} /> : <Mic size={14} />}
+            <span>{isRecording ? 'Zastavit' : 'Diktovat'}</span>
+          </button>
+          {interimText && (
+            <span className="vet-dictate-status" title={interimText}>
+              „{interimText}…“
+            </span>
+          )}
+          {!interimText && notice && (
+            <span className="vet-dictate-status" title={notice}>
+              {notice}
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {aiEnabled && (
+            <div className="vet-ai-mode-pill" role="group" aria-label="Režim úpravy diktátu">
+              <button
+                type="button"
+                aria-pressed={!useAi}
+                onClick={() => toggleAiMode(false)}
+              >
+                Bez AI
+              </button>
+              <button
+                type="button"
+                aria-pressed={useAi}
+                onClick={() => toggleAiMode(true)}
+              >
+                S AI
+              </button>
+            </div>
+          )}
+
+          {currentVal.trim().length > 0 && (
+            <button
+              type="button"
+              disabled={disabled || polishing}
+              onClick={handlePolish}
+              className="vet-dictate-btn"
+              title={
+                aiEnabled && useAi
+                  ? 'Uhladit nadiktovaný text pomocí AI asistenta'
+                  : 'Vyčistit diktát lokálně bez AI (tečky, čárky, °C, velká písmena)'
+              }
+            >
+              {aiEnabled && useAi ? <Sparkles size={13} /> : <Wand2 size={13} />}
+              <span>
+                {polishing
+                  ? 'Upravuji…'
+                  : aiEnabled && useAi
+                    ? 'Uhladit s AI'
+                    : 'Upravit text'}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const PageHeader: React.FC<{
   title: string;

@@ -45,6 +45,7 @@ import {
   Card,
   createApiClient,
   DataTable,
+  DictationProvider,
   Field,
   formatCalendarLayer,
   formatCatalogItemType,
@@ -306,6 +307,16 @@ export const App: React.FC = () => {
   });
 
   return (
+    <DictationProvider
+      aiEnabled={Boolean(modules.M11)}
+      onAiPolish={async (text, fieldLabel) => {
+        const res = await api.post<{ polishedText: string; source?: string }>(
+          '/api/v1/m11/polish-text',
+          { text, fieldLabel }
+        );
+        return { text: res.polishedText, source: res.source };
+      }}
+    >
     <SidebarLayout
       appTitle="Vet360"
       practiceName={practice?.name ?? 'Veterinární praxe'}
@@ -1053,6 +1064,7 @@ export const App: React.FC = () => {
         onCreateClient={() => setClientDrawerOpen(true)}
       />
     </SidebarLayout>
+    </DictationProvider>
   );
 };
 

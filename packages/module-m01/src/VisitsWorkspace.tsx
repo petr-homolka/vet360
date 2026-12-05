@@ -556,6 +556,7 @@ export const VisitsWorkspace: React.FC<{
             <Textarea
               rows={4}
               style={{ minHeight: 112 }}
+              fieldHint="Anamnéza"
               value={anamnesis}
               onChange={(e) => setAnamnesis(e.target.value)}
               placeholder="Průběh obtíží…"
@@ -566,6 +567,7 @@ export const VisitsWorkspace: React.FC<{
             <Textarea
               rows={5}
               style={{ minHeight: 140 }}
+              fieldHint="Klinický nález"
               value={clinicalFindings}
               onChange={(e) => setClinicalFindings(e.target.value)}
               placeholder="Teplota, vyšetření, ošetření…"
@@ -737,6 +739,7 @@ export const VisitsWorkspace: React.FC<{
             <Textarea
               rows={4}
               style={{ minHeight: 130 }}
+              fieldHint="Pokyny pro majitele zvířete"
               value={clientInstructions}
               onChange={(e) => {
                 setClientInstructions(e.target.value);
@@ -750,6 +753,7 @@ export const VisitsWorkspace: React.FC<{
             <Textarea
               rows={3}
               style={{ minHeight: 100 }}
+              fieldHint="Soukromá poznámka lékařky"
               value={privateNotes}
               onChange={(e) => setPrivateNotes(e.target.value)}
               placeholder="Pouze pro praxi…"
