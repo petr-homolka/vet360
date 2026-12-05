@@ -311,6 +311,7 @@ export const InventoryWorkspace: React.FC<{
         >
           <Field label="Přípravek" required>
             <AutocompleteInput
+              listKey="m03-medicines"
               value={medName}
               onChange={setMedName}
               loadOptions={async (q): Promise<AutocompleteOption[]> => {
@@ -354,7 +355,12 @@ export const InventoryWorkspace: React.FC<{
                 onChange={(e) => setQty(e.target.value)}
                 required
               />
-              <Select value={unit} onChange={(e) => setUnit(e.target.value)}>
+              <Select
+                allowCreate
+                listKey="m03-stock-units"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+              >
                 <option value="ml">ml</option>
                 <option value="ks">ks</option>
                 <option value="bal">bal</option>

@@ -30,7 +30,8 @@ export const BillingWorkspace: React.FC<{
   clients: Client[];
   patients: Patient[];
   catalog: CatalogItem[];
-}> = ({ api, clients, patients, catalog }) => {
+  onCreateClient?: () => void;
+}> = ({ api, clients, patients, catalog, onCreateClient }) => {
   const [docs, setDocs] = useState<BillingDocument[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<BillingDocument | null>(null);
   const [issueOpen, setIssueOpen] = useState(false);
@@ -249,6 +250,8 @@ export const BillingWorkspace: React.FC<{
             <Select
               searchable
               searchPlaceholder="Hledat klienta…"
+              createActionLabel="Přidat klienta"
+              onCreateAction={onCreateClient}
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
             >
@@ -261,6 +264,8 @@ export const BillingWorkspace: React.FC<{
           </Field>
           <Field label="Úhrada">
             <Select
+              allowCreate
+              listKey="m04-payment-methods"
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
             >

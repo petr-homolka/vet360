@@ -20,9 +20,11 @@ Větev `main` je ponechána čistě s dokumentací (`vetdokumentace.md` v2.8) a 
 - [x] **`feat/ui-brevo-polish` → sloučeno do `dev`** (Vlastní naskinované komponenty `Select`, český kalendář `DatePicker`, `checkbox`, tenké posuvníky, pevné šířky filtrů a vyhledávání, vyšší víceřádková pole, jednoznačné popisky dávkování a kompletní počeštění stavů, vrstev a typů položek)
 - [x] **`feat/ui-brevo-exact` → sloučeno do `dev`** (Přesná shoda pravého panelu s Brevo `Create a task`: čisté bílé tělo bez šedých podboxů a nápověd, `10px` zaoblení vstupů, 68px zelená hlavička bez rámečku kolem křížku, zavírání výhradně přes `ESC` / `Zrušit` / `×` / uložení – nikdy klikem vedle, vyhledávání bez diakritiky uvnitř výběru pacientů/klientů/položek, Brevo `Switch` přepínače pro anestezii a medikaci a strukturované dávkování s jednotkovým dropdownem místo ručního psaní)
 - [x] **`feat/ui-autocomplete-prefill` → sloučeno do `dev`** (Univerzální komponenta `AutocompleteInput` pro diagnózy, léčiva z ÚSKVBL, skladový příjem, obce a blokaci volna + automatické předvyplnění dávky, frekvence, délky, termínu kontroly, šablony i pokynů podle druhu zvířete a léčiva)
+- [x] **`feat/ui-extensible-lists` → sloučeno do `dev`** (Okamžitý křížek `×` pro vymazání a změnu volby v každém našeptávači a volitelných výběrech + ukotvené tlačítko `+ Přidat` na spodku všech číselníků a výběrů s trvalým uložením vlastních položek, aby měla veterinární lékařka vždy plnou rozhodovací pravomoc)
 
-## Trvalé UX pravidlo (Našeptávač)
+## Trvalé UX pravidlo (Našeptávač a rozšiřitelné číselníky)
 - **Kdekoli v celém systému Vet360 je možné vybírat ze známého seznamu** (registr ÚSKVBL, seznam diagnóz, seznam klientů, pacientů, druhů zvířat, ceník, šablony rad, obce, časté důvody), **vždy se použije `AutocompleteInput` (našeptávač s možností vlastního textu) nebo `Select` s vyhledáváním (`searchable`)** – nikdy holé textové pole nebo dlouhý nevyhledávatelný dropdown.
+- **Všechny našeptávače a vybrané seznamy musí mít vpravo křížek (`×`) pro rychlé zrušení volby** a **na konci každého seznamu musí být `+ Přidat`**, protože číselníky nesmějí být konečné a veterinární lékařka musí mít vždy poslední slovo.
 - [ ] **Další připravené moduly pro příští iteraci:** `feat/m05-mailorder` (zásilkový výdej), `feat/m06-comms` (SMS/E-mail připomínky), `feat/m08-labs` (laboratoře), `feat/m09-registries` (CEP/ÚEHz/CITES), `feat/m10-hospitalization`, `feat/m12-analytics`, `feat/m13-team`
 
 ## Rychlé spuštění lokálně (po přepnutí na větev `dev`)
