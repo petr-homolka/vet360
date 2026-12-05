@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Inbox, X } from 'lucide-react';
 import QRCode from 'qrcode';
 
@@ -190,6 +190,14 @@ export const Modal: React.FC<{
   );
 };
 
+const DRAWER_WIDTH_STORAGE_KEY = 'vet360_drawer_width';
+
+function clampDrawerWidth(raw: number, minWidth: number, maxWidth: number): number {
+  const viewportCap =
+    typeof window !== 'undefined' ? Math.max(minWidth, window.innerWidth - 48) : maxWidth;
+  return Math.round(Math.min(Math.max(raw, minWidth), Math.min(maxWidth, viewportCap)));
+}
+
 export const SlideoutDrawer: React.FC<{
   open: boolean;
   title: string;
@@ -197,13 +205,43 @@ export const SlideoutDrawer: React.FC<{
   onClose: () => void;
   footer?: React.ReactNode;
   width?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  resizable?: boolean;
   children: React.ReactNode;
-}> = ({ open, title, onClose, footer, width = 480, children }) => {
+}> = ({
+  open,
+  title,
+  onClose,
+  footer,
+  width = 480,
+  minWidth = 420,
+  maxWidth = 1280,
+  resizable = true,
+  children,
+}) => {
+  const [panelWidth, setPanelWidth] = useState<number>(() => {
+    if (typeof window !== 'undefined' && resizable) {
+      try {
+        const saved = Number(window.localStorage.getItem(DRAWER_WIDTH_STORAGE_KEY));
+        if (Number.isFinite(saved) && saved >= minWidth) {
+          return clampDrawerWidth(saved, minWidth, maxWidth);
+        }
+      } catch {
+        // ignore storage error
+      }
+    }
+    return clampDrawerWidth(width, minWidth, maxWidth);
+  });
+  const [resizing, setResizing] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (document.querySelector('.vet-popover-menu, .vet-datepicker-popover')) {
+        if (
+          document.querySelector('.vet-popover-menu, .vet-datepicker-popover, .vet-slash-menu')
+        ) {
           return;
         }
         onClose();
@@ -213,13 +251,79 @@ export const SlideoutDrawer: React.FC<{
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open) return;
+    setPanelWidth((prev) => clampDrawerWidth(prev || width, minWidth, maxWidth));
+  }, [open, width, minWidth, maxWidth]);
+
+  const startResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!resizable) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setResizing(true);
+      const prevCursor = document.body.style.cursor;
+      const prevSelect = document.body.style.userSelect;
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      let latest = panelWidth;
+
+      const handleMove = (ev: PointerEvent) => {
+        latest = clampDrawerWidth(window.innerWidth - ev.clientX, minWidth, maxWidth);
+        setPanelWidth(latest);
+      };
+      const handleUp = () => {
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleUp);
+        window.removeEventListener('pointercancel', handleUp);
+        document.body.style.cursor = prevCursor;
+        document.body.style.userSelect = prevSelect;
+        setResizing(false);
+        try {
+          window.localStorage.setItem(DRAWER_WIDTH_STORAGE_KEY, String(latest));
+        } catch {
+          // ignore
+        }
+      };
+
+      window.addEventListener('pointermove', handleMove);
+      window.addEventListener('pointerup', handleUp);
+      window.addEventListener('pointercancel', handleUp);
+    },
+    [maxWidth, minWidth, panelWidth, resizable]
+  );
+
+  const resetWidth = useCallback(() => {
+    if (!resizable) return;
+    const next = clampDrawerWidth(width, minWidth, maxWidth);
+    setPanelWidth(next);
+    try {
+      window.localStorage.removeItem(DRAWER_WIDTH_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }, [maxWidth, minWidth, resizable, width]);
+
   if (!open) return null;
   return (
     <div className="vet-drawer-backdrop" role="dialog" aria-modal="true">
       <div
         className="vet-drawer-panel"
-        style={{ width: `min(100vw, ${width}px)` }}
+        style={{ width: `min(100vw, ${panelWidth}px)` }}
       >
+        {resizable && (
+          <div
+            className={`vet-drawer-resize-handle ${
+              resizing ? 'vet-drawer-resize-handle-active' : ''
+            }`}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Změnit šířku panelu tažením myší (dvojklik vrátí výchozí)"
+            title="Táhnout myší pro změnu šířky (dvojklik pro výchozí)"
+            onPointerDown={startResize}
+            onDoubleClick={resetWidth}
+          />
+        )}
         <div className="vet-drawer-header">
           <h2
             style={{
