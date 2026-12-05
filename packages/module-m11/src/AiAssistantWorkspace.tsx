@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import type { Patient } from '@vet360/shared-domain';
 import {
   Badge,
@@ -6,8 +7,10 @@ import {
   Card,
   DataTable,
   Field,
+  PageHeader,
   Select,
   Textarea,
+  UnderlineTabs,
   type createApiClient,
 } from '@vet360/ui';
 import type {
@@ -21,6 +24,8 @@ export const AiAssistantWorkspace: React.FC<{
   api: ReturnType<typeof createApiClient>;
   patients: Patient[];
 }> = ({ api, patients }) => {
+  const [subTab, setSubTab] = useState<'dictation' | 'intake' | 'external' | 'advice'>('dictation');
+
   const [dictation, setDictation] = useState(
     'Vyšetření klisny Bety, mírná kolika, teplota 38,1, podáno 10 ml Buscopanu, šarže 25B14, výjezdné pásmo 2.'
   );
@@ -69,38 +74,80 @@ export const AiAssistantWorkspace: React.FC<{
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <Card title="1. Diktování průběhu návštěvy (vyžaduje kontrolu lékařky)">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Field label="Nadiktovaný přepis nebo poznámka">
-            <Textarea rows={3} value={dictation} onChange={(e) => setDictation(e.target.value)} />
-          </Field>
-          <div>
-            <Button onClick={handleExtractDictation}>Vytěžit strukturovaný návrh</Button>
-          </div>
-          {extracted && (
-            <div style={{ padding: 12, borderRadius: 10, background: 'var(--vet-surface-muted)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <Badge tone="info">Zdroj: {extracted.source}</Badge>
-              <div><strong>Nález:</strong> {extracted.clinicalFindings}</div>
-              <div><strong>Diagnóza:</strong> {extracted.diagnosisText}</div>
-              <div><strong>Terapie:</strong> {extracted.therapySummary}</div>
-              <div><strong>Šarže / Výjezd:</strong> {extracted.suggestedBatchNumber ?? '—'} · {extracted.suggestedVisitFeeCode}</div>
-              {extracted.warnings.map((w, idx) => (
-                <Badge key={idx} tone="warning">{w}</Badge>
-              ))}
-            </div>
-          )}
-        </div>
-      </Card>
+    <div>
+      <PageHeader
+        title="AI asistent"
+        subtitle="Volitelný a kdykoli vypínatelný modul M11. Každý návrh vyžaduje potvrzení lékařky."
+      />
 
-      <Card title="2. AI příjem léků vyfocením krabičky nebo dodacího listu (napojeno na ÚSKVBL)">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Field label="Naskenovaný text krabičky / dodacího listu nebo nahraná fotka">
-            <Textarea rows={3} value={intakeText} onChange={(e) => setIntakeText(e.target.value)} />
-          </Field>
-          <div>
-            <Button onClick={handleScanIntake}>Rozpoznat přípravky, šarže a expirace</Button>
+      <UnderlineTabs
+        activeId={subTab}
+        onChange={(id) => setSubTab(id as any)}
+        tabs={[
+          { id: 'dictation', label: 'Diktování návštěvy' },
+          { id: 'intake', label: 'AI příjem z krabičky / dodáku' },
+          { id: 'external', label: 'Import cizí zprávy' },
+          { id: 'advice', label: 'Klinická doporučení' },
+        ]}
+      />
+
+      {subTab === 'dictation' && (
+        <Card
+          title="Diktování průběhu návštěvy"
+          subtitle="Převod hlasového přepisu na strukturovaný SOAP záznam, šarži a pásmo výjezdného."
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Field label="Nadiktovaný přepis nebo poznámka">
+              <Textarea rows={4} value={dictation} onChange={(e) => setDictation(e.target.value)} />
+            </Field>
+            <div>
+              <Button onClick={handleExtractDictation}>
+                <Sparkles size={15} /> Vytěžit strukturovaný návrh
+              </Button>
+            </div>
+            {extracted && (
+              <Card tone="mint">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14.5 }}>
+                  <div>
+                    <Badge tone="info">Zdroj: {extracted.source}</Badge>
+                  </div>
+                  <div><strong>Nález:</strong> {extracted.clinicalFindings}</div>
+                  <div><strong>Diagnóza:</strong> {extracted.diagnosisText}</div>
+                  <div><strong>Terapie:</strong> {extracted.therapySummary}</div>
+                  <div>
+                    <strong>Šarže / Výjezd:</strong> {extracted.suggestedBatchNumber ?? '—'} ·{' '}
+                    {extracted.suggestedVisitFeeCode}
+                  </div>
+                  {extracted.warnings.map((w, idx) => (
+                    <Badge key={idx} tone="warning">
+                      {w}
+                    </Badge>
+                  ))}
+                </div>
+              </Card>
+            )}
           </div>
+        </Card>
+      )}
+
+      {subTab === 'intake' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <Card
+            title="AI příjem léků z krabičky nebo dodacího listu"
+            subtitle="Automatické párování na český registr ÚSKVBL."
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <Field label="Text krabičky / dodacího listu">
+                <Textarea rows={4} value={intakeText} onChange={(e) => setIntakeText(e.target.value)} />
+              </Field>
+              <div>
+                <Button onClick={handleScanIntake}>
+                  <Sparkles size={15} /> Rozpoznat přípravky, šarže a expirace
+                </Button>
+              </div>
+            </div>
+          </Card>
+
           {intakeItems.length > 0 && (
             <DataTable
               rows={intakeItems}
@@ -115,53 +162,88 @@ export const AiAssistantWorkspace: React.FC<{
             />
           )}
         </div>
-      </Card>
+      )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-        <Card title="3. AI import cizí zprávy z jiné kliniky">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <Textarea
-              rows={3}
-              value={extText}
-              onChange={(e) => setExtText(e.target.value)}
-              placeholder="Vložte text nebo zprávu z cizí ordinace (např. alergie na penicilin, diabetes)…"
-            />
-            <Button variant="secondary" onClick={handleIngestExternal}>
-              Standardizovat do karty pacienta
-            </Button>
+      {subTab === 'external' && (
+        <Card
+          title="Import cizí zprávy z jiné kliniky"
+          subtitle="Vytěžení alergií a chronických diagnóz do karty pacienta."
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Field label="Text zprávy">
+              <Textarea
+                rows={4}
+                value={extText}
+                onChange={(e) => setExtText(e.target.value)}
+                placeholder="Vložte text nebo zprávu z cizí ordinace (např. alergie na penicilin, diabetes)…"
+              />
+            </Field>
+            <div>
+              <Button variant="secondary" onClick={handleIngestExternal}>
+                Standardizovat do karty pacienta
+              </Button>
+            </div>
             {extResult && (
-              <div style={{ fontSize: '0.9em' }}>
-                <div><strong>Alergie:</strong> {extResult.extractedAllergies.join(', ') || 'Žádné'}</div>
-                <div><strong>Chronické:</strong> {extResult.chronicConditions.join(', ') || 'Žádné'}</div>
-              </div>
+              <Card tone="cream">
+                <div style={{ fontSize: 14.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div>
+                    <strong>Alergie:</strong> {extResult.extractedAllergies.join(', ') || 'Žádné'}
+                  </div>
+                  <div>
+                    <strong>Chronické potíže:</strong>{' '}
+                    {extResult.chronicConditions.join(', ') || 'Žádné'}
+                  </div>
+                </div>
+              </Card>
             )}
           </div>
         </Card>
+      )}
 
-        <Card title="4. Klinická doporučení se skutečnými zdroji">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <Select value={patientId} onChange={(e) => setPatientId(e.target.value)}>
-              {patients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.speciesName})
-                </option>
-              ))}
-            </Select>
-            <Button variant="secondary" onClick={handleClinicalAdvice}>
-              Získat odborné podněty
-            </Button>
-            {advice && (
-              <div style={{ fontSize: '0.88em', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {advice.speciesSafetyAlerts.map((a, i) => (
-                  <Badge key={i} tone="danger">{a}</Badge>
+      {subTab === 'advice' && (
+        <Card
+          title="Klinická doporučení se skutečnými zdroji"
+          subtitle="Druhově specifická upozornění a diferenciální diagnostika."
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Field label="Pacient">
+              <Select value={patientId} onChange={(e) => setPatientId(e.target.value)}>
+                {patients.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.speciesName})
+                  </option>
                 ))}
-                <div><strong>Diferenciální diagnózy:</strong> {advice.differentialDiagnoses.join(' · ')}</div>
-                <div><strong>Zdroje:</strong> {advice.references.map((r) => r.title).join('; ')}</div>
-              </div>
+              </Select>
+            </Field>
+            <div>
+              <Button variant="secondary" onClick={handleClinicalAdvice}>
+                Získat odborné podněty
+              </Button>
+            </div>
+            {advice && (
+              <Card tone="mint">
+                <div style={{ fontSize: 14.5, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {advice.speciesSafetyAlerts.map((a, i) => (
+                      <Badge key={i} tone="danger">
+                        {a}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div>
+                    <strong>Diferenciální diagnózy:</strong>{' '}
+                    {advice.differentialDiagnoses.join(' · ')}
+                  </div>
+                  <div>
+                    <strong>Odborné zdroje:</strong>{' '}
+                    {advice.references.map((r) => r.title).join('; ')}
+                  </div>
+                </div>
+              </Card>
             )}
           </div>
         </Card>
-      </div>
+      )}
     </div>
   );
 };

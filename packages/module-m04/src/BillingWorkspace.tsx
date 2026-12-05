@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Download, Plus } from 'lucide-react';
 import {
   formatCzk,
   type CatalogItem,
@@ -12,9 +13,11 @@ import {
   DataTable,
   Field,
   Input,
-  Modal,
+  PageHeader,
   QrCodeSvg,
   Select,
+  SlideoutDrawer,
+  TableToolbar,
   type createApiClient,
 } from '@vet360/ui';
 import type { BillingDocument, DocumentType, PaymentMethod } from './types.js';
@@ -27,6 +30,9 @@ export const BillingWorkspace: React.FC<{
 }> = ({ api, clients, patients, catalog }) => {
   const [docs, setDocs] = useState<BillingDocument[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<BillingDocument | null>(null);
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [search, setSearch] = useState('');
+
   const [clientId, setClientId] = useState(clients[0]?.id ?? '');
   const [patientId, setPatientId] = useState(patients[0]?.id ?? '');
   const [docType, setDocType] = useState<DocumentType>('receipt');
@@ -77,6 +83,7 @@ export const BillingWorkspace: React.FC<{
       ],
     });
     setNotice(`Vystaven doklad ${res.document.docNumber} (${formatCzk(res.document.totalGross)}).`);
+    setIssueOpen(false);
     setSelectedDoc(res.document);
     await loadDocs();
   };
@@ -94,16 +101,139 @@ export const BillingWorkspace: React.FC<{
     URL.revokeObjectURL(url);
   };
 
+  const filteredDocs = docs.filter((d) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    const client = (clientMap.get(d.clientId) ?? '').toLowerCase();
+    return (
+      d.docNumber.toLowerCase().includes(q) ||
+      d.variableSymbol.toLowerCase().includes(q) ||
+      client.includes(q)
+    );
+  });
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div>
+      <PageHeader
+        title="Doklady & EET 2.0"
+        count={docs.length}
+        subtitle="Účtenky, faktury se SPAYD QR platbou, EET 2.0 evidence a export pro účetní."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => handleDownloadExport('csv')}>
+              <Download size={15} /> CSV
+            </Button>
+            <Button variant="secondary" onClick={() => handleDownloadExport('pohoda')}>
+              <Download size={15} /> Pohoda XML
+            </Button>
+            <Button onClick={() => setIssueOpen(true)}>
+              <Plus size={16} /> Vystavit doklad
+            </Button>
+          </>
+        }
+      />
+
       {notice && (
-        <div className="vet-badge vet-badge-success" style={{ borderRadius: 10, padding: 10 }}>
-          {notice}
+        <div style={{ marginBottom: 18 }}>
+          <Card tone="mint">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 600, color: 'var(--vet-success)' }}>{notice}</span>
+              <Button variant="tertiary" size="sm" onClick={() => setNotice(null)}>
+                Skrýt
+              </Button>
+            </div>
+          </Card>
         </div>
       )}
 
-      <Card title="Vystavit účtenku nebo fakturu (SPAYD QR + EET 2.0)">
-        <form onSubmit={handleIssue} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, alignItems: 'end' }}>
+      <TableToolbar
+        countText={`Zobrazeno ${filteredDocs.length} dokladů · kliknutím zobrazíte SPAYD QR platbu`}
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Hledat číslo dokladu, VS nebo klienta…"
+      />
+
+      <DataTable
+        rows={filteredDocs}
+        rowKey={(d) => d.id}
+        onRowClick={(d) => setSelectedDoc(d)}
+        columns={[
+          {
+            key: 'num',
+            header: 'Číslo dokladu',
+            numeric: true,
+            render: (d) => <strong>{d.docNumber}</strong>,
+          },
+          {
+            key: 'client',
+            header: 'Klient',
+            render: (d) => clientMap.get(d.clientId) ?? d.clientId,
+          },
+          { key: 'vs', header: 'VS', numeric: true, render: (d) => d.variableSymbol },
+          {
+            key: 'total',
+            header: 'Celkem s DPH',
+            numeric: true,
+            render: (d) => <strong>{formatCzk(d.totalGross)}</strong>,
+          },
+          {
+            key: 'eet',
+            header: 'EET 2.0',
+            render: (d) => (
+              <Badge
+                tone={
+                  d.eetStatus === 'sent'
+                    ? 'success'
+                    : d.eetStatus === 'pending'
+                      ? 'warning'
+                      : 'neutral'
+                }
+              >
+                {d.eetStatus === 'sent'
+                  ? 'Odesláno'
+                  : d.eetStatus === 'skipped_non_contact'
+                    ? 'Převod (mimo EET)'
+                    : d.eetStatus}
+              </Badge>
+            ),
+          },
+          {
+            key: 'bank',
+            header: 'Úhrada / Banka',
+            render: (d) => (
+              <Badge tone={d.bankMatchStatus === 'unmatched' ? 'warning' : 'success'}>
+                {d.bankMatchStatus === 'unmatched'
+                  ? 'Čeká na úhradu'
+                  : d.bankMatchStatus === 'matched'
+                    ? 'Spárováno z banky'
+                    : 'Uhrazeno na místě'}
+              </Badge>
+            ),
+          },
+        ]}
+      />
+
+      <SlideoutDrawer
+        open={issueOpen}
+        title="Vystavit účtenku nebo fakturu"
+        subtitle="Automatické vygenerování SPAYD QR kódu a zatřídění podle pravidel EET 2.0."
+        onClose={() => setIssueOpen(false)}
+        footer={
+          <>
+            <Button type="button" variant="tertiary" onClick={() => setIssueOpen(false)}>
+              Zrušit
+            </Button>
+            <Button type="submit" form="m04-issue-form">
+              Vystavit doklad
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="m04-issue-form"
+          onSubmit={handleIssue}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
           <Field label="Typ dokladu">
             <Select value={docType} onChange={(e) => setDocType(e.target.value as DocumentType)}>
               <option value="receipt">Pokladní účtenka</option>
@@ -120,7 +250,10 @@ export const BillingWorkspace: React.FC<{
             </Select>
           </Field>
           <Field label="Způsob úhrady">
-            <Select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
+            <Select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+            >
               <option value="qr">QR platba u lékařky (EET 2.0)</option>
               <option value="cash">Hotovost (EET 2.0)</option>
               <option value="card">Terminál / karta (EET 2.0)</option>
@@ -139,91 +272,41 @@ export const BillingWorkspace: React.FC<{
           <Field label="Množství">
             <Input type="number" step="0.5" value={qty} onChange={(e) => setQty(e.target.value)} />
           </Field>
-          <Button type="submit">Vystavit doklad</Button>
         </form>
-      </Card>
+      </SlideoutDrawer>
 
-      <Card
-        title="Přehled dokladů, EET 2.0 a bankovního párování"
-        action={
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button variant="secondary" style={{ height: 34 }} onClick={() => handleDownloadExport('csv')}>
-              Export CSV
-            </Button>
-            <Button variant="secondary" style={{ height: 34 }} onClick={() => handleDownloadExport('pohoda')}>
-              Export Pohoda XML
-            </Button>
-          </div>
-        }
-      >
-        <DataTable
-          rows={docs}
-          rowKey={(d) => d.id}
-          onRowClick={(d) => setSelectedDoc(d)}
-          columns={[
-            { key: 'num', header: 'Číslo dokladu', numeric: true, render: (d) => <strong>{d.docNumber}</strong> },
-            { key: 'client', header: 'Klient', render: (d) => clientMap.get(d.clientId) ?? d.clientId },
-            { key: 'vs', header: 'VS', numeric: true, render: (d) => d.variableSymbol },
-            { key: 'total', header: 'Celkem s DPH', numeric: true, render: (d) => formatCzk(d.totalGross) },
-            {
-              key: 'eet',
-              header: 'EET 2.0',
-              render: (d) => (
-                <Badge
-                  tone={
-                    d.eetStatus === 'sent'
-                      ? 'success'
-                      : d.eetStatus === 'pending'
-                        ? 'warning'
-                        : 'neutral'
-                  }
-                >
-                  {d.eetStatus === 'sent'
-                    ? 'Odesláno'
-                    : d.eetStatus === 'skipped_non_contact'
-                      ? 'Převod (mimo EET)'
-                      : d.eetStatus}
-                </Badge>
-              ),
-            },
-            {
-              key: 'bank',
-              header: 'Úhrada / Banka',
-              render: (d) => (
-                <Badge tone={d.bankMatchStatus === 'unmatched' ? 'warning' : 'success'}>
-                  {d.bankMatchStatus === 'unmatched'
-                    ? 'Čeká na úhradu'
-                    : d.bankMatchStatus === 'matched'
-                      ? 'Spárováno z banky'
-                      : 'Uhrazeno na místě'}
-                </Badge>
-              ),
-            },
-          ]}
-        />
-      </Card>
-
-      <Modal
+      <SlideoutDrawer
         open={Boolean(selectedDoc)}
         title={selectedDoc ? `Doklad ${selectedDoc.docNumber}` : ''}
+        subtitle={
+          selectedDoc ? clientMap.get(selectedDoc.clientId) ?? selectedDoc.clientId : ''
+        }
+        width={520}
         onClose={() => setSelectedDoc(null)}
+        footer={
+          <Button variant="tertiary" onClick={() => setSelectedDoc(null)}>
+            Zavřít
+          </Button>
+        }
       >
         {selectedDoc && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-              <QrCodeSvg value={selectedDoc.spaydQr} size={132} />
-              <div>
-                <div style={{ fontSize: '0.82em', color: 'var(--vet-text-muted)' }}>
-                  QR PLATBA (SPAYD) · VS {selectedDoc.variableSymbol}
-                </div>
-                <div className="tabular-nums" style={{ fontSize: '1.4em', fontWeight: 800 }}>
-                  {formatCzk(selectedDoc.totalGross)}
-                </div>
-                <div style={{ fontSize: '0.86em', color: 'var(--vet-text-muted)', marginTop: 4 }}>
-                  EET 2.0: {selectedDoc.eetReceiptId ?? selectedDoc.eetStatus}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <Card tone="mint">
+              <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
+                <QrCodeSvg value={selectedDoc.spaydQr} size={132} />
+                <div>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--vet-brand-green-dark)' }}>
+                    QR PLATBA (SPAYD) · VS {selectedDoc.variableSymbol}
+                  </div>
+                  <div className="tabular-nums vet-heading" style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>
+                    {formatCzk(selectedDoc.totalGross)}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 6 }}>
+                    EET 2.0: {selectedDoc.eetReceiptId ?? selectedDoc.eetStatus}
+                  </div>
                 </div>
               </div>
-            </div>
+            </Card>
             <DataTable
               rows={selectedDoc.items}
               rowKey={(i) => `${i.code}-${i.name}-${i.quantity}`}
@@ -231,12 +314,17 @@ export const BillingWorkspace: React.FC<{
                 { key: 'name', header: 'Položka', render: (i) => i.name },
                 { key: 'type', header: 'Skupina', render: (i) => <Badge>{i.itemType}</Badge> },
                 { key: 'qty', header: 'Množství', numeric: true, render: (i) => `${i.quantity} ${i.unit}` },
-                { key: 'price', header: 'Bez DPH', numeric: true, render: (i) => formatCzk(i.unitPriceNet * i.quantity) },
+                {
+                  key: 'price',
+                  header: 'Bez DPH',
+                  numeric: true,
+                  render: (i) => formatCzk(i.unitPriceNet * i.quantity),
+                },
               ]}
             />
           </div>
         )}
-      </Modal>
+      </SlideoutDrawer>
     </div>
   );
 };

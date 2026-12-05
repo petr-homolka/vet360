@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { CalendarOff, Download, Navigation } from 'lucide-react';
 import {
   applyCzechTypography,
   type CalendarEvent,
@@ -12,6 +13,9 @@ import {
   DataTable,
   Field,
   Input,
+  PageHeader,
+  SlideoutDrawer,
+  UnderlineTabs,
   type createApiClient,
 } from '@vet360/ui';
 import type {
@@ -21,13 +25,13 @@ import type {
 } from './types.js';
 
 const LAYER_LABELS: Record<CalendarLayer, string> = {
-  vet_work: '1. Můj pracovní kalendář',
-  team: '2. Kolegové a tým',
-  patient_timeline: '3. Časové osy zvířat',
-  client_portal: '4. Klientský kalendář',
-  inventory_expiry: '5. Sklad a expirace',
-  legislation: '6. Legislativa a STK',
-  mailorder: '7. Opakované zásilky',
+  vet_work: '1. Pracovní kalendář',
+  team: '2. Tým',
+  patient_timeline: '3. Zvířata',
+  client_portal: '4. Klientský portál',
+  inventory_expiry: '5. Sklad',
+  legislation: '6. Legislativa',
+  mailorder: '7. Zásilky',
   hospitalization: '8. Hospitalizace',
 };
 
@@ -40,6 +44,9 @@ export const CalendarRoutesWorkspace: React.FC<{
   const [requests, setRequests] = useState<VisitRequest[]>([]);
   const [unavailable, setUnavailable] = useState<UnavailableDate[]>([]);
   const [route, setRoute] = useState<RouteOptimizationResult | null>(null);
+  const [subTab, setSubTab] = useState<'calendar' | 'requests' | 'route' | 'unavailable'>('calendar');
+  const [blockDrawerOpen, setBlockDrawerOpen] = useState(false);
+
   const [activeLayers, setActiveLayers] = useState<Record<CalendarLayer, boolean>>({
     vet_work: true,
     team: true,
@@ -73,7 +80,11 @@ export const CalendarRoutesWorkspace: React.FC<{
 
   const handleDecision = async (id: string, status: 'approved' | 'rejected') => {
     await api.patch(`/api/v1/m02/visit-requests/${id}`, { status });
-    setNotice(status === 'approved' ? 'Žádost o výjezd byla potvrzena a zapsána do kalendáře.' : 'Žádost byla odmítnuta.');
+    setNotice(
+      status === 'approved'
+        ? 'Žádost o výjezd byla potvrzena a zapsána do kalendáře.'
+        : 'Žádost byla odmítnuta.'
+    );
     await Promise.all([loadAll(), onRefreshCore()]);
   };
 
@@ -92,6 +103,8 @@ export const CalendarRoutesWorkspace: React.FC<{
     setBlockStart('');
     setBlockEnd('');
     setBlockReason('');
+    setBlockDrawerOpen(false);
+    setNotice('Blokace nedostupnosti byla uložena.');
     await loadAll();
   };
 
@@ -109,112 +122,172 @@ export const CalendarRoutesWorkspace: React.FC<{
   const toggleLayer = (layer: CalendarLayer) =>
     setActiveLayers((prev) => ({ ...prev, [layer]: !prev[layer] }));
 
-  const alertsOfDay = calendar.filter(
-    (e) => e.status === 'alert' && activeLayers[e.layer]
-  );
-  const workGrid = calendar.filter(
-    (e) => e.status !== 'alert' && activeLayers[e.layer]
-  );
+  const alertsOfDay = calendar.filter((e) => e.status === 'alert' && activeLayers[e.layer]);
+  const workGrid = calendar.filter((e) => e.status !== 'alert' && activeLayers[e.layer]);
+  const pendingReqCount = requests.filter((r) => r.status === 'pending').length;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div>
+      <PageHeader
+        title="Kalendáře & Trasy"
+        subtitle="8 propojených vrstev kalendáře, žádosti o výjezd z portálu a OSRM optimalizace trasy."
+        actions={
+          <>
+            <Button variant="secondary" onClick={handleDownloadIcs}>
+              <Download size={16} /> Export .ics
+            </Button>
+            <Button onClick={() => setBlockDrawerOpen(true)}>
+              <CalendarOff size={16} /> Blokovat volno
+            </Button>
+          </>
+        }
+      />
+
       {notice && (
-        <div className="vet-badge vet-badge-success" style={{ borderRadius: 10, padding: 10 }}>
-          {notice}
+        <div style={{ marginBottom: 20 }}>
+          <Card tone="mint">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 600, color: 'var(--vet-success)' }}>{notice}</span>
+              <Button variant="tertiary" size="sm" onClick={() => setNotice(null)}>
+                Skrýt
+              </Button>
+            </div>
+          </Card>
         </div>
       )}
 
-      <Card
-        title="8 propojených vrstev kalendáře"
-        action={
-          <Button variant="secondary" style={{ height: 34 }} onClick={handleDownloadIcs}>
-            Export do mobilu (.ics)
-          </Button>
-        }
-      >
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-          {(Object.keys(LAYER_LABELS) as CalendarLayer[]).map((layer) => (
-            <button
-              key={layer}
-              type="button"
-              onClick={() => toggleLayer(layer)}
-              className={`vet-btn ${activeLayers[layer] ? 'vet-btn-primary' : 'vet-btn-secondary'}`}
-              style={{ height: 32, padding: '0 10px', fontSize: '0.8em' }}
-            >
-              {LAYER_LABELS[layer]}
-            </button>
-          ))}
-        </div>
+      <UnderlineTabs
+        activeId={subTab}
+        onChange={(id) => setSubTab(id as any)}
+        tabs={[
+          { id: 'calendar', label: 'Kalendář dne', count: workGrid.length + alertsOfDay.length },
+          { id: 'requests', label: 'Žádosti o výjezd', count: pendingReqCount || undefined },
+          { id: 'route', label: 'Optimalizace trasy (OSRM)' },
+          { id: 'unavailable', label: 'Nedostupnost', count: unavailable.length },
+        ]}
+      />
 
-        {alertsOfDay.length > 0 && (
-          <div style={{ marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ fontSize: '0.82em', fontWeight: 700, color: 'var(--vet-text-muted)' }}>
-              HLÍDÁNÍ A ÚKOLY DNE (EXPIRACE, LEGISLATIVA, KONTROLY)
-            </div>
-            {alertsOfDay.map((a) => (
-              <div
-                key={a.id}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: 8,
-                  background: 'var(--vet-warning-soft)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <span>
-                  <strong>{applyCzechTypography(a.title)}</strong> — {a.description}
-                </span>
-                <Badge tone="warning">{a.layer}</Badge>
-              </div>
-            ))}
+      {subTab === 'calendar' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {(Object.keys(LAYER_LABELS) as CalendarLayer[]).map((layer) => {
+              const active = activeLayers[layer];
+              return (
+                <button
+                  key={layer}
+                  type="button"
+                  onClick={() => toggleLayer(layer)}
+                  style={{
+                    height: 34,
+                    padding: '0 12px',
+                    borderRadius: 12,
+                    border: `1px solid ${active ? 'var(--vet-iris-border)' : 'var(--vet-border)'}`,
+                    background: active ? 'var(--vet-iris-soft)' : 'var(--vet-surface)',
+                    color: active ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
+                    fontWeight: active ? 600 : 500,
+                    fontSize: 13.5,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {LAYER_LABELS[layer]}
+                </button>
+              );
+            })}
           </div>
-        )}
 
-        <DataTable
-          rows={workGrid}
-          rowKey={(e) => e.id}
-          columns={[
-            {
-              key: 'time',
-              header: 'Čas / Přejezd',
-              numeric: true,
-              render: (e) => (
-                <div>
-                  <strong>{e.startAt.slice(11, 16)}–{e.endAt.slice(11, 16)}</strong>
-                  {e.travelMinutesBefore ? (
-                    <div style={{ fontSize: '0.8em', color: 'var(--vet-text-muted)' }}>
-                      +{e.travelMinutesBefore} min cesta
+          {alertsOfDay.length > 0 && (
+            <Card tone="cream" title="Hlídání a legislativa dne">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {alertsOfDay.map((a) => (
+                  <div
+                    key={a.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      paddingBottom: 8,
+                      borderBottom: '1px solid #ece6d2',
+                    }}
+                  >
+                    <div>
+                      <strong>{applyCzechTypography(a.title)}</strong>
+                      {a.description && (
+                        <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                          {applyCzechTypography(a.description)}
+                        </div>
+                      )}
                     </div>
-                  ) : null}
-                </div>
-              ),
-            },
-            { key: 'title', header: 'Výjezd / Událost', render: (e) => applyCzechTypography(e.title) },
-            { key: 'layer', header: 'Vrstva', render: (e) => <Badge tone="info">{e.layer}</Badge> },
-            {
-              key: 'prio',
-              header: 'Priorita',
-              render: (e) => (
-                <Badge tone={e.priority === 'urgent' ? 'danger' : 'neutral'}>
-                  {e.priority === 'urgent' ? 'Akutní' : e.priority ?? 'běžná'}
-                </Badge>
-              ),
-            },
-          ]}
-        />
-      </Card>
+                    <Badge tone="warning">{a.layer}</Badge>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
-      <Card title="Schvalování žádostí o výjezd z Klientského portálu">
+          <DataTable
+            rows={workGrid}
+            rowKey={(e) => e.id}
+            columns={[
+              {
+                key: 'time',
+                header: 'Čas / Přejezd',
+                numeric: true,
+                render: (e) => (
+                  <div>
+                    <strong>
+                      {e.startAt.slice(11, 16)}–{e.endAt.slice(11, 16)}
+                    </strong>
+                    {e.travelMinutesBefore ? (
+                      <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+                        +{e.travelMinutesBefore} min cesta
+                      </div>
+                    ) : null}
+                  </div>
+                ),
+              },
+              {
+                key: 'title',
+                header: 'Výjezd / Událost',
+                render: (e) => (
+                  <span style={{ fontWeight: 600 }}>{applyCzechTypography(e.title)}</span>
+                ),
+              },
+              { key: 'layer', header: 'Vrstva', render: (e) => <Badge tone="info">{e.layer}</Badge> },
+              {
+                key: 'prio',
+                header: 'Priorita',
+                render: (e) => (
+                  <Badge tone={e.priority === 'urgent' ? 'danger' : 'neutral'}>
+                    {e.priority === 'urgent' ? 'Akutní' : e.priority ?? 'běžná'}
+                  </Badge>
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      {subTab === 'requests' && (
         <DataTable
           rows={requests}
           rowKey={(r) => r.id}
+          emptyText="Žádné žádosti o výjezd z klientského portálu."
           columns={[
             {
               key: 'prio',
               header: 'Naléhavost',
               render: (r) => (
-                <Badge tone={r.priority === 'urgent' ? 'danger' : r.priority === 'today' ? 'warning' : 'neutral'}>
+                <Badge
+                  tone={
+                    r.priority === 'urgent'
+                      ? 'danger'
+                      : r.priority === 'today'
+                        ? 'warning'
+                        : 'neutral'
+                  }
+                >
                   {r.priority === 'urgent' ? 'AKUTNÍ' : r.priority === 'today' ? 'Dnes' : 'Běžné'}
                 </Badge>
               ),
@@ -224,93 +297,148 @@ export const CalendarRoutesWorkspace: React.FC<{
               header: 'Klient & Důvod',
               render: (r) => (
                 <div>
-                  <strong>{clientMap.get(r.clientId)?.displayName ?? r.clientId}</strong>
-                  <div style={{ fontSize: '0.84em', color: 'var(--vet-text-muted)' }}>
+                  <div style={{ fontWeight: 600 }}>
+                    {clientMap.get(r.clientId)?.displayName ?? r.clientId}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
                     {applyCzechTypography(r.reason)}
                   </div>
                 </div>
               ),
             },
-            { key: 'date', header: 'Požadované datum', numeric: true, render: (r) => r.preferredDate },
+            {
+              key: 'date',
+              header: 'Požadované datum',
+              numeric: true,
+              render: (r) => r.preferredDate,
+            },
             { key: 'status', header: 'Stav', render: (r) => <Badge>{r.status}</Badge> },
             {
               key: 'actions',
               header: 'Rozhodnutí',
               render: (r) =>
                 r.status === 'pending' ? (
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <Button style={{ height: 32 }} onClick={() => handleDecision(r.id, 'approved')}>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button size="sm" onClick={() => handleDecision(r.id, 'approved')}>
                       Potvrdit
                     </Button>
-                    <Button variant="secondary" style={{ height: 32 }} onClick={() => handleDecision(r.id, 'rejected')}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleDecision(r.id, 'rejected')}
+                    >
                       Odmítnout
                     </Button>
                   </div>
                 ) : (
-                  'Vyřízeno'
+                  <span style={{ color: 'var(--vet-text-muted)' }}>Vyřízeno</span>
                 ),
             },
           ]}
         />
-      </Card>
+      )}
 
-      <Card
-        title="Optimalizace trasy výjezdů (OSRM + dělení výjezdného ve stáji)"
-        action={<Button onClick={handleOptimizeRoute}>Spočítat optimální trasu dne</Button>}
-      >
-        {route ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <Badge tone="info">Zdroj: {route.source}</Badge>
-              <Badge tone="success">Celkem: {route.totalKm} km · {route.totalMinutes} min jízdy</Badge>
+      {subTab === 'route' && (
+        <Card
+          title="Optimalizace trasy výjezdů"
+          subtitle="Výpočet pořadí zastávek (OSRM) včetně dělení výjezdného ve společné stáji."
+          action={
+            <Button onClick={handleOptimizeRoute}>
+              <Navigation size={15} /> Spočítat optimální trasu dne
+            </Button>
+          }
+        >
+          {route ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <Badge tone="info">Zdroj: {route.source}</Badge>
+                <Badge tone="success">
+                  Celkem: {route.totalKm} km · {route.totalMinutes} min jízdy
+                </Badge>
+              </div>
+              <DataTable
+                rows={route.stops}
+                rowKey={(s) => s.id}
+                columns={[
+                  { key: 'ord', header: '#', numeric: true, render: (s) => <strong>{s.order}.</strong> },
+                  { key: 'lbl', header: 'Zastávka', render: (s) => s.label },
+                  { key: 'km', header: 'Úsek (km)', numeric: true, render: (s) => `${s.distanceKmFromPrev} km` },
+                  { key: 'min', header: 'Čas', numeric: true, render: (s) => `${s.travelMinutesFromPrev} min` },
+                  {
+                    key: 'share',
+                    header: 'Podíl výjezdného',
+                    numeric: true,
+                    render: (s) => `${Math.round(s.sharedFeeFactor * 100)} %`,
+                  },
+                ]}
+              />
             </div>
-            <DataTable
-              rows={route.stops}
-              rowKey={(s) => s.id}
-              columns={[
-                { key: 'ord', header: '#', numeric: true, render: (s) => <strong>{s.order}.</strong> },
-                { key: 'lbl', header: 'Zastávka', render: (s) => s.label },
-                { key: 'km', header: 'Úsek (km)', numeric: true, render: (s) => `${s.distanceKmFromPrev} km` },
-                { key: 'min', header: 'Čas', numeric: true, render: (s) => `${s.travelMinutesFromPrev} min` },
-                {
-                  key: 'share',
-                  header: 'Podíl výjezdného',
-                  numeric: true,
-                  render: (s) => `${Math.round(s.sharedFeeFactor * 100)} %`,
-                },
-              ]}
-            />
-          </div>
-        ) : (
-          <div style={{ color: 'var(--vet-text-muted)' }}>
-            Kliknutím spočítáte optimální pořadí dnešních zastávek z výchozí základny v Benešově.
-          </div>
-        )}
-      </Card>
+          ) : (
+            <div style={{ color: 'var(--vet-text-muted)', padding: '20px 0' }}>
+              Kliknutím na tlačítko vpravo spočítáte optimální pořadí dnešních zastávek z výchozí základny v Benešově.
+            </div>
+          )}
+        </Card>
+      )}
 
-      <Card title="Blokace nedostupnosti (dovolená, školení, svátky)">
-        <form onSubmit={handleAddUnavailable} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end', marginBottom: 12 }}>
-          <Field label="Od">
-            <Input type="date" value={blockStart} onChange={(e) => setBlockStart(e.target.value)} required />
+      {subTab === 'unavailable' && (
+        <DataTable
+          rows={unavailable}
+          rowKey={(u) => u.id}
+          emptyText="Zatím nemáte naplánované žádné blokace volna či školení."
+          columns={[
+            { key: 'from', header: 'Od', numeric: true, render: (u) => u.startDate },
+            { key: 'to', header: 'Do', numeric: true, render: (u) => u.endDate },
+            { key: 'reason', header: 'Důvod', render: (u) => u.reason },
+          ]}
+        />
+      )}
+
+      <SlideoutDrawer
+        open={blockDrawerOpen}
+        title="Blokovat dny nedostupnosti"
+        subtitle="Dovolená, školení nebo svátky se automaticky projeví v Klientském portálu."
+        onClose={() => setBlockDrawerOpen(false)}
+        footer={
+          <>
+            <Button type="button" variant="tertiary" onClick={() => setBlockDrawerOpen(false)}>
+              Zrušit
+            </Button>
+            <Button type="submit" form="m02-block-form">
+              Zablokovat termín
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="m02-block-form"
+          onSubmit={handleAddUnavailable}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          <Field label="Od data">
+            <Input
+              type="date"
+              value={blockStart}
+              onChange={(e) => setBlockStart(e.target.value)}
+              required
+            />
           </Field>
-          <Field label="Do">
-            <Input type="date" value={blockEnd} onChange={(e) => setBlockEnd(e.target.value)} />
+          <Field label="Do data (nepovinné pro 1 den)">
+            <Input
+              type="date"
+              value={blockEnd}
+              onChange={(e) => setBlockEnd(e.target.value)}
+            />
           </Field>
           <Field label="Důvod">
-            <Input value={blockReason} onChange={(e) => setBlockReason(e.target.value)} placeholder="Např. Kongres KVL" />
+            <Input
+              value={blockReason}
+              onChange={(e) => setBlockReason(e.target.value)}
+              placeholder="Např. Kongres KVL, dovolená"
+            />
           </Field>
-          <Button type="submit">Zablokovat dny</Button>
         </form>
-        {unavailable.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {unavailable.map((u) => (
-              <Badge key={u.id} tone="warning">
-                {u.startDate} – {u.endDate}: {u.reason}
-              </Badge>
-            ))}
-          </div>
-        )}
-      </Card>
+      </SlideoutDrawer>
     </div>
   );
 };
