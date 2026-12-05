@@ -2,16 +2,20 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calendar, LogOut, Plus, Stethoscope } from 'lucide-react';
 import {
   applyCzechTypography,
-  SPECIES_TAXONOMY,
+  CATEGORY_SHORT_LABELS,
+  getSpeciesByCategory,
   type CalendarEvent,
   type Client,
   type Patient,
+  type PatientCategory,
   type Practice,
   type PracticeModuleFlags,
+  type SpeciesTaxonomyEntry,
   type User,
 } from '@vet360/shared-domain';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import {
+  AutocompleteInput,
   Badge,
   Button,
   Card,
@@ -44,7 +48,12 @@ export const App: React.FC = () => {
   const [requestOpen, setRequestOpen] = useState(false);
 
   const [newName, setNewName] = useState('');
-  const [speciesCode, setSpeciesCode] = useState('PES');
+  const [newCategory, setNewCategory] = useState<PatientCategory>('COMPANION');
+  const [speciesText, setSpeciesText] = useState('Pes domácí');
+  const [selectedSpeciesEntry, setSelectedSpeciesEntry] = useState<SpeciesTaxonomyEntry | undefined>(
+    () => getSpeciesByCategory('COMPANION')[0]
+  );
+  const [newBreed, setNewBreed] = useState('');
   const [reqDate, setReqDate] = useState('2026-12-12');
   const [reqPrio, setReqPrio] = useState<'normal' | 'today' | 'urgent'>('normal');
   const [reqReason, setReqReason] = useState('');
@@ -96,19 +105,48 @@ export const App: React.FC = () => {
     setToken(res.token);
   };
 
+  const categorySpecies = useMemo(() => getSpeciesByCategory(newCategory), [newCategory]);
+  const matchedPortalTaxonomy = useMemo(() => {
+    if (selectedSpeciesEntry && selectedSpeciesEntry.category === newCategory) {
+      return selectedSpeciesEntry;
+    }
+    const q = speciesText.trim().toLowerCase();
+    return categorySpecies.find((s) => s.czechName.toLowerCase() === q);
+  }, [categorySpecies, newCategory, selectedSpeciesEntry, speciesText]);
+
+  const handleCategoryChange = (cat: PatientCategory) => {
+    setNewCategory(cat);
+    const first = getSpeciesByCategory(cat)[0];
+    setSelectedSpeciesEntry(first);
+    setSpeciesText(first?.czechName ?? '');
+    setNewBreed('');
+  };
+
   const handlePrefillAnimal = async (e: React.FormEvent) => {
     e.preventDefault();
-    const sp = SPECIES_TAXONOMY.find((s) => s.code === speciesCode) ?? SPECIES_TAXONOMY[0];
+    const sp = matchedPortalTaxonomy;
+    const trimmedSpecies = speciesText.trim() || sp?.czechName || 'Jiný druh';
+    const derivedCode =
+      sp?.code ??
+      (trimmedSpecies
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z]/g, '')
+        .toUpperCase()
+        .slice(0, 3) || 'JIN');
     await api.post('/api/v1/patients', {
       name: newName,
-      category: sp.category,
-      isFoodProducing: sp.defaultFoodProducing,
-      speciesCode: sp.code,
-      speciesName: sp.czechName,
-      latinName: sp.latinName,
-      familyName: sp.familyName,
+      category: newCategory,
+      isFoodProducing: sp?.defaultFoodProducing ?? newCategory === 'LIVESTOCK',
+      speciesCode: derivedCode,
+      speciesName: sp?.czechName ?? trimmedSpecies,
+      latinName: sp?.latinName,
+      familyName: sp?.familyName,
+      itisTsn: sp?.itisTsn,
+      breed: newBreed.trim() || undefined,
     });
     setNewName('');
+    setNewBreed('');
     setPrefillOpen(false);
     setNotice('Karta nového zvířete byla předvyplněna. Paní veterinářka ji potvrdí při návštěvě.');
     await loadData();
@@ -284,6 +322,7 @@ export const App: React.FC = () => {
         open={prefillOpen}
         title="Předvyplnit kartu nového zvířete"
         subtitle="Údaje paní veterinářka zkontroluje a potvrdí při návštěvě."
+        width={500}
         onClose={() => setPrefillOpen(false)}
         footer={
           <>
@@ -301,7 +340,28 @@ export const App: React.FC = () => {
           onSubmit={handlePrefillAnimal}
           style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
         >
-          <Field label="Jméno zvířete">
+          <Field label="Kategorie zvířete" required>
+            <div className="vet-segment-grid" role="radiogroup" aria-label="Kategorie zvířete">
+              {(['COMPANION', 'EQUINE', 'LIVESTOCK', 'EXOTIC', 'WILDLIFE'] as PatientCategory[]).map(
+                (cat) => {
+                  const active = cat === newCategory;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`vet-segment-pill ${active ? 'vet-segment-pill-active' : ''}`}
+                      onClick={() => handleCategoryChange(cat)}
+                    >
+                      <span style={{ fontWeight: 600 }}>{CATEGORY_SHORT_LABELS[cat]}</span>
+                    </button>
+                  );
+                }
+              )}
+            </div>
+          </Field>
+          <Field label="Jméno zvířete" required>
             <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -309,14 +369,55 @@ export const App: React.FC = () => {
               required
             />
           </Field>
-          <Field label="Druh">
-            <Select value={speciesCode} onChange={(e) => setSpeciesCode(e.target.value)}>
-              {SPECIES_TAXONOMY.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.czechName}
-                </option>
-              ))}
-            </Select>
+          <Field label={`Druh (${CATEGORY_SHORT_LABELS[newCategory]})`} required>
+            <AutocompleteInput
+              listKey={`portal-species-${newCategory}`}
+              value={speciesText}
+              onChange={(val) => {
+                setSpeciesText(val);
+                const exact = categorySpecies.find(
+                  (s) => s.czechName.toLowerCase() === val.trim().toLowerCase()
+                );
+                setSelectedSpeciesEntry(exact);
+              }}
+              onSelect={(opt) => {
+                const entry = opt.meta as SpeciesTaxonomyEntry | undefined;
+                setSelectedSpeciesEntry(entry);
+                setSpeciesText(entry?.czechName ?? opt.value);
+                setNewBreed('');
+              }}
+              onClear={() => {
+                setSelectedSpeciesEntry(undefined);
+                setSpeciesText('');
+                setNewBreed('');
+              }}
+              options={categorySpecies.map((s) => ({
+                value: s.czechName,
+                label: s.czechName,
+                subtitle: s.latinName,
+                badge: s.subGroup,
+                meta: s,
+              }))}
+              allowCreate
+              createLabel="Přidat vlastní druh"
+              placeholder="Vyberte nebo napište druh…"
+              required
+            />
+          </Field>
+          <Field label="Plemeno">
+            <AutocompleteInput
+              listKey={`portal-breeds-${newCategory}-${matchedPortalTaxonomy?.code ?? 'custom'}`}
+              value={newBreed}
+              onChange={setNewBreed}
+              onClear={() => setNewBreed('')}
+              options={(matchedPortalTaxonomy?.commonBreeds ?? []).map((b) => ({
+                value: b,
+                label: b,
+              }))}
+              allowCreate
+              createLabel="Přidat plemeno"
+              placeholder="Nepovinné"
+            />
           </Field>
         </form>
       </SlideoutDrawer>
