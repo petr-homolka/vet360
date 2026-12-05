@@ -3,6 +3,7 @@ import {
   buildPatientQrUrl,
   buildPatientUid,
   type Client,
+  type ClinicalAlert,
   type ModuleId,
   type Patient,
   type PatientCategory,
@@ -460,6 +461,88 @@ export function registerCoreRoutes(router: ApiRouter): void {
 
     const created = ctx.db.prepare('SELECT * FROM patients WHERE id = ?').get(id) as Record<string, unknown>;
     sendJson(ctx.res, 201, { patient: mapPatientRow(created) });
+  });
+
+  router.add('PATCH', '/api/v1/patients/:id', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const existing = ctx.db
+      .prepare('SELECT * FROM patients WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as Record<string, unknown> | undefined;
+    if (!existing) {
+      return sendJson(ctx.res, 404, { error: 'Pacient nebyl nalezen.' });
+    }
+
+    const b = (ctx.body ?? {}) as Partial<{
+      husbandryNotes: string | null;
+      wildlifeOriginNote: string | null;
+      clinicalAlerts: ClinicalAlert[];
+      breed: string | null;
+      name: string;
+    }>;
+
+    const nextName =
+      typeof b.name === 'string' && b.name.trim() ? b.name.trim() : String(existing.name);
+    const nextBreed: string | null =
+      b.breed !== undefined
+        ? b.breed && b.breed.trim()
+          ? b.breed.trim()
+          : null
+        : existing.breed
+          ? String(existing.breed)
+          : null;
+    const nextHusbandry: string | null =
+      b.husbandryNotes !== undefined
+        ? b.husbandryNotes && b.husbandryNotes.trim()
+          ? b.husbandryNotes.trim()
+          : null
+        : existing.husbandry_notes
+          ? String(existing.husbandry_notes)
+          : null;
+    const nextWildlifeNote: string | null =
+      b.wildlifeOriginNote !== undefined
+        ? b.wildlifeOriginNote && b.wildlifeOriginNote.trim()
+          ? b.wildlifeOriginNote.trim()
+          : null
+        : existing.wildlife_origin_note
+          ? String(existing.wildlife_origin_note)
+          : null;
+    const nextAlertsJson = Array.isArray(b.clinicalAlerts)
+      ? JSON.stringify(b.clinicalAlerts)
+      : String(existing.clinical_alerts_json);
+    const now = new Date().toISOString();
+
+    ctx.db
+      .prepare(
+        `UPDATE patients
+         SET name = ?, breed = ?, husbandry_notes = ?, wildlife_origin_note = ?, clinical_alerts_json = ?, updated_at = ?
+         WHERE id = ? AND practice_id = ?`
+      )
+      .run(
+        nextName,
+        nextBreed ?? null,
+        nextHusbandry ?? null,
+        nextWildlifeNote ?? null,
+        nextAlertsJson,
+        now,
+        ctx.params.id,
+        s.practiceId
+      );
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'patient',
+      entityId: ctx.params.id,
+      action: 'UPDATE_PATIENT',
+      summary: `Upravena karta pacienta ${nextName} (${String(existing.uid)})`,
+    });
+
+    const updated = ctx.db
+      .prepare('SELECT * FROM patients WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as Record<string, unknown>;
+    sendJson(ctx.res, 200, { patient: mapPatientRow(updated) });
   });
 
   // Catalog + USKVBL search

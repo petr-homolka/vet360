@@ -72,6 +72,11 @@ describe('M01 Visits API & strict module independence', () => {
     expect(created.status).toBe(201);
     expect(emittedEvents).toContain(created.data.visit.id);
 
+    const pat3Visits = await jsonReq(baseUrl, 'GET', '/api/v1/m01/visits?patientId=pat_3', vetToken);
+    expect(pat3Visits.status).toBe(200);
+    expect(pat3Visits.data.visits.length).toBeGreaterThanOrEqual(1);
+    expect(pat3Visits.data.visits.every((v: any) => v.patientId === 'pat_3')).toBe(true);
+
     // Disable M01 -> M01 routes return 403, Core /patients still works!
     await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', vetToken, { M01: false });
     const disabledM01 = await jsonReq(baseUrl, 'GET', '/api/v1/m01/visits', vetToken);
