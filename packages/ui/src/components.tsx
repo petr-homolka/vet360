@@ -463,7 +463,8 @@ export const UnderlineTabs: React.FC<{
   tabs: Array<{ id: string; label: string; count?: number }>;
   activeId: string;
   onChange: (id: string) => void;
-}> = ({ tabs, activeId, onChange }) => (
+  trailing?: React.ReactNode;
+}> = ({ tabs, activeId, onChange, trailing }) => (
   <div className="vet-tabs" role="tablist">
     {tabs.map((tab) => {
       const active = tab.id === activeId;
@@ -489,6 +490,7 @@ export const UnderlineTabs: React.FC<{
         </button>
       );
     })}
+    {trailing}
   </div>
 );
 

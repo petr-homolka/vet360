@@ -26,6 +26,7 @@ Větev `main` je ponechána čistě s dokumentací (`vetdokumentace.md` v2.8) a 
 - [x] **`feat/taxonomy-full-import` → sloučeno do `dev`** (Lokální offline databáze `data/taxonomy/` z Wikidat CC0 + ITIS TSN: **2 191 druhů** rozdělených do 5 kategorií a **864 českých plemen** vč. 343 plemen psů, 61 koček, 97 koní a 64 skotu + API `/api/v1/taxonomy/species` s online GBIF fallbackem napojené na našeptávače Desktopu i Portálu)
 - [x] **`feat/patient-notes-history` → sloučeno do `dev`** (`Poznámka ke zvířeti` s diktováním při založení i úpravě v *Kartě pacienta* + záložka `Historie` s chronologickým přehledem klinických návštěv M01, preskripcí i termínů z kalendáře + rychlé přidávání klinických upozornění a alergií přes `PATCH /api/v1/patients/:id`)
 - [x] **`feat/ui-single-col-fields` → sloučeno do `dev`** (Sjednocení formuláře *Nový pacient* na jedno-sloupcové řazení na plnou šířku bez nesouvisejících polí vedle sebe)
+- [x] **`feat/patient-custom-tabs-editor` → sloučeno do `dev`** (Samostatné záložky v *Kartě pacienta*: `Přehled | Poznámky | Historie | Vlastní… | + Přidat`, pojmenovatelné vlastní záložky s libovolným počtem pojmenovaných polí a bohatý editor `RichTextSlashEditor` s panelem ikon, diktováním i Notion `/` slash příkazy uložený v SQLite)
 
 ## Trvalé UX pravidlo (Našeptávač, rozšiřitelné číselníky, segmentace a diktování)
 - **Nesouvisející pole v panelech nikdy nejsou vedle sebe** – pole jsou standardně pod sebou na plnou šířku s jednotným rozestupem; vedle sebe smí být jen těsně související páry (např. Datum + Čas, Dávka + Jednotka).

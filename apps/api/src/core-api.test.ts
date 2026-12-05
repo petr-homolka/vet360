@@ -175,16 +175,34 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
       clinicalAlerts: [
         { id: 'al_test', severity: 'high', label: 'Alergie', detail: 'Citlivost na penicilin' },
       ],
+      customTabs: [
+        {
+          id: 'tab_dieta',
+          title: 'Dieta',
+          createdAt: '2026-12-05T20:00:00Z',
+          sections: [
+            {
+              id: 'sec_1',
+              title: 'Doporučené krmivo',
+              contentHtml: '<h2>Hypoalergenní dieta</h2><ul><li>2x denně 180 g</li></ul>',
+              updatedAt: '2026-12-05T20:00:00Z',
+            },
+          ],
+        },
+      ],
     });
     expect(updated.status).toBe(200);
     expect(updated.data.patient.husbandryNotes).toBe(
       'Bojácný u ošetření, podávat pamlsky před injekcí.'
     );
     expect(updated.data.patient.clinicalAlerts).toHaveLength(1);
+    expect(updated.data.patient.customTabs).toHaveLength(1);
+    expect(updated.data.patient.customTabs[0].sections[0].title).toBe('Doporučené krmivo');
 
     const fetched = await jsonReq(baseUrl, 'GET', '/api/v1/patients', janaToken);
     const pat1 = fetched.data.patients.find((p: any) => p.id === 'pat_1');
     expect(pat1.husbandryNotes).toBe('Bojácný u ošetření, podávat pamlsky před injekcí.');
+    expect(pat1.customTabs[0].title).toBe('Dieta');
 
     const crossTenant = await jsonReq(baseUrl, 'PATCH', '/api/v1/patients/pat_1', brnoToken, {
       husbandryNotes: 'Nepovolená změna',

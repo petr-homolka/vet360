@@ -17,6 +17,12 @@ export function openDatabase(dbPath: string): DatabaseSync {
 
   const coreSql = fs.readFileSync(path.join(__dirname, 'schema.sqlite.sql'), 'utf8');
   db.exec(coreSql);
+
+  const patientCols = db.prepare('PRAGMA table_info(patients)').all() as Array<{ name: string }>;
+  if (!patientCols.some((c) => c.name === 'custom_tabs_json')) {
+    db.exec("ALTER TABLE patients ADD COLUMN custom_tabs_json TEXT NOT NULL DEFAULT '[]';");
+  }
+
   return db;
 }
 
