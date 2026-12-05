@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Search, Sparkles, Wand2 } from 'lucide-react';
+import { Mic, MicOff, Search, Sparkles, Wand2, X } from 'lucide-react';
 import { cleanDictatedCzechText, useDictationConfig } from './dictation.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'tertiary';
@@ -95,7 +95,7 @@ export const Field: React.FC<{
   hint?: string;
   children: React.ReactNode;
 }> = ({ label, required, hint, children }) => (
-  <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
     <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--vet-text)', lineHeight: 1.3 }}>
       {label}
       {required && (
@@ -108,7 +108,7 @@ export const Field: React.FC<{
     {hint && (
       <span style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>{hint}</span>
     )}
-  </label>
+  </div>
 );
 
 export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({
@@ -186,7 +186,9 @@ export const Textarea: React.FC<TextareaProps> = ({
     }
   };
 
-  const handleToggleRecording = () => {
+  const handleToggleRecording = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
     if (disabled) return;
     setNotice(null);
 
@@ -207,7 +209,7 @@ export const Textarea: React.FC<TextareaProps> = ({
         : null;
 
     if (!SpeechRec) {
-      setNotice('Hlasový přepis podporuje Chrome / Edge (nebo diktujte z klávesnice).');
+      setNotice('Vestavěný prohlížeč nepodporuje hlasový přepis – použijte Win + H nebo Chrome / Edge.');
       return;
     }
 
@@ -216,6 +218,10 @@ export const Textarea: React.FC<TextareaProps> = ({
       rec.lang = 'cs-CZ';
       rec.continuous = true;
       rec.interimResults = true;
+
+      rec.onstart = () => {
+        setIsRecording(true);
+      };
 
       rec.onresult = (event: any) => {
         let finalChunk = '';
@@ -240,10 +246,19 @@ export const Textarea: React.FC<TextareaProps> = ({
       rec.onerror = (event: any) => {
         setIsRecording(false);
         setInterimText('');
-        if (event?.error === 'not-allowed') {
-          setNotice('Přístup k mikrofonu nebyl povolen v prohlížeči.');
-        } else if (event?.error !== 'aborted') {
-          setNotice('Rozpoznávání řeči se zastavilo.');
+        const errCode = event?.error;
+        if (errCode === 'not-allowed') {
+          setNotice('Přístup k mikrofonu není v prohlížeči povolen.');
+        } else if (errCode === 'audio-capture') {
+          setNotice('Nebyl nalezen žádný připojený mikrofon.');
+        } else if (errCode === 'no-speech') {
+          setNotice('Nebyla zachycena žádná řeč.');
+        } else if (errCode === 'network' || errCode === 'service-not-allowed') {
+          setNotice(
+            'Vestavěný prohlížeč nepodporuje hlasovou službu – použijte Win + H nebo Chrome / Edge.'
+          );
+        } else if (errCode && errCode !== 'aborted') {
+          setNotice(`Diktování se zastavilo (${errCode}).`);
         }
       };
 
@@ -254,14 +269,15 @@ export const Textarea: React.FC<TextareaProps> = ({
 
       recognitionRef.current = rec;
       rec.start();
-      setIsRecording(true);
     } catch {
-      setNotice('Nepodařilo se spustit mikrofon.');
+      setNotice('Hlasový přepis není v tomto okně dostupný – použijte Win + H nebo Chrome / Edge.');
       setIsRecording(false);
     }
   };
 
-  const handlePolish = async () => {
+  const handlePolish = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
     if (!currentVal.trim() || polishing) return;
     setNotice(null);
 
@@ -299,88 +315,93 @@ export const Textarea: React.FC<TextareaProps> = ({
     );
   }
 
+  const hasText = currentVal.trim().length > 0;
+
   return (
-    <div className="vet-textarea-box">
-      <textarea
-        rows={rows}
-        value={currentVal}
-        disabled={disabled}
-        onChange={(e) => {
-          if (value === undefined) setUncontrolledVal(e.target.value);
-          onChange?.(e);
-        }}
-        className={`vet-textarea vet-textarea-inner ${className}`.trim()}
-        style={style}
-        {...props}
-      />
-      <div className="vet-textarea-toolbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={handleToggleRecording}
-            className={`vet-dictate-btn ${isRecording ? 'vet-dictate-btn-recording' : ''}`}
-            title={isRecording ? 'Zastavit diktování' : 'Diktovat text hlasem (cs-CZ)'}
-          >
-            {isRecording ? <MicOff size={14} /> : <Mic size={14} />}
-            <span>{isRecording ? 'Zastavit' : 'Diktovat'}</span>
-          </button>
-          {interimText && (
-            <span className="vet-dictate-status" title={interimText}>
-              „{interimText}…“
-            </span>
-          )}
-          {!interimText && notice && (
-            <span className="vet-dictate-status" title={notice}>
-              {notice}
-            </span>
-          )}
-        </div>
+    <div>
+      <div className="vet-textarea-box">
+        <textarea
+          rows={rows}
+          value={currentVal}
+          disabled={disabled}
+          onChange={(e) => {
+            if (value === undefined) setUncontrolledVal(e.target.value);
+            onChange?.(e);
+          }}
+          className={`vet-textarea vet-textarea-inner ${
+            hasText ? 'vet-textarea-inner-wide-actions' : ''
+          } ${className}`.trim()}
+          style={style}
+          {...props}
+        />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {aiEnabled && (
-            <div className="vet-ai-mode-pill" role="group" aria-label="Režim úpravy diktátu">
-              <button
-                type="button"
-                aria-pressed={!useAi}
-                onClick={() => toggleAiMode(false)}
-              >
-                Bez AI
-              </button>
-              <button
-                type="button"
-                aria-pressed={useAi}
-                onClick={() => toggleAiMode(true)}
-              >
-                S AI
-              </button>
-            </div>
+        <div className="vet-textarea-actions">
+          {aiEnabled && hasText && (
+            <button
+              type="button"
+              aria-pressed={useAi}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleAiMode(!useAi);
+              }}
+              className="vet-icon-action-btn vet-icon-action-btn-ai"
+              title={
+                useAi
+                  ? 'Režim s AI (kliknutím přepnete na Bez AI)'
+                  : 'Režim bez AI (kliknutím přepnete na S AI)'
+              }
+            >
+              AI
+            </button>
           )}
 
-          {currentVal.trim().length > 0 && (
+          {hasText && (
             <button
               type="button"
               disabled={disabled || polishing}
               onClick={handlePolish}
-              className="vet-dictate-btn"
+              className="vet-icon-action-btn"
+              aria-label={aiEnabled && useAi ? 'Uhladit s AI' : 'Upravit text'}
               title={
                 aiEnabled && useAi
-                  ? 'Uhladit nadiktovaný text pomocí AI asistenta'
-                  : 'Vyčistit diktát lokálně bez AI (tečky, čárky, °C, velká písmena)'
+                  ? 'Uhladit text pomocí AI'
+                  : 'Vyčistit interpunkci a formát bez AI'
               }
             >
-              {aiEnabled && useAi ? <Sparkles size={13} /> : <Wand2 size={13} />}
-              <span>
-                {polishing
-                  ? 'Upravuji…'
-                  : aiEnabled && useAi
-                    ? 'Uhladit s AI'
-                    : 'Upravit text'}
-              </span>
+              {aiEnabled && useAi ? <Sparkles size={15} /> : <Wand2 size={15} />}
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={handleToggleRecording}
+            className={`vet-icon-action-btn ${isRecording ? 'vet-icon-action-btn-recording' : ''}`}
+            aria-label={isRecording ? 'Zastavit diktování' : 'Diktovat hlasem'}
+            title={isRecording ? 'Zastavit diktování' : 'Diktovat hlasem (cs-CZ)'}
+          >
+            {isRecording ? <MicOff size={15} /> : <Mic size={15} />}
+          </button>
+        </div>
+      </div>
+
+      {(interimText || notice) && (
+        <div className="vet-textarea-feedback">
+          <span>{interimText ? `Diktování: „${interimText}…“` : notice}</span>
+          {notice && !interimText && (
+            <button
+              type="button"
+              className="vet-icon-action-btn"
+              style={{ width: 22, height: 22, flexShrink: 0 }}
+              aria-label="Zavřít oznámení"
+              onClick={() => setNotice(null)}
+            >
+              <X size={13} />
             </button>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 };
