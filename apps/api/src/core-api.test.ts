@@ -209,4 +209,29 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     });
     expect(crossTenant.status).toBe(404);
   });
+
+  it('updates client notes via PATCH with multi-tenant isolation', async () => {
+    const janaLogin = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const janaToken = janaLogin.data.token as string;
+
+    const brnoLogin = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'brno@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const brnoToken = brnoLogin.data.token as string;
+
+    const res = await jsonReq(baseUrl, 'PATCH', '/api/v1/clients/cli_1', janaToken, {
+      notes: 'Preferuje faktury e-mailem.',
+    });
+    expect(res.status).toBe(200);
+    expect(res.data.client.notes).toBe('Preferuje faktury e-mailem.');
+
+    const cross = await jsonReq(baseUrl, 'PATCH', '/api/v1/clients/cli_1', brnoToken, {
+      notes: 'Cizí praxe',
+    });
+    expect(cross.status).toBe(404);
+  });
 });

@@ -301,6 +301,75 @@ export function registerCoreRoutes(router: ApiRouter): void {
     sendJson(ctx.res, 201, { client: mapClientRow(created) });
   });
 
+  router.add('PATCH', '/api/v1/clients/:id', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const existing = ctx.db
+      .prepare('SELECT * FROM clients WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as Record<string, unknown> | undefined;
+    if (!existing) {
+      return sendJson(ctx.res, 404, { error: 'Klient nebyl nalezen.' });
+    }
+
+    const b = (ctx.body ?? {}) as Partial<{
+      notes: string | null;
+      arrivalNote: string | null;
+      phone: string;
+      email: string | null;
+    }>;
+
+    const nextPhone =
+      typeof b.phone === 'string' && b.phone.trim() ? b.phone.trim() : String(existing.phone);
+    const nextEmail: string | null =
+      b.email !== undefined
+        ? b.email && b.email.trim()
+          ? b.email.trim()
+          : null
+        : existing.email
+          ? String(existing.email)
+          : null;
+    const nextArrival: string | null =
+      b.arrivalNote !== undefined
+        ? b.arrivalNote && b.arrivalNote.trim()
+          ? b.arrivalNote.trim()
+          : null
+        : existing.arrival_note
+          ? String(existing.arrival_note)
+          : null;
+    const nextNotes: string | null =
+      b.notes !== undefined
+        ? b.notes && b.notes.trim()
+          ? b.notes.trim()
+          : null
+        : existing.notes
+          ? String(existing.notes)
+          : null;
+    const now = new Date().toISOString();
+
+    ctx.db
+      .prepare(
+        `UPDATE clients
+         SET phone = ?, email = ?, arrival_note = ?, notes = ?, updated_at = ?
+         WHERE id = ? AND practice_id = ?`
+      )
+      .run(nextPhone, nextEmail, nextArrival, nextNotes, now, ctx.params.id, s.practiceId);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'client',
+      entityId: ctx.params.id,
+      action: 'UPDATE_CLIENT',
+      summary: `Upravena karta klienta ${String(existing.display_name)}`,
+    });
+
+    const updated = ctx.db
+      .prepare('SELECT * FROM clients WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as Record<string, unknown>;
+    sendJson(ctx.res, 200, { client: mapClientRow(updated) });
+  });
+
   // ARES 2 lookup (real Czech Ministry of Finance endpoint with safe offline fallback)
   router.add('GET', '/api/v1/ares/:ico', async (ctx) => {
     const s = requireStaff(ctx);

@@ -217,6 +217,7 @@ export function registerM01Module(
     const s = requireAuth(ctx);
     if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
     const patientId = ctx.query.get('patientId')?.trim();
+    const clientIdFilter = ctx.query.get('clientId')?.trim();
     let rows: Array<Record<string, unknown>>;
     if (s.role === 'client_portal') {
       rows = patientId
@@ -228,16 +229,18 @@ export function registerM01Module(
         : (ctx.db
             .prepare('SELECT * FROM visits WHERE practice_id = ? AND client_id = ? ORDER BY visit_date DESC')
             .all(s.practiceId, s.clientId ?? '') as Array<Record<string, unknown>>);
+    } else if (patientId) {
+      rows = ctx.db
+        .prepare('SELECT * FROM visits WHERE practice_id = ? AND patient_id = ? ORDER BY visit_date DESC')
+        .all(s.practiceId, patientId) as Array<Record<string, unknown>>;
+    } else if (clientIdFilter) {
+      rows = ctx.db
+        .prepare('SELECT * FROM visits WHERE practice_id = ? AND client_id = ? ORDER BY visit_date DESC')
+        .all(s.practiceId, clientIdFilter) as Array<Record<string, unknown>>;
     } else {
-      rows = patientId
-        ? (ctx.db
-            .prepare(
-              'SELECT * FROM visits WHERE practice_id = ? AND patient_id = ? ORDER BY visit_date DESC'
-            )
-            .all(s.practiceId, patientId) as Array<Record<string, unknown>>)
-        : (ctx.db
-            .prepare('SELECT * FROM visits WHERE practice_id = ? ORDER BY visit_date DESC')
-            .all(s.practiceId) as Array<Record<string, unknown>>);
+      rows = ctx.db
+        .prepare('SELECT * FROM visits WHERE practice_id = ? ORDER BY visit_date DESC')
+        .all(s.practiceId) as Array<Record<string, unknown>>;
     }
     const rxStmt = ctx.db.prepare('SELECT * FROM visit_prescriptions WHERE visit_id = ?');
     const visits = rows.map((r) => {

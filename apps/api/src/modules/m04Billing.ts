@@ -129,11 +129,27 @@ export function registerM04Module(
   router.add('GET', '/api/v1/m04/documents', (ctx) => {
     const s = requireAuth(ctx);
     if (!s || !checkM04Enabled(s.practiceId, ctx.res)) return;
+    const clientIdFilter = ctx.query.get('clientId')?.trim();
+    const patientIdFilter = ctx.query.get('patientId')?.trim();
     let rows: Array<Record<string, unknown>>;
     if (s.role === 'client_portal') {
+      rows = patientIdFilter
+        ? (ctx.db
+            .prepare(
+              'SELECT * FROM documents WHERE practice_id = ? AND client_id = ? AND patient_id = ? ORDER BY issued_at DESC'
+            )
+            .all(s.practiceId, s.clientId ?? '', patientIdFilter) as Array<Record<string, unknown>>)
+        : (ctx.db
+            .prepare('SELECT * FROM documents WHERE practice_id = ? AND client_id = ? ORDER BY issued_at DESC')
+            .all(s.practiceId, s.clientId ?? '') as Array<Record<string, unknown>>);
+    } else if (patientIdFilter) {
+      rows = ctx.db
+        .prepare('SELECT * FROM documents WHERE practice_id = ? AND patient_id = ? ORDER BY issued_at DESC')
+        .all(s.practiceId, patientIdFilter) as Array<Record<string, unknown>>;
+    } else if (clientIdFilter) {
       rows = ctx.db
         .prepare('SELECT * FROM documents WHERE practice_id = ? AND client_id = ? ORDER BY issued_at DESC')
-        .all(s.practiceId, s.clientId ?? '') as Array<Record<string, unknown>>;
+        .all(s.practiceId, clientIdFilter) as Array<Record<string, unknown>>;
     } else {
       rows = ctx.db
         .prepare('SELECT * FROM documents WHERE practice_id = ? ORDER BY issued_at DESC')

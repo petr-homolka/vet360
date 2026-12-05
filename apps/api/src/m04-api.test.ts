@@ -71,5 +71,11 @@ describe('M04 Billing API, EET 2.0, SPAYD QR, and Bank matching', () => {
     expect(pohoda.status).toBe(200);
     expect(pohoda.data.content).toContain('<dat:dataPack');
     expect(pohoda.data.content).toContain('FAK-2026-00001');
+
+    // 4. Filter documents by clientId
+    const byClient = await jsonReq(baseUrl, 'GET', '/api/v1/m04/documents?clientId=cli_1', token);
+    expect(byClient.status).toBe(200);
+    expect(byClient.data.documents.length).toBeGreaterThanOrEqual(1);
+    expect(byClient.data.documents.every((d: any) => d.clientId === 'cli_1')).toBe(true);
   });
 });

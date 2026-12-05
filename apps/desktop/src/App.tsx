@@ -7,14 +7,12 @@ import {
   Home,
   Package,
   PawPrint,
-  Pencil,
   Plus,
   Receipt,
   Settings,
   ShieldAlert,
   Sparkles,
   Stethoscope,
-  Trash2,
   Users,
 } from 'lucide-react';
 import {
@@ -27,12 +25,10 @@ import {
   type CatalogItem,
   type Client,
   type ClientType,
-  type ClinicalAlert,
   type ExternalIdType,
   type ModuleId,
   type Patient,
   type PatientCategory,
-  type PatientCustomTab,
   type Practice,
   type PracticeModuleFlags,
   type SpeciesTaxonomyEntry,
@@ -48,6 +44,7 @@ import { OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
 import {
   AutocompleteInput,
   Badge,
+  BrevoKanbanBoard,
   Button,
   Card,
   createApiClient,
@@ -55,19 +52,13 @@ import {
   DictationProvider,
   Field,
   formatCalendarLayer,
-  formatCalendarStatus,
   formatCatalogItemType,
   formatClientType,
-  formatDateCz,
-  formatExternalIdType,
   formatPluralCz,
   formatPriority,
-  formatVisitStatus,
   Input,
   LoginCard,
   PageHeader,
-  PatientQrCard,
-  RichTextSlashEditor,
   Select,
   SidebarLayout,
   SlideoutDrawer,
@@ -76,9 +67,12 @@ import {
   TableToolbar,
   Textarea,
   UnderlineTabs,
+  ViewModeSwitcher,
   type NavItem,
   type VetTheme,
 } from '@vet360/ui';
+import { ClientProfilePage } from './ClientProfilePage.js';
+import { PatientProfilePage } from './PatientProfilePage.js';
 
 const MODULE_DESCRIPTIONS: Record<ModuleId, { name: string; desc: string }> = {
   M01: { name: 'Klinická dokumentace a návštěvy', desc: 'SOAP záznam, případy, dávkování a hlídání kontrol' },
@@ -115,6 +109,12 @@ export const App: React.FC = () => {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [selectedClient, setSelectedClient] = useState<Client | null>(null);
+  const [clientsViewMode, setClientsViewMode] = useState<'list' | 'cards'>('list');
+  const [patientsViewMode, setPatientsViewMode] = useState<'list' | 'cards'>('list');
+  const [prefillPatientClientId, setPrefillPatientClientId] = useState<string | undefined>(
+    undefined
+  );
 
   const [clientSearch, setClientSearch] = useState('');
   const [clientTypeFilter, setClientTypeFilter] = useState<'ALL' | ClientType>('ALL');
@@ -215,6 +215,18 @@ export const App: React.FC = () => {
       [id]: next,
     });
     setModules(res.modules);
+  };
+
+  const downloadCsv = (filename: string, headers: string[], dataRows: Array<Array<string | number>>) => {
+    const escapeCell = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [headers.map(escapeCell).join(';'), ...dataRows.map((r) => r.map(escapeCell).join(';'))].join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleDownloadBackup = async (kind: 'json' | 'html') => {
@@ -335,7 +347,11 @@ export const App: React.FC = () => {
       userName={user.fullName}
       navItems={navItems}
       activeId={tab}
-      onNavigate={setTab}
+      onNavigate={(nextTab) => {
+        setTab(nextTab);
+        setSelectedPatient(null);
+        setSelectedClient(null);
+      }}
       theme={theme}
       onThemeChange={setTheme}
       online={online}
@@ -556,6 +572,35 @@ export const App: React.FC = () => {
       {tab === 'm11' && modules.M11 && <AiAssistantWorkspace api={api} patients={patients} />}
 
       {tab === 'clients' && (
+        selectedClient ? (
+          <ClientProfilePage
+            client={selectedClient}
+            patients={patients}
+            calendarEvents={calendar}
+            m01Enabled={Boolean(modules.M01)}
+            m04Enabled={Boolean(modules.M04)}
+            api={api}
+            onBack={() => setSelectedClient(null)}
+            onUpdated={(updated) => {
+              setSelectedClient(updated);
+              setClients((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+            }}
+            onOpenPatient={(p) => {
+              setSelectedClient(null);
+              setSelectedPatient(p);
+              setTab('patients');
+            }}
+            onCreatePatientForClient={(cid) => {
+              setPrefillPatientClientId(cid);
+              setPatientDrawerOpen(true);
+            }}
+            onStartVisit={() => {
+              setSelectedClient(null);
+              setTab('visits');
+              setOpenNewVisitNonce((n) => n + 1);
+            }}
+          />
+        ) : (
         <div>
           <PageHeader
             title="Klienti a farmy"
@@ -567,12 +612,22 @@ export const App: React.FC = () => {
               </Button>
             }
           />
-          <TableToolbar
-            countText={`Zobrazeno: ${formatPluralCz(filteredClients.length, 'klient', 'klienti', 'klientů')} z ${clients.length}`}
-            searchValue={clientSearch}
-            onSearchChange={setClientSearch}
-            searchPlaceholder="Hledat jméno, obec, telefon, IČO…"
-            right={
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+              marginBottom: 14,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <ViewModeSwitcher mode={clientsViewMode} onChange={setClientsViewMode} />
+              <span className="vet-badge vet-badge-neutral tabular-nums">
+                {formatPluralCz(filteredClients.length, 'klient', 'klienti', 'klientů')}
+              </span>
               <Select
                 aria-label="Filtrovat podle typu klienta"
                 className="vet-filter-select"
@@ -586,56 +641,205 @@ export const App: React.FC = () => {
                 <option value="municipality">Obec / Město</option>
                 <option value="rescue_station">Záchranná stanice</option>
               </Select>
-            }
-          />
-          <DataTable
-            rows={filteredClients}
-            rowKey={(c) => c.id}
-            columns={[
-              {
-                key: 'name',
-                header: 'Název / Jméno',
-                render: (c) => (
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{c.displayName}</div>
-                    {c.arrivalNote && (
-                      <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                        {applyCzechTypography(c.arrivalNote)}
-                      </div>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                key: 'type',
-                header: 'Typ',
-                render: (c) => (
-                  <Badge tone={c.type === 'farm' ? 'info' : 'neutral'}>
-                    {formatClientType(c.type)}
-                  </Badge>
-                ),
-              },
-              {
-                key: 'ids',
-                header: 'IČO / Hospodářství',
-                numeric: true,
-                render: (c) => c.farmNumber || c.ico || '—',
-              },
-              { key: 'city', header: 'Obec', render: (c) => c.billingAddress.city || '—' },
-              { key: 'phone', header: 'Telefon', numeric: true, render: (c) => c.phone },
-            ]}
-          />
+            </div>
+          </div>
+
+          {clientsViewMode === 'cards' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div style={{ width: 250 }}>
+                  <Input
+                    value={clientSearch}
+                    onChange={(e) => setClientSearch(e.target.value)}
+                    placeholder="Hledat jméno, obec, IČO…"
+                  />
+                </div>
+              </div>
+              <BrevoKanbanBoard
+                columns={[
+                  { id: 'person', title: 'Fyzické osoby', dotColor: '#6358de' },
+                  { id: 'company', title: 'Firmy a stáje', dotColor: '#2563eb' },
+                  { id: 'farm', title: 'Farmy (ÚEHz)', dotColor: '#16a34a' },
+                  { id: 'municipality', title: 'Obce a města', dotColor: '#d97706' },
+                  { id: 'rescue_station', title: 'Záchranné stanice', dotColor: '#dc2626' },
+                ]}
+                items={filteredClients}
+                itemKey={(c) => c.id}
+                getColumnId={(c) => c.type}
+                onCardClick={(c) => setSelectedClient(c)}
+                renderCardTitle={(c) => c.displayName}
+                renderCardMeta={(c) => (
+                  <>
+                    <span>{c.phone}</span>
+                    <span>
+                      {c.billingAddress.city || '—'} ·{' '}
+                      {formatPluralCz(
+                        patients.filter((p) => p.clientId === c.id).length,
+                        'zvíře',
+                        'zvířata',
+                        'zvířat'
+                      )}
+                    </span>
+                  </>
+                )}
+                cardActionLabel="Akce"
+                getCardActions={(c) => [
+                  {
+                    id: 'profile',
+                    label: 'Otevřít profil klienta',
+                    onClick: () => setSelectedClient(c),
+                  },
+                  {
+                    id: 'add-pet',
+                    label: '+ Přidat zvíře',
+                    onClick: () => {
+                      setPrefillPatientClientId(c.id);
+                      setPatientDrawerOpen(true);
+                    },
+                  },
+                ]}
+              />
+            </div>
+          ) : (
+            <DataTable
+              rows={filteredClients}
+              rowKey={(c) => c.id}
+              onRowClick={(c) => setSelectedClient(c)}
+              selectable
+              paginated
+              customizableColumnsKey="clients-v1"
+              searchValue={clientSearch}
+              onSearchChange={setClientSearch}
+              searchPlaceholder="Hledat jméno, obec, telefon, IČO…"
+              bulkActions={[
+                {
+                  id: 'export',
+                  label: 'Exportovat CSV',
+                  onClick: (sel, clear) => {
+                    downloadCsv(
+                      'klienti-vet360.csv',
+                      ['Název', 'Typ', 'Telefon', 'E-mail', 'Obec', 'IČO / ÚEHz'],
+                      sel.map((c) => [
+                        c.displayName,
+                        formatClientType(c.type),
+                        c.phone,
+                        c.email ?? '',
+                        c.billingAddress.city ?? '',
+                        c.farmNumber || c.ico || '',
+                      ])
+                    );
+                    clear();
+                  },
+                },
+              ]}
+              columns={[
+                {
+                  key: 'name',
+                  header: 'Název / Jméno',
+                  locked: true,
+                  minWidth: 220,
+                  sortValue: (c) => c.displayName,
+                  render: (c) => (
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{c.displayName}</div>
+                      {c.arrivalNote && (
+                        <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                          {applyCzechTypography(c.arrivalNote)}
+                        </div>
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'type',
+                  header: 'Typ',
+                  sortValue: (c) => formatClientType(c.type),
+                  render: (c) => (
+                    <Badge tone={c.type === 'farm' ? 'info' : 'neutral'}>
+                      {formatClientType(c.type)}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: 'animalsCount',
+                  header: 'Zvířata',
+                  numeric: true,
+                  sortValue: (c) => patients.filter((p) => p.clientId === c.id).length,
+                  render: (c) => (
+                    <strong>{patients.filter((p) => p.clientId === c.id).length}</strong>
+                  ),
+                },
+                {
+                  key: 'ids',
+                  header: 'IČO / Hospodářství',
+                  numeric: true,
+                  sortValue: (c) => c.farmNumber || c.ico || '',
+                  render: (c) => c.farmNumber || c.ico || '—',
+                },
+                {
+                  key: 'city',
+                  header: 'Obec',
+                  sortValue: (c) => c.billingAddress.city || '',
+                  render: (c) => c.billingAddress.city || '—',
+                },
+                {
+                  key: 'phone',
+                  header: 'Telefon',
+                  numeric: true,
+                  sortValue: (c) => c.phone,
+                  render: (c) => c.phone,
+                },
+                {
+                  key: 'email',
+                  header: 'E-mail',
+                  defaultHidden: true,
+                  sortValue: (c) => c.email ?? '',
+                  render: (c) => c.email || '—',
+                },
+              ]}
+            />
+          )}
         </div>
+        )
       )}
 
       {tab === 'patients' && (
+        selectedPatient ? (
+          <PatientProfilePage
+            patient={selectedPatient}
+            owner={clientMap.get(selectedPatient.clientId)}
+            calendarEvents={calendar}
+            m01Enabled={Boolean(modules.M01)}
+            api={api}
+            onBack={() => setSelectedPatient(null)}
+            onUpdated={(updated) => {
+              setSelectedPatient(updated);
+              setPatients((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+            }}
+            onOpenClient={(c) => {
+              setSelectedPatient(null);
+              setSelectedClient(c);
+              setTab('clients');
+            }}
+            onStartVisit={() => {
+              setSelectedPatient(null);
+              setTab('visits');
+              setOpenNewVisitNonce((n) => n + 1);
+            }}
+          />
+        ) : (
         <div>
           <PageHeader
             title="Katalog zvířat"
             count={patients.length}
-            subtitle="Kliknutím na řádek zobrazíte kartu zvířete s QR kódem, taxonomií ITIS a upozorněními."
+            subtitle="Kliknutím na záznam otevřete kompletní profil zvířete s historií, poznámkami a QR kartou."
             actions={
-              <Button onClick={() => setPatientDrawerOpen(true)}>
+              <Button
+                onClick={() => {
+                  setPrefillPatientClientId(undefined);
+                  setPatientDrawerOpen(true);
+                }}
+              >
                 <Plus size={16} /> Nový pacient
               </Button>
             }
@@ -656,61 +860,186 @@ export const App: React.FC = () => {
             ]}
           />
 
-          <TableToolbar
-            countText={`Zobrazeno: ${formatPluralCz(filteredPatients.length, 'pacient', 'pacienti', 'pacientů')}`}
-            searchValue={patientSearch}
-            onSearchChange={setPatientSearch}
-            searchPlaceholder="Hledat jméno, UID, druh nebo majitele…"
-          />
-
-          <DataTable
-            rows={filteredPatients}
-            rowKey={(p) => p.id}
-            onRowClick={(p) => setSelectedPatient(p)}
-            columns={[
-              {
-                key: 'uid',
-                header: 'Interní UID',
-                numeric: true,
-                render: (p) => <span style={{ fontWeight: 600 }}>{p.uid}</span>,
-              },
-              {
-                key: 'name',
-                header: 'Pacient / Druh',
-                render: (p) => (
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{p.name}</div>
-                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+          {patientsViewMode === 'cards' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <ViewModeSwitcher mode={patientsViewMode} onChange={setPatientsViewMode} />
+                  <span className="vet-badge vet-badge-neutral tabular-nums">
+                    {formatPluralCz(filteredPatients.length, 'pacient', 'pacienti', 'pacientů')}
+                  </span>
+                </div>
+                <div style={{ width: 250 }}>
+                  <Input
+                    value={patientSearch}
+                    onChange={(e) => setPatientSearch(e.target.value)}
+                    placeholder="Hledat jméno, UID, druh nebo majitele…"
+                  />
+                </div>
+              </div>
+              <BrevoKanbanBoard
+                columns={[
+                  { id: 'COMPANION', title: 'Domácí zvířata', dotColor: '#6358de' },
+                  { id: 'EQUINE', title: 'Koně a lichokopytníci', dotColor: '#2563eb' },
+                  { id: 'LIVESTOCK', title: 'Hospodářská', dotColor: '#16a34a' },
+                  { id: 'EXOTIC', title: 'Exotická', dotColor: '#d97706' },
+                  { id: 'WILDLIFE', title: 'Divoká', dotColor: '#6b7280' },
+                ]}
+                items={filteredPatients}
+                itemKey={(p) => p.id}
+                getColumnId={(p) => p.category}
+                onCardClick={(p) => setSelectedPatient(p)}
+                renderCardTitle={(p) => p.name}
+                renderCardMeta={(p) => (
+                  <>
+                    <span>
                       {p.speciesName}
                       {p.breed ? ` · ${p.breed}` : ''}
-                      {p.latinName ? ` (${p.latinName})` : ''}
+                    </span>
+                    <span className="tabular-nums">
+                      {p.uid} · {clientMap.get(p.clientId)?.displayName ?? '—'}
+                    </span>
+                  </>
+                )}
+                cardActionLabel="Akce"
+                getCardActions={(p) => {
+                  const owner = clientMap.get(p.clientId);
+                  return [
+                    {
+                      id: 'profile',
+                      label: 'Otevřít profil zvířete',
+                      onClick: () => setSelectedPatient(p),
+                    },
+                    ...(owner
+                      ? [
+                          {
+                            id: 'owner',
+                            label: 'Otevřít profil majitele',
+                            onClick: () => {
+                              setSelectedClient(owner);
+                              setTab('clients');
+                            },
+                          },
+                        ]
+                      : []),
+                  ];
+                }}
+              />
+            </div>
+          ) : (
+            <DataTable
+              rows={filteredPatients}
+              rowKey={(p) => p.id}
+              onRowClick={(p) => setSelectedPatient(p)}
+              selectable
+              paginated
+              customizableColumnsKey="patients-v1"
+              searchValue={patientSearch}
+              onSearchChange={setPatientSearch}
+              searchPlaceholder="Hledat jméno, UID, druh nebo majitele…"
+              toolbarLeft={
+                <>
+                  <ViewModeSwitcher mode={patientsViewMode} onChange={setPatientsViewMode} />
+                  <span className="vet-badge vet-badge-neutral tabular-nums">
+                    {formatPluralCz(filteredPatients.length, 'pacient', 'pacienti', 'pacientů')}
+                  </span>
+                </>
+              }
+              bulkActions={[
+                {
+                  id: 'export',
+                  label: 'Exportovat CSV',
+                  onClick: (sel, clear) => {
+                    downloadCsv(
+                      'pacienti-vet360.csv',
+                      ['UID', 'Jméno', 'Druh', 'Plemeno', 'Kategorie', 'Majitel'],
+                      sel.map((p) => [
+                        p.uid,
+                        p.name,
+                        p.speciesName,
+                        p.breed ?? '',
+                        CATEGORY_LABELS[p.category],
+                        clientMap.get(p.clientId)?.displayName ?? '',
+                      ])
+                    );
+                    clear();
+                  },
+                },
+              ]}
+              columns={[
+                {
+                  key: 'name',
+                  header: 'Pacient / Druh',
+                  locked: true,
+                  minWidth: 220,
+                  sortValue: (p) => p.name,
+                  render: (p) => (
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{p.name}</div>
+                      <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                        {p.speciesName}
+                        {p.breed ? ` · ${p.breed}` : ''}
+                      </div>
                     </div>
-                  </div>
-                ),
-              },
-              {
-                key: 'category',
-                header: 'Kategorie',
-                render: (p) => <Badge tone="info">{CATEGORY_LABELS[p.category]}</Badge>,
-              },
-              {
-                key: 'food',
-                header: 'Režim léčiv',
-                render: (p) =>
-                  p.isFoodProducing ? (
-                    <Badge tone="warning">Potravinové</Badge>
-                  ) : (
-                    <Badge tone="neutral">Nepotravinové</Badge>
                   ),
-              },
-              {
-                key: 'owner',
-                header: 'Majitel',
-                render: (p) => clientMap.get(p.clientId)?.displayName ?? '—',
-              },
-            ]}
-          />
+                },
+                {
+                  key: 'uid',
+                  header: 'Interní UID',
+                  numeric: true,
+                  sortValue: (p) => p.uid,
+                  render: (p) => <span style={{ fontWeight: 600 }}>{p.uid}</span>,
+                },
+                {
+                  key: 'category',
+                  header: 'Kategorie',
+                  sortValue: (p) => CATEGORY_LABELS[p.category],
+                  render: (p) => <Badge tone="info">{CATEGORY_LABELS[p.category]}</Badge>,
+                },
+                {
+                  key: 'food',
+                  header: 'Režim léčiv',
+                  sortValue: (p) => (p.isFoodProducing ? 1 : 0),
+                  render: (p) =>
+                    p.isFoodProducing ? (
+                      <Badge tone="warning">Potravinové</Badge>
+                    ) : (
+                      <Badge tone="neutral">Nepotravinové</Badge>
+                    ),
+                },
+                {
+                  key: 'owner',
+                  header: 'Majitel',
+                  sortValue: (p) => clientMap.get(p.clientId)?.displayName ?? '',
+                  render: (p) => clientMap.get(p.clientId)?.displayName ?? '—',
+                },
+                {
+                  key: 'latin',
+                  header: 'Latinský název',
+                  defaultHidden: true,
+                  sortValue: (p) => p.latinName ?? '',
+                  render: (p) => p.latinName || '—',
+                },
+                {
+                  key: 'breed',
+                  header: 'Plemeno',
+                  defaultHidden: true,
+                  sortValue: (p) => p.breed ?? '',
+                  render: (p) => p.breed || '—',
+                },
+              ]}
+            />
+          )}
         </div>
+        )
       )}
 
       {tab === 'catalog' && (
@@ -966,23 +1295,6 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <PatientDetailDrawer
-        patient={selectedPatient}
-        ownerName={selectedPatient ? clientMap.get(selectedPatient.clientId)?.displayName : undefined}
-        calendarEvents={calendar}
-        m01Enabled={Boolean(modules.M01)}
-        api={api}
-        onClose={() => setSelectedPatient(null)}
-        onUpdated={(updated) => {
-          setSelectedPatient(updated);
-          setPatients((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-        }}
-        onOpenVisits={() => {
-          setSelectedPatient(null);
-          setTab('visits');
-        }}
-      />
-
       <NewClientDrawer
         open={clientDrawerOpen}
         onClose={() => setClientDrawerOpen(false)}
@@ -994,12 +1306,16 @@ export const App: React.FC = () => {
       />
       <NewPatientDrawer
         open={patientDrawerOpen}
-        onClose={() => setPatientDrawerOpen(false)}
+        onClose={() => {
+          setPatientDrawerOpen(false);
+          setPrefillPatientClientId(undefined);
+        }}
         clients={clients}
         api={api}
         onCreated={loadData}
         onCreateClient={() => setClientDrawerOpen(true)}
         defaultCategory={patientCategoryFilter === 'ALL' ? 'COMPANION' : patientCategoryFilter}
+        initialClientId={prefillPatientClientId}
       />
     </SidebarLayout>
     </DictationProvider>
@@ -1194,6 +1510,7 @@ const NewPatientDrawer: React.FC<{
   onCreated: () => Promise<void>;
   onCreateClient?: () => void;
   defaultCategory?: PatientCategory;
+  initialClientId?: string;
 }> = ({
   open,
   onClose,
@@ -1202,9 +1519,10 @@ const NewPatientDrawer: React.FC<{
   onCreated,
   onCreateClient,
   defaultCategory = 'COMPANION',
+  initialClientId,
 }) => {
   const [category, setCategory] = useState<PatientCategory>(defaultCategory);
-  const [clientId, setClientId] = useState(clients[0]?.id ?? '');
+  const [clientId, setClientId] = useState(initialClientId ?? clients[0]?.id ?? '');
   const [name, setName] = useState('');
   const [speciesText, setSpeciesText] = useState(() => getSpeciesByCategory(defaultCategory)[0]?.czechName ?? 'Pes domácí');
   const [selectedSpeciesEntry, setSelectedSpeciesEntry] = useState<SpeciesTaxonomyEntry | undefined>(
@@ -1241,8 +1559,9 @@ const NewPatientDrawer: React.FC<{
   useEffect(() => {
     if (open) {
       applyCategorySelection(defaultCategory);
+      if (initialClientId) setClientId(initialClientId);
     }
-  }, [open, defaultCategory]);
+  }, [open, defaultCategory, initialClientId]);
 
   const categorySpecies = useMemo(() => getSpeciesByCategory(category), [category]);
 
@@ -1633,786 +1952,6 @@ const NewPatientDrawer: React.FC<{
           />
         </Field>
       </form>
-    </SlideoutDrawer>
-  );
-};
-
-interface PatientVisitHistoryItem {
-  id: string;
-  visitNumber: string;
-  visitDate: string;
-  status: string;
-  isSurgery: boolean;
-  anesthesiaNote?: string;
-  anamnesis: string;
-  clinicalFindings: string;
-  diagnosisText: string;
-  therapySummary: string;
-  clientInstructions: string;
-  privateNotes?: string;
-  prescriptions: Array<{
-    id: string;
-    medicineName: string;
-    dosage: string;
-    frequency: string;
-    duration: string;
-    nextReviewDate?: string;
-  }>;
-}
-
-const PatientDetailDrawer: React.FC<{
-  patient: Patient | null;
-  ownerName?: string;
-  calendarEvents: CalendarEvent[];
-  m01Enabled: boolean;
-  api: ReturnType<typeof createApiClient>;
-  onClose: () => void;
-  onUpdated: (patient: Patient) => void;
-  onOpenVisits: () => void;
-}> = ({
-  patient,
-  ownerName,
-  calendarEvents,
-  m01Enabled,
-  api,
-  onClose,
-  onUpdated,
-  onOpenVisits,
-}) => {
-  const [detailTab, setDetailTab] = useState<string>('overview');
-  const [notesDraft, setNotesDraft] = useState('');
-  const [savingNote, setSavingNote] = useState(false);
-  const [noteStatus, setNoteStatus] = useState<string | null>(null);
-
-  const [customTabsDraft, setCustomTabsDraft] = useState<PatientCustomTab[]>([]);
-  const [creatingTab, setCreatingTab] = useState(false);
-  const [newTabTitle, setNewTabTitle] = useState('');
-  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
-  const [savingCustomTab, setSavingCustomTab] = useState(false);
-  const [customTabStatus, setCustomTabStatus] = useState<string | null>(null);
-
-  const [addingAlert, setAddingAlert] = useState(false);
-  const [alertLabel, setAlertLabel] = useState('Povaha / upozornění');
-  const [alertDetail, setAlertDetail] = useState('');
-  const [alertSeverity, setAlertSeverity] = useState<'high' | 'medium'>('medium');
-  const [savingAlert, setSavingAlert] = useState(false);
-
-  const [visits, setVisits] = useState<PatientVisitHistoryItem[]>([]);
-  const [loadingVisits, setLoadingVisits] = useState(false);
-
-  const patientEvents = useMemo(
-    () =>
-      patient
-        ? calendarEvents
-            .filter((e) => e.patientId === patient.id)
-            .sort((a, b) => b.startAt.localeCompare(a.startAt))
-        : [],
-    [calendarEvents, patient]
-  );
-
-  useEffect(() => {
-    if (!patient) return;
-    setDetailTab('overview');
-    setNotesDraft(patient.husbandryNotes ?? '');
-    setNoteStatus(null);
-    setCustomTabsDraft(patient.customTabs ?? []);
-    setCreatingTab(false);
-    setNewTabTitle('');
-    setRenamingTabId(null);
-    setCustomTabStatus(null);
-    setAddingAlert(false);
-    setAlertDetail('');
-
-    if (!m01Enabled) {
-      setVisits([]);
-      return;
-    }
-
-    let cancelled = false;
-    setLoadingVisits(true);
-    api
-      .get<{ visits: PatientVisitHistoryItem[] }>(
-        `/api/v1/m01/visits?patientId=${encodeURIComponent(patient.id)}`
-      )
-      .then((res) => {
-        if (!cancelled) setVisits(res.visits ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setVisits([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingVisits(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, m01Enabled, patient?.id]);
-
-  const notesDirty = patient
-    ? notesDraft.trim() !== (patient.husbandryNotes ?? '').trim()
-    : false;
-
-  const customTabsDirty = useMemo(() => {
-    if (!patient) return false;
-    return JSON.stringify(customTabsDraft) !== JSON.stringify(patient.customTabs ?? []);
-  }, [customTabsDraft, patient]);
-
-  const activeCustomTab = useMemo(
-    () => customTabsDraft.find((t) => t.id === detailTab),
-    [customTabsDraft, detailTab]
-  );
-
-  const saveNotes = async () => {
-    if (!patient) return;
-    setSavingNote(true);
-    setNoteStatus(null);
-    try {
-      const res = await api.patch<{ patient: Patient }>(`/api/v1/patients/${patient.id}`, {
-        husbandryNotes: notesDraft,
-      });
-      onUpdated(res.patient);
-      setNotesDraft(res.patient.husbandryNotes ?? '');
-      setNoteStatus('Poznámky byly uloženy.');
-    } finally {
-      setSavingNote(false);
-    }
-  };
-
-  const handleCreateCustomTab = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!patient || !newTabTitle.trim()) return;
-    const now = new Date().toISOString();
-    const title = newTabTitle.trim();
-    const newTab: PatientCustomTab = {
-      id: `tab-${Date.now()}`,
-      title,
-      createdAt: now,
-      sections: [
-        {
-          id: `sec-${Date.now()}`,
-          title,
-          contentHtml: '',
-          updatedAt: now,
-        },
-      ],
-    };
-    const nextTabs = [...customTabsDraft, newTab];
-    setSavingCustomTab(true);
-    try {
-      const res = await api.patch<{ patient: Patient }>(`/api/v1/patients/${patient.id}`, {
-        customTabs: nextTabs,
-      });
-      onUpdated(res.patient);
-      setCustomTabsDraft(res.patient.customTabs ?? nextTabs);
-      setNewTabTitle('');
-      setCreatingTab(false);
-      setRenamingTabId(null);
-      setDetailTab(newTab.id);
-      setCustomTabStatus(null);
-    } finally {
-      setSavingCustomTab(false);
-    }
-  };
-
-  const saveCustomTabs = async (overrideTabs?: PatientCustomTab[], feedback = 'Záložka uložena.') => {
-    if (!patient) return;
-    const payload = overrideTabs ?? customTabsDraft;
-    setSavingCustomTab(true);
-    setCustomTabStatus(null);
-    try {
-      const res = await api.patch<{ patient: Patient }>(`/api/v1/patients/${patient.id}`, {
-        customTabs: payload,
-      });
-      onUpdated(res.patient);
-      setCustomTabsDraft(res.patient.customTabs ?? payload);
-      setRenamingTabId(null);
-      setCustomTabStatus(feedback);
-    } finally {
-      setSavingCustomTab(false);
-    }
-  };
-
-  const getSingleTabHtml = (tab: PatientCustomTab): string => {
-    if (!tab.sections || tab.sections.length === 0) return '';
-    if (tab.sections.length === 1) return tab.sections[0].contentHtml ?? '';
-    return tab.sections
-      .map((s) => (s.title ? `<h3>${s.title}</h3>${s.contentHtml ?? ''}` : s.contentHtml ?? ''))
-      .join('');
-  };
-
-  const updateActiveTabTitle = (title: string) => {
-    if (!activeCustomTab) return;
-    setCustomTabsDraft((prev) =>
-      prev.map((t) =>
-        t.id === activeCustomTab.id
-          ? {
-              ...t,
-              title,
-              sections: t.sections.map((s, idx) => (idx === 0 ? { ...s, title } : s)),
-            }
-          : t
-      )
-    );
-    setCustomTabStatus(null);
-  };
-
-  const updateSingleTabHtml = (html: string) => {
-    if (!activeCustomTab) return;
-    const now = new Date().toISOString();
-    const firstId = activeCustomTab.sections[0]?.id ?? `sec-${Date.now()}`;
-    setCustomTabsDraft((prev) =>
-      prev.map((t) =>
-        t.id === activeCustomTab.id
-          ? {
-              ...t,
-              sections: [
-                {
-                  id: firstId,
-                  title: t.title,
-                  contentHtml: html,
-                  updatedAt: now,
-                },
-              ],
-            }
-          : t
-      )
-    );
-    setCustomTabStatus(null);
-  };
-
-  const deleteCustomTab = async (tabId: string) => {
-    const nextTabs = customTabsDraft.filter((t) => t.id !== tabId);
-    setDetailTab('overview');
-    setRenamingTabId(null);
-    await saveCustomTabs(nextTabs, 'Záložka odstraněna.');
-  };
-
-  const handleAddAlert = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!patient || !alertDetail.trim()) return;
-    setSavingAlert(true);
-    try {
-      const nextAlerts: ClinicalAlert[] = [
-        ...patient.clinicalAlerts,
-        {
-          id: `al-${Date.now()}`,
-          severity: alertSeverity,
-          label: alertLabel.trim() || 'Upozornění',
-          detail: alertDetail.trim(),
-        },
-      ];
-      const res = await api.patch<{ patient: Patient }>(`/api/v1/patients/${patient.id}`, {
-        clinicalAlerts: nextAlerts,
-      });
-      onUpdated(res.patient);
-      setAlertDetail('');
-      setAddingAlert(false);
-    } finally {
-      setSavingAlert(false);
-    }
-  };
-
-  const totalHistoryCount = visits.length + patientEvents.length;
-
-  return (
-    <SlideoutDrawer
-      open={Boolean(patient)}
-      title={patient ? patient.name : ''}
-      subtitle={
-        patient
-          ? `${patient.speciesName}${patient.breed ? ` · ${patient.breed}` : ''}${
-              patient.latinName ? ` (${patient.latinName})` : ''
-            }`
-          : undefined
-      }
-      width={640}
-      onClose={onClose}
-      footer={
-        patient && (
-          <>
-            <Button variant="tertiary" onClick={onClose}>
-              Zavřít
-            </Button>
-            <Button variant="secondary" onClick={() => window.print()}>
-              Vytisknout QR kartu
-            </Button>
-          </>
-        )
-      }
-    >
-      {patient && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <UnderlineTabs
-            activeId={detailTab}
-            onChange={(id) => {
-              setDetailTab(id);
-              setCustomTabStatus(null);
-            }}
-            tabs={[
-              { id: 'overview', label: 'Přehled' },
-              { id: 'notes', label: 'Poznámky' },
-              { id: 'history', label: 'Historie', count: totalHistoryCount },
-              ...customTabsDraft.map((t) => ({
-                id: t.id,
-                label: t.title || 'Bez názvu',
-              })),
-            ]}
-            trailing={
-              <button
-                type="button"
-                className="vet-tab-add-btn"
-                onClick={() => setCreatingTab(true)}
-                title="Přidat vlastní záložku"
-              >
-                <Plus size={14} />
-                <span>Přidat</span>
-              </button>
-            }
-          />
-
-          {creatingTab && (
-            <Card title="Nová vlastní záložka">
-              <form
-                onSubmit={handleCreateCustomTab}
-                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-              >
-                <Field label="Název záložky" required>
-                  <Input
-                    value={newTabTitle}
-                    onChange={(e) => setNewTabTitle(e.target.value)}
-                    placeholder="Např. Dieta, Kopyta, Rehabilitace, Fyzioterapie…"
-                    autoFocus
-                    required
-                  />
-                </Field>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <Button
-                    type="button"
-                    variant="tertiary"
-                    size="sm"
-                    onClick={() => {
-                      setCreatingTab(false);
-                      setNewTabTitle('');
-                    }}
-                  >
-                    Zrušit
-                  </Button>
-                  <Button type="submit" size="sm" disabled={savingCustomTab}>
-                    {savingCustomTab ? 'Vytvářím…' : 'Vytvořit záložku'}
-                  </Button>
-                </div>
-              </form>
-            </Card>
-          )}
-
-          {detailTab === 'overview' && (
-            <>
-              <PatientQrCard patient={patient} ownerName={ownerName} />
-
-              <Card
-                tone={patient.clinicalAlerts.length > 0 ? 'cream' : undefined}
-                title="Klinická upozornění a alergie"
-                action={
-                  <Button
-                    type="button"
-                    variant="tertiary"
-                    size="sm"
-                    onClick={() => setAddingAlert((v) => !v)}
-                  >
-                    {addingAlert ? 'Skrýt' : '+ Přidat upozornění'}
-                  </Button>
-                }
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {patient.clinicalAlerts.length > 0 ? (
-                    patient.clinicalAlerts.map((a) => (
-                      <div
-                        key={a.id}
-                        className={`vet-badge ${a.severity === 'high' ? 'vet-badge-danger' : 'vet-badge-warning'}`}
-                        style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}
-                      >
-                        <strong>{a.label}:</strong> {a.detail}
-                      </div>
-                    ))
-                  ) : (
-                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                      Bez zaznamenaných alergií či bezpečnostních upozornění.
-                    </div>
-                  )}
-
-                  {addingAlert && (
-                    <form
-                      onSubmit={handleAddAlert}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 12,
-                        paddingTop: 10,
-                        borderTop: '1px solid var(--vet-border-subtle)',
-                      }}
-                    >
-                      <Field label="Typ upozornění">
-                        <Select
-                          value={alertLabel}
-                          onChange={(e) => setAlertLabel(e.target.value)}
-                        >
-                          <option value="Povaha / upozornění">Povaha / upozornění</option>
-                          <option value="Alergie">Alergie</option>
-                          <option value="Chronické onemocnění">Chronické onemocnění</option>
-                          <option value="Anestezie / medikace">Anestezie / medikace</option>
-                        </Select>
-                      </Field>
-                      <Field label="Závažnost">
-                        <Select
-                          value={alertSeverity}
-                          onChange={(e) =>
-                            setAlertSeverity(e.target.value as 'high' | 'medium')
-                          }
-                        >
-                          <option value="medium">Střední</option>
-                          <option value="high">Vysoká (červená)</option>
-                        </Select>
-                      </Field>
-                      <Field label="Detail" required>
-                        <Input
-                          value={alertDetail}
-                          onChange={(e) => setAlertDetail(e.target.value)}
-                          placeholder="Např. Bojácný u ošetření, nutný náhubek"
-                          required
-                        />
-                      </Field>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button type="submit" size="sm" disabled={savingAlert}>
-                          {savingAlert ? 'Ukládám…' : 'Uložit upozornění'}
-                        </Button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              </Card>
-
-              <Card title="Identifikace, majitel a taxonomie ITIS">
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: 14.5 }}>
-                  <div>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Interní UID</div>
-                    <strong className="tabular-nums">{patient.uid}</strong>
-                  </div>
-                  <div>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Majitel / chovatel</div>
-                    <strong>{ownerName ?? '—'}</strong>
-                  </div>
-                  <div>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Kategorie</div>
-                    <strong>{CATEGORY_LABELS[patient.category]}</strong>
-                  </div>
-                  <div>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Čeleď / ITIS TSN</div>
-                    <strong className="tabular-nums">
-                      {patient.familyName ?? '—'} ({patient.itisTsn ?? '—'})
-                    </strong>
-                  </div>
-                  {patient.breed && (
-                    <div>
-                      <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Plemeno / varianta</div>
-                      <strong>{patient.breed}</strong>
-                    </div>
-                  )}
-                  {patient.isGroup && (
-                    <div>
-                      <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Skupinová karta</div>
-                      <strong>{patient.animalCount ?? 'Neuvedený počet'} ks</strong>
-                    </div>
-                  )}
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Externí čísla (čip / známka / UELN)</div>
-                    <div>
-                      {patient.externalIds.length > 0
-                        ? patient.externalIds
-                            .map((e) => `${formatExternalIdType(e.type)}: ${e.value}`)
-                            .join(' · ')
-                        : 'Zatím bez čipu nebo známky'}
-                    </div>
-                  </div>
-                  {patient.wildlifeOriginNote && (
-                    <div style={{ gridColumn: '1 / -1' }}>
-                      <div style={{ color: 'var(--vet-text-muted)', fontSize: 13 }}>Místo a okolnosti nálezu</div>
-                      <div>{applyCzechTypography(patient.wildlifeOriginNote)}</div>
-                    </div>
-                  )}
-                </div>
-              </Card>
-
-              {patient.ownerHistory.length > 0 && (
-                <Card title="Historie majitelů">
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14 }}>
-                    {patient.ownerHistory.map((h, idx) => (
-                      <div
-                        key={`${h.clientId}-${idx}`}
-                        style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}
-                      >
-                        <strong>{h.clientName}</strong>
-                        <span style={{ color: 'var(--vet-text-muted)' }}>
-                          od {formatDateCz(h.fromDate)}
-                          {h.toDate ? ` do ${formatDateCz(h.toDate)}` : ''}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              )}
-            </>
-          )}
-
-          {detailTab === 'notes' && (
-            <Card
-              title="Poznámky ke zvířeti"
-              subtitle="Podporuje formátování, diktování hlasem i „/“ příkazy (nadpis, úkol, tabulka, upozornění)."
-              action={
-                <Button
-                  type="button"
-                  variant={notesDirty ? 'primary' : 'secondary'}
-                  size="sm"
-                  disabled={savingNote || !notesDirty}
-                  onClick={saveNotes}
-                >
-                  {savingNote ? 'Ukládám…' : 'Uložit poznámky'}
-                </Button>
-              }
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <RichTextSlashEditor
-                  value={notesDraft}
-                  onChange={(html) => {
-                    setNotesDraft(html);
-                    if (noteStatus) setNoteStatus(null);
-                  }}
-                  minHeight={220}
-                  placeholder="Napište poznámku ke zvířeti nebo stiskněte „/“ pro vložení nadpisu, úkolu, tabulky…"
-                />
-                {noteStatus && (
-                  <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 600 }}>
-                    {noteStatus}
-                  </div>
-                )}
-              </div>
-            </Card>
-          )}
-
-          {detailTab === 'history' && (
-            <>
-              <Card
-                title="Klinická historie návštěv"
-                action={
-                  m01Enabled ? (
-                    <Button type="button" variant="secondary" size="sm" onClick={onOpenVisits}>
-                      Otevřít Návštěvy
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {!m01Enabled ? (
-                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                    Modul Klinická dokumentace (M01) je momentálně vypnutý v Nastavení.
-                  </div>
-                ) : loadingVisits ? (
-                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                    Načítám historii návštěv…
-                  </div>
-                ) : visits.length === 0 ? (
-                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                    Toto zvíře zatím nemá žádnou evidovanou návštěvu.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    {visits.map((v) => (
-                      <div
-                        key={v.id}
-                        style={{
-                          padding: 12,
-                          borderRadius: 10,
-                          border: '1px solid var(--vet-border)',
-                          background: 'var(--vet-surface)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 8,
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 8,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <div>
-                            <strong>{formatDateCz(v.visitDate)}</strong>
-                            <span style={{ color: 'var(--vet-text-muted)', fontSize: 13, marginLeft: 8 }}>
-                              {v.visitNumber}
-                            </span>
-                          </div>
-                          <Badge tone={v.status === 'completed' ? 'success' : 'info'}>
-                            {formatVisitStatus(v.status)}
-                          </Badge>
-                        </div>
-
-                        {v.diagnosisText && (
-                          <div style={{ fontSize: 14 }}>
-                            <strong>Diagnóza:</strong> {applyCzechTypography(v.diagnosisText)}
-                          </div>
-                        )}
-                        {v.anamnesis && (
-                          <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                            <strong>Anamnéza:</strong> {applyCzechTypography(v.anamnesis)}
-                          </div>
-                        )}
-                        {v.clinicalFindings && (
-                          <div style={{ fontSize: 13.5 }}>
-                            <strong>Nález:</strong> {applyCzechTypography(v.clinicalFindings)}
-                          </div>
-                        )}
-                        {v.prescriptions.length > 0 && (
-                          <div style={{ fontSize: 13.5, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            <strong>Léčiva:</strong>
-                            {v.prescriptions.map((rx) => (
-                              <div key={rx.id} style={{ paddingLeft: 10, color: 'var(--vet-text)' }}>
-                                • {rx.medicineName}
-                                {rx.dosage ? ` — ${rx.dosage}` : ''}
-                                {rx.frequency ? `, ${rx.frequency}` : ''}
-                                {rx.duration ? ` (${rx.duration})` : ''}
-                                {rx.nextReviewDate ? ` · kontrola ${formatDateCz(rx.nextReviewDate)}` : ''}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        {v.clientInstructions && (
-                          <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                            <strong>Pokyny majiteli:</strong> {applyCzechTypography(v.clientInstructions)}
-                          </div>
-                        )}
-                        {v.privateNotes && (
-                          <div
-                            style={{
-                              fontSize: 13,
-                              padding: '6px 10px',
-                              borderRadius: 8,
-                              background: 'var(--vet-cream)',
-                              color: 'var(--vet-text-muted)',
-                            }}
-                          >
-                            <strong>Interní poznámka:</strong> {applyCzechTypography(v.privateNotes)}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-
-              <Card title="Plánované a proběhlé termíny v kalendáři">
-                {patientEvents.length === 0 ? (
-                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                    Žádné navázané události v kalendáři.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {patientEvents.map((ev) => (
-                      <div
-                        key={ev.id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 10,
-                          paddingBottom: 8,
-                          borderBottom: '1px solid var(--vet-border-subtle)',
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: 14 }}>{ev.title}</div>
-                          <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                            {formatDateCz(ev.startAt)} · {formatCalendarLayer(ev.layer)}
-                          </div>
-                        </div>
-                        <Badge tone={ev.status === 'completed' ? 'success' : 'info'}>
-                          {formatCalendarStatus(ev.status)}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </>
-          )}
-
-          {activeCustomTab && (
-            <Card
-              title={activeCustomTab.title.trim() || 'Vlastní záložka'}
-              subtitle="Jedno přehledné pole s formátováním, diktováním i „/“ příkazy."
-              action={
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <Button
-                    type="button"
-                    variant="tertiary"
-                    size="sm"
-                    title="Přejmenovat záložku"
-                    onClick={() =>
-                      setRenamingTabId((id) =>
-                        id === activeCustomTab.id ? null : activeCustomTab.id
-                      )
-                    }
-                  >
-                    <Pencil size={14} />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={customTabsDirty ? 'primary' : 'secondary'}
-                    size="sm"
-                    disabled={savingCustomTab || !customTabsDirty}
-                    onClick={() => saveCustomTabs()}
-                  >
-                    {savingCustomTab ? 'Ukládám…' : 'Uložit'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="tertiary"
-                    size="sm"
-                    title="Smazat tuto záložku"
-                    onClick={() => deleteCustomTab(activeCustomTab.id)}
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                </div>
-              }
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {renamingTabId === activeCustomTab.id && (
-                  <Field label="Název záložky">
-                    <Input
-                      value={activeCustomTab.title}
-                      onChange={(e) => updateActiveTabTitle(e.target.value)}
-                      placeholder="Např. Dieta, Kopyta, Rehabilitace…"
-                      autoFocus
-                    />
-                  </Field>
-                )}
-                <RichTextSlashEditor
-                  value={getSingleTabHtml(activeCustomTab)}
-                  onChange={updateSingleTabHtml}
-                  minHeight={280}
-                  placeholder={`Zapište údaje pro „${activeCustomTab.title || 'záložku'}“ nebo stiskněte „/“ pro bloky…`}
-                />
-                {customTabStatus && (
-                  <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 600 }}>
-                    {customTabStatus}
-                  </div>
-                )}
-              </div>
-            </Card>
-          )}
-        </div>
-      )}
     </SlideoutDrawer>
   );
 };
