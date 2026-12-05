@@ -944,13 +944,63 @@ input[type='checkbox']:focus-visible {
 }
 
 /* ---------------- Brevo Underline Tabs ---------------- */
+.vet-tabs-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--vet-border-subtle);
+  margin-bottom: 24px;
+  min-width: 0;
+}
+
 .vet-tabs {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  border-bottom: 1px solid var(--vet-border-subtle);
-  margin-bottom: 24px;
+  flex-wrap: nowrap;
+  gap: 20px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.vet-tabs-scroller {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.vet-tabs-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.vet-tabs-scroll-btn,
+.vet-tabs-all-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--vet-border);
+  background: var(--vet-surface);
+  color: var(--vet-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.vet-tabs-scroll-btn:hover,
+.vet-tabs-all-btn:hover {
+  border-color: var(--vet-iris);
+  color: var(--vet-iris);
+  background: var(--vet-iris-soft);
+}
+
+.vet-tabs-pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding-left: 4px;
 }
 
 .vet-tab-btn {
@@ -963,13 +1013,13 @@ input[type='checkbox']:focus-visible {
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
   font-family: inherit;
   font-size: 14.5px;
   font-weight: 500;
   color: var(--vet-text-muted);
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: color 120ms ease, border-color 120ms ease;
 }
 
@@ -1022,26 +1072,33 @@ input[type='checkbox']:focus-visible {
 .vet-rt-toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 6px 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 1px;
+  padding: 5px 7px;
   border-bottom: 1px solid var(--vet-border-subtle);
   background: var(--vet-surface-muted);
   border-top-left-radius: 10px;
   border-top-right-radius: 10px;
 }
 
+.vet-rt-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
 .vet-rt-tool-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 6px;
   border: none;
   background: transparent;
   color: var(--vet-text-muted);
   cursor: pointer;
+  flex-shrink: 0;
   transition: background-color 120ms ease, color 120ms ease;
 }
 
@@ -1052,17 +1109,18 @@ input[type='checkbox']:focus-visible {
 
 .vet-rt-sep {
   width: 1px;
-  height: 18px;
+  height: 16px;
   background: var(--vet-border);
-  margin: 0 4px;
+  margin: 0 3px;
+  flex-shrink: 0;
 }
 
 .vet-rt-slash-btn {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 26px;
-  padding: 0 8px;
+  height: 25px;
+  padding: 0 7px;
   border-radius: 6px;
   border: 1px solid var(--vet-border);
   background: var(--vet-surface);
@@ -1070,6 +1128,8 @@ input[type='checkbox']:focus-visible {
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -1352,11 +1412,38 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-drawer-panel {
+  position: relative;
   height: 100vh;
   background: var(--vet-surface);
   display: flex;
   flex-direction: column;
   box-shadow: var(--vet-shadow-drawer);
+}
+
+.vet-drawer-resize-handle {
+  position: absolute;
+  left: -2px;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vet-drawer-resize-handle::after {
+  content: '';
+  width: 2px;
+  height: 100%;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.vet-drawer-resize-handle:hover::after,
+.vet-drawer-resize-handle-active::after {
+  background: var(--vet-iris);
 }
 
 .vet-drawer-header {

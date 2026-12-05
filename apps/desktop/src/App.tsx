@@ -7,6 +7,7 @@ import {
   Home,
   Package,
   PawPrint,
+  Pencil,
   Plus,
   Receipt,
   Settings,
@@ -1686,6 +1687,7 @@ const PatientDetailDrawer: React.FC<{
   const [customTabsDraft, setCustomTabsDraft] = useState<PatientCustomTab[]>([]);
   const [creatingTab, setCreatingTab] = useState(false);
   const [newTabTitle, setNewTabTitle] = useState('');
+  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [savingCustomTab, setSavingCustomTab] = useState(false);
   const [customTabStatus, setCustomTabStatus] = useState<string | null>(null);
 
@@ -1716,6 +1718,7 @@ const PatientDetailDrawer: React.FC<{
     setCustomTabsDraft(patient.customTabs ?? []);
     setCreatingTab(false);
     setNewTabTitle('');
+    setRenamingTabId(null);
     setCustomTabStatus(null);
     setAddingAlert(false);
     setAlertDetail('');
@@ -1779,14 +1782,15 @@ const PatientDetailDrawer: React.FC<{
     e.preventDefault();
     if (!patient || !newTabTitle.trim()) return;
     const now = new Date().toISOString();
+    const title = newTabTitle.trim();
     const newTab: PatientCustomTab = {
       id: `tab-${Date.now()}`,
-      title: newTabTitle.trim(),
+      title,
       createdAt: now,
       sections: [
         {
           id: `sec-${Date.now()}`,
-          title: 'Základní záznam',
+          title,
           contentHtml: '',
           updatedAt: now,
         },
@@ -1802,6 +1806,7 @@ const PatientDetailDrawer: React.FC<{
       setCustomTabsDraft(res.patient.customTabs ?? nextTabs);
       setNewTabTitle('');
       setCreatingTab(false);
+      setRenamingTabId(null);
       setDetailTab(newTab.id);
       setCustomTabStatus(null);
     } finally {
@@ -1820,26 +1825,51 @@ const PatientDetailDrawer: React.FC<{
       });
       onUpdated(res.patient);
       setCustomTabsDraft(res.patient.customTabs ?? payload);
+      setRenamingTabId(null);
       setCustomTabStatus(feedback);
     } finally {
       setSavingCustomTab(false);
     }
   };
 
-  const addSectionToActiveTab = () => {
+  const getSingleTabHtml = (tab: PatientCustomTab): string => {
+    if (!tab.sections || tab.sections.length === 0) return '';
+    if (tab.sections.length === 1) return tab.sections[0].contentHtml ?? '';
+    return tab.sections
+      .map((s) => (s.title ? `<h3>${s.title}</h3>${s.contentHtml ?? ''}` : s.contentHtml ?? ''))
+      .join('');
+  };
+
+  const updateActiveTabTitle = (title: string) => {
+    if (!activeCustomTab) return;
+    setCustomTabsDraft((prev) =>
+      prev.map((t) =>
+        t.id === activeCustomTab.id
+          ? {
+              ...t,
+              title,
+              sections: t.sections.map((s, idx) => (idx === 0 ? { ...s, title } : s)),
+            }
+          : t
+      )
+    );
+    setCustomTabStatus(null);
+  };
+
+  const updateSingleTabHtml = (html: string) => {
     if (!activeCustomTab) return;
     const now = new Date().toISOString();
+    const firstId = activeCustomTab.sections[0]?.id ?? `sec-${Date.now()}`;
     setCustomTabsDraft((prev) =>
       prev.map((t) =>
         t.id === activeCustomTab.id
           ? {
               ...t,
               sections: [
-                ...t.sections,
                 {
-                  id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  title: `Nové pole ${t.sections.length + 1}`,
-                  contentHtml: '',
+                  id: firstId,
+                  title: t.title,
+                  contentHtml: html,
                   updatedAt: now,
                 },
               ],
@@ -1850,50 +1880,10 @@ const PatientDetailDrawer: React.FC<{
     setCustomTabStatus(null);
   };
 
-  const updateActiveTabTitle = (title: string) => {
-    if (!activeCustomTab) return;
-    setCustomTabsDraft((prev) =>
-      prev.map((t) => (t.id === activeCustomTab.id ? { ...t, title } : t))
-    );
-    setCustomTabStatus(null);
-  };
-
-  const updateSection = (
-    sectionId: string,
-    patch: Partial<{ title: string; contentHtml: string }>
-  ) => {
-    if (!activeCustomTab) return;
-    const now = new Date().toISOString();
-    setCustomTabsDraft((prev) =>
-      prev.map((t) =>
-        t.id === activeCustomTab.id
-          ? {
-              ...t,
-              sections: t.sections.map((s) =>
-                s.id === sectionId ? { ...s, ...patch, updatedAt: now } : s
-              ),
-            }
-          : t
-      )
-    );
-    setCustomTabStatus(null);
-  };
-
-  const removeSection = (sectionId: string) => {
-    if (!activeCustomTab) return;
-    setCustomTabsDraft((prev) =>
-      prev.map((t) =>
-        t.id === activeCustomTab.id
-          ? { ...t, sections: t.sections.filter((s) => s.id !== sectionId) }
-          : t
-      )
-    );
-    setCustomTabStatus(null);
-  };
-
   const deleteCustomTab = async (tabId: string) => {
     const nextTabs = customTabsDraft.filter((t) => t.id !== tabId);
     setDetailTab('overview');
+    setRenamingTabId(null);
     await saveCustomTabs(nextTabs, 'Záložka odstraněna.');
   };
 
@@ -1965,7 +1955,6 @@ const PatientDetailDrawer: React.FC<{
               ...customTabsDraft.map((t) => ({
                 id: t.id,
                 label: t.title || 'Bez názvu',
-                count: t.sections.length > 0 ? t.sections.length : undefined,
               })),
             ]}
             trailing={
@@ -2358,91 +2347,69 @@ const PatientDetailDrawer: React.FC<{
           )}
 
           {activeCustomTab && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <Card
-                title="Nastavení záložky"
-                action={
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={addSectionToActiveTab}
-                    >
-                      + Přidat pole
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={customTabsDirty ? 'primary' : 'secondary'}
-                      size="sm"
-                      disabled={savingCustomTab || !customTabsDirty}
-                      onClick={() => saveCustomTabs()}
-                    >
-                      {savingCustomTab ? 'Ukládám…' : 'Uložit záložku'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="tertiary"
-                      size="sm"
-                      title="Smazat tuto záložku"
-                      onClick={() => deleteCustomTab(activeCustomTab.id)}
-                    >
-                      <Trash2 size={14} />
-                    </Button>
-                  </div>
-                }
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Card
+              title={activeCustomTab.title.trim() || 'Vlastní záložka'}
+              subtitle="Jedno přehledné pole s formátováním, diktováním i „/“ příkazy."
+              action={
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <Button
+                    type="button"
+                    variant="tertiary"
+                    size="sm"
+                    title="Přejmenovat záložku"
+                    onClick={() =>
+                      setRenamingTabId((id) =>
+                        id === activeCustomTab.id ? null : activeCustomTab.id
+                      )
+                    }
+                  >
+                    <Pencil size={14} />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={customTabsDirty ? 'primary' : 'secondary'}
+                    size="sm"
+                    disabled={savingCustomTab || !customTabsDirty}
+                    onClick={() => saveCustomTabs()}
+                  >
+                    {savingCustomTab ? 'Ukládám…' : 'Uložit'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="tertiary"
+                    size="sm"
+                    title="Smazat tuto záložku"
+                    onClick={() => deleteCustomTab(activeCustomTab.id)}
+                  >
+                    <Trash2 size={14} />
+                  </Button>
+                </div>
+              }
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {renamingTabId === activeCustomTab.id && (
                   <Field label="Název záložky">
                     <Input
                       value={activeCustomTab.title}
                       onChange={(e) => updateActiveTabTitle(e.target.value)}
-                      placeholder="Název vlastní záložky"
+                      placeholder="Např. Dieta, Kopyta, Rehabilitace…"
+                      autoFocus
                     />
                   </Field>
-                  {customTabStatus && (
-                    <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 600 }}>
-                      {customTabStatus}
-                    </div>
-                  )}
-                </div>
-              </Card>
-
-              {activeCustomTab.sections.map((sec) => (
-                <Card
-                  key={sec.id}
-                  title={sec.title.trim() || 'Textové pole'}
-                  action={
-                    <Button
-                      type="button"
-                      variant="tertiary"
-                      size="sm"
-                      title="Odstranit toto pole"
-                      onClick={() => removeSection(sec.id)}
-                    >
-                      <Trash2 size={14} />
-                    </Button>
-                  }
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    <Field label="Nadpis pole">
-                      <Input
-                        value={sec.title}
-                        onChange={(e) => updateSection(sec.id, { title: e.target.value })}
-                        placeholder="Nadpis dle vlastního uvážení…"
-                      />
-                    </Field>
-                    <Field label="Obsah (stiskněte „/“ pro bloky a příkazy)">
-                      <RichTextSlashEditor
-                        value={sec.contentHtml}
-                        onChange={(html) => updateSection(sec.id, { contentHtml: html })}
-                        minHeight={150}
-                      />
-                    </Field>
+                )}
+                <RichTextSlashEditor
+                  value={getSingleTabHtml(activeCustomTab)}
+                  onChange={updateSingleTabHtml}
+                  minHeight={280}
+                  placeholder={`Zapište údaje pro „${activeCustomTab.title || 'záložku'}“ nebo stiskněte „/“ pro bloky…`}
+                />
+                {customTabStatus && (
+                  <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 600 }}>
+                    {customTabStatus}
                   </div>
-                </Card>
-              ))}
-            </div>
+                )}
+              </div>
+            </Card>
           )}
         </div>
       )}

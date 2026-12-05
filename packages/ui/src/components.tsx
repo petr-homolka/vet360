@@ -1,5 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Search, Sparkles, Wand2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Mic,
+  MicOff,
+  Search,
+  Sparkles,
+  Wand2,
+  X,
+} from 'lucide-react';
 import { cleanDictatedCzechText, useDictationConfig } from './dictation.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'tertiary';
@@ -464,35 +476,217 @@ export const UnderlineTabs: React.FC<{
   activeId: string;
   onChange: (id: string) => void;
   trailing?: React.ReactNode;
-}> = ({ tabs, activeId, onChange, trailing }) => (
-  <div className="vet-tabs" role="tablist">
-    {tabs.map((tab) => {
-      const active = tab.id === activeId;
-      return (
+}> = ({ tabs, activeId, onChange, trailing }) => {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const allBtnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const [scrollState, setScrollState] = useState({
+    canLeft: false,
+    canRight: false,
+    hasOverflow: false,
+  });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuCoords, setMenuCoords] = useState({ top: 0, left: 0 });
+
+  const updateScrollState = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const canLeft = el.scrollLeft > 3;
+    const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 3;
+    const hasOverflow = el.scrollWidth > el.clientWidth + 4;
+    setScrollState((prev) =>
+      prev.canLeft === canLeft &&
+      prev.canRight === canRight &&
+      prev.hasOverflow === hasOverflow
+        ? prev
+        : { canLeft, canRight, hasOverflow }
+    );
+  }, []);
+
+  useEffect(() => {
+    updateScrollState();
+    const el = scrollerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => updateScrollState());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [tabs, updateScrollState]);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const activeBtn = el.querySelector<HTMLElement>('[aria-selected="true"]');
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  }, [activeId, tabs.length]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (allBtnRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleDown);
+    document.addEventListener('keydown', handleKey, true);
+    return () => {
+      document.removeEventListener('mousedown', handleDown);
+      document.removeEventListener('keydown', handleKey, true);
+    };
+  }, [menuOpen]);
+
+  const scrollByDelta = (delta: number) => {
+    scrollerRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
+  const toggleAllMenu = () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+    const rect = allBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const width = 230;
+      const left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8);
+      setMenuCoords({ top: rect.bottom + 6, left });
+    }
+    setMenuOpen(true);
+  };
+
+  const showAllPicker = scrollState.hasOverflow || tabs.length > 4;
+
+  return (
+    <div className="vet-tabs-wrap">
+      {scrollState.canLeft && (
         <button
-          key={tab.id}
           type="button"
-          role="tab"
-          aria-selected={active}
-          className={`vet-tab-btn ${active ? 'vet-tab-btn-active' : ''}`}
-          onClick={() => onChange(tab.id)}
+          className="vet-tabs-scroll-btn"
+          aria-label="Posunout záložky doleva"
+          onClick={() => scrollByDelta(-160)}
         >
-          <span>{tab.label}</span>
-          {tab.count !== undefined && (
-            <span
-              className={`vet-badge tabular-nums ${
-                active ? 'vet-badge-info' : 'vet-badge-neutral'
-              }`}
-            >
-              {tab.count}
-            </span>
-          )}
+          <ChevronLeft size={15} />
         </button>
-      );
-    })}
-    {trailing}
-  </div>
-);
+      )}
+
+      <div
+        ref={scrollerRef}
+        className="vet-tabs vet-tabs-scroller"
+        role="tablist"
+        onScroll={updateScrollState}
+        onWheel={(e) => {
+          const el = scrollerRef.current;
+          if (!el || el.scrollWidth <= el.clientWidth) return;
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            el.scrollLeft += e.deltaY;
+          }
+        }}
+      >
+        {tabs.map((tab) => {
+          const active = tab.id === activeId;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`vet-tab-btn ${active ? 'vet-tab-btn-active' : ''}`}
+              onClick={() => onChange(tab.id)}
+            >
+              <span>{tab.label}</span>
+              {tab.count !== undefined && (
+                <span
+                  className={`vet-badge tabular-nums ${
+                    active ? 'vet-badge-info' : 'vet-badge-neutral'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {scrollState.canRight && (
+        <button
+          type="button"
+          className="vet-tabs-scroll-btn"
+          aria-label="Posunout záložky doprava"
+          onClick={() => scrollByDelta(160)}
+        >
+          <ChevronRight size={15} />
+        </button>
+      )}
+
+      {(showAllPicker || trailing) && (
+        <div className="vet-tabs-pinned">
+          {showAllPicker && (
+            <button
+              ref={allBtnRef}
+              type="button"
+              className="vet-tabs-all-btn"
+              title="Zobrazit všechny záložky"
+              aria-label="Zobrazit všechny záložky"
+              aria-expanded={menuOpen}
+              onClick={toggleAllMenu}
+            >
+              <ChevronDown size={14} />
+            </button>
+          )}
+          {trailing}
+        </div>
+      )}
+
+      {menuOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className="vet-popover-menu"
+            role="menu"
+            style={{
+              position: 'fixed',
+              top: menuCoords.top,
+              left: menuCoords.left,
+              width: 230,
+              zIndex: 4200,
+            }}
+          >
+            <div className="vet-popover-list">
+              {tabs.map((tab) => {
+                const active = tab.id === activeId;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="menuitem"
+                    className={`vet-popover-option ${
+                      active ? 'vet-popover-option-selected' : ''
+                    }`}
+                    onClick={() => {
+                      onChange(tab.id);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <span className="vet-popover-option-text">{tab.label}</span>
+                    {active && <Check size={14} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};
 
 export const TableToolbar: React.FC<{
   countText?: string;
