@@ -37,6 +37,10 @@ export interface RouteStopInput {
   lng: number;
   clientId?: string;
   stableGroupKey?: string;
+  stopType?: 'client' | 'private';
+  eventId?: string;
+  address?: string;
+  scheduledTime?: string;
 }
 
 export interface OptimizedRouteStop extends RouteStopInput {

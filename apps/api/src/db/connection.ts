@@ -35,6 +35,22 @@ export function openDatabase(dbPath: string): DatabaseSync {
   ensurePracticeCol('zip', 'TEXT');
   ensurePracticeCol('country', "TEXT DEFAULT 'Česká republika'");
 
+  const calCols = db.prepare('PRAGMA table_info(calendar_events)').all() as Array<{ name: string }>;
+  const ensureCalCol = (name: string, ddl: string) => {
+    if (!calCols.some((c) => c.name === name)) {
+      db.exec(`ALTER TABLE calendar_events ADD COLUMN ${name} ${ddl};`);
+    }
+  };
+  ensureCalCol('event_kind', "TEXT NOT NULL DEFAULT 'field_visit'");
+  ensureCalCol('include_in_route', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCalCol('address', 'TEXT');
+  ensureCalCol('gps_lat', 'REAL');
+  ensureCalCol('gps_lng', 'REAL');
+  ensureCalCol('is_private', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCalCol('is_completed', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCalCol('external_uid', 'TEXT');
+  ensureCalCol('sync_source', "TEXT NOT NULL DEFAULT 'vet360'");
+
   return db;
 }
 

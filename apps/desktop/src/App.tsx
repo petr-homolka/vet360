@@ -616,8 +616,13 @@ export const App: React.FC = () => {
         <CalendarRoutesWorkspace
           api={api}
           clients={clients}
+          patients={patients}
           calendar={calendar}
           onRefreshCore={loadData}
+          onOpenPatient={(p) => {
+            setSelectedPatient(p);
+            setTab('patients');
+          }}
         />
       )}
       {tab === 'm03' && modules.M03 && <InventoryWorkspace api={api} patients={patients} />}

@@ -126,23 +126,124 @@ export async function optimizeRouteWithOsrm(
   return offline;
 }
 
-export function buildIcsCalendar(events: CalendarEvent[], calendarName = 'Vet360'): string {
+export function buildIcsCalendar(
+  events: CalendarEvent[],
+  calendarName = 'Vet360',
+  options?: { maskPrivateAsBusy?: boolean }
+): string {
   const formatIcsDate = (iso: string) =>
     iso.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const formatIcsDateOnly = (iso: string) => iso.slice(0, 10).replace(/-/g, '');
+  const escapeIcsText = (s: string) =>
+    s.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
+
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     `PRODID:-//Vet360//${calendarName}//CS`,
-    ...events.flatMap((e) => [
-      'BEGIN:VEVENT',
-      `UID:${e.id}@vet360.cz`,
-      `DTSTART:${formatIcsDate(e.startAt)}`,
-      `DTEND:${formatIcsDate(e.endAt)}`,
-      `SUMMARY:${e.title.replace(/\n/g, ' ')}`,
-      ...(e.description ? [`DESCRIPTION:${e.description.replace(/\n/g, ' ')}`] : []),
-      'END:VEVENT',
-    ]),
+    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    ...events.flatMap((e) => {
+      const mask = Boolean(options?.maskPrivateAsBusy && (e.isPrivate || e.layer === 'personal'));
+      const summary = mask ? 'Obsazeno (soukromé)' : e.title;
+      const uid = e.externalUid || `${e.id}@vet360.cz`;
+      return [
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        e.allDay
+          ? `DTSTART;VALUE=DATE:${formatIcsDateOnly(e.startAt)}`
+          : `DTSTART:${formatIcsDate(e.startAt)}`,
+        e.allDay
+          ? `DTEND;VALUE=DATE:${formatIcsDateOnly(e.endAt)}`
+          : `DTEND:${formatIcsDate(e.endAt)}`,
+        `SUMMARY:${escapeIcsText(summary)}`,
+        ...(mask || !e.description ? [] : [`DESCRIPTION:${escapeIcsText(e.description)}`]),
+        ...(mask || !e.address ? [] : [`LOCATION:${escapeIcsText(e.address)}`]),
+        `CATEGORIES:${e.layer.toUpperCase()}`,
+        'END:VEVENT',
+      ];
+    }),
     'END:VCALENDAR',
   ];
   return lines.join('\r\n');
+}
+
+export interface ParsedIcsEvent {
+  externalUid: string;
+  title: string;
+  description?: string;
+  address?: string;
+  startAt: string;
+  endAt: string;
+  allDay: boolean;
+}
+
+function parseIcsTimestamp(raw: string): { iso: string; allDay: boolean } | null {
+  const val = raw.trim();
+  if (/^\d{8}$/.test(val)) {
+    const y = val.slice(0, 4);
+    const m = val.slice(4, 6);
+    const d = val.slice(6, 8);
+    return { iso: `${y}-${m}-${d}T00:00:00.000Z`, allDay: true };
+  }
+  const m = val.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z?)$/);
+  if (!m) return null;
+  const [, y, mo, d, hh, mm, ss = '00', z] = m;
+  const iso = `${y}-${mo}-${d}T${hh}:${mm}:${ss}.000${z || 'Z'}`;
+  return { iso, allDay: false };
+}
+
+function unescapeIcsText(s: string): string {
+  return s.replace(/\\n/gi, '\n').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\\\/g, '\\');
+}
+
+export function parseIcsCalendar(icsText: string): ParsedIcsEvent[] {
+  const unfolded = icsText.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+  const rawLines = unfolded.split(/\r?\n/);
+  const events: ParsedIcsEvent[] = [];
+  let inEvent = false;
+  let props: Record<string, string> = {};
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    if (trimmed === 'BEGIN:VEVENT') {
+      inEvent = true;
+      props = {};
+      continue;
+    }
+    if (trimmed === 'END:VEVENT') {
+      if (inEvent && props.SUMMARY && props.DTSTART) {
+        const start = parseIcsTimestamp(props.DTSTART);
+        if (start) {
+          const end = props.DTEND ? parseIcsTimestamp(props.DTEND) : null;
+          const endIso =
+            end?.iso ??
+            new Date(new Date(start.iso).getTime() + (start.allDay ? 86400000 : 3600000)).toISOString();
+          events.push({
+            externalUid:
+              props.UID ||
+              `ics_${start.iso}_${props.SUMMARY.slice(0, 24).replace(/\s+/g, '_')}`,
+            title: unescapeIcsText(props.SUMMARY),
+            description: props.DESCRIPTION ? unescapeIcsText(props.DESCRIPTION) : undefined,
+            address: props.LOCATION ? unescapeIcsText(props.LOCATION) : undefined,
+            startAt: start.iso,
+            endAt: endIso,
+            allDay: start.allDay,
+          });
+        }
+      }
+      inEvent = false;
+      props = {};
+      continue;
+    }
+    if (!inEvent) continue;
+    const colonIdx = trimmed.indexOf(':');
+    if (colonIdx <= 0) continue;
+    const rawKey = trimmed.slice(0, colonIdx);
+    const key = rawKey.split(';')[0].toUpperCase();
+    const val = trimmed.slice(colonIdx + 1);
+    props[key] = val;
+  }
+  return events;
 }

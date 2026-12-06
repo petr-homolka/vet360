@@ -72,4 +72,104 @@ describe('M02 Calendars, availability blocking, visit requests, and route optimi
     expect(ics.status).toBe(200);
     expect(ics.data.ics).toContain('BEGIN:VCALENDAR');
   });
+
+  it('supports private events in route calculation, per-animal ICS, live feed, and ICS import deduplication', async () => {
+    const vet = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const vetToken = vet.data.token as string;
+
+    const client = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'klient@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const clientToken = client.data.token as string;
+
+    // Create private event included in route
+    const priv = await jsonReq(baseUrl, 'POST', '/api/v1/calendar', vetToken, {
+      layer: 'personal',
+      eventKind: 'private',
+      title: 'Soukromé: Servis auta',
+      address: 'Benešov – Táborská',
+      startAt: '2026-12-06T14:00:00.000Z',
+      endAt: '2026-12-06T15:00:00.000Z',
+      includeInRoute: true,
+      gpsLat: 49.784,
+      gpsLng: 14.691,
+    });
+    expect(priv.status).toBe(201);
+    expect(priv.data.event.isPrivate).toBe(true);
+    expect(priv.data.event.includeInRoute).toBe(true);
+    const privId = priv.data.event.id as string;
+
+    // Portal user must NOT see private events
+    const portalCal = await jsonReq(baseUrl, 'GET', '/api/v1/calendar', clientToken);
+    expect(portalCal.status).toBe(200);
+    expect(portalCal.data.events.some((e: any) => e.id === privId)).toBe(false);
+
+    // Offline route optimization must now include the private stop alongside client stops
+    const route = await jsonReq(baseUrl, 'POST', '/api/v1/m02/optimize-route', vetToken, {
+      offline: true,
+      includePrivate: true,
+    });
+    expect(route.status).toBe(200);
+    expect(route.data.stops.some((s: any) => s.stopType === 'private' && s.label.includes('Servis auta'))).toBe(true);
+
+    // Update private event completed state
+    const patched = await jsonReq(baseUrl, 'PATCH', `/api/v1/calendar/${privId}`, vetToken, {
+      isCompleted: true,
+    });
+    expect(patched.status).toBe(200);
+    expect(patched.data.event.isCompleted).toBe(true);
+
+    // Google sync config & live Webcal feed (with work scope masking private summary)
+    const syncCfg = await jsonReq(baseUrl, 'GET', '/api/v1/m02/google-sync', vetToken);
+    expect(syncCfg.status).toBe(200);
+    expect(syncCfg.data.feedBasePath).toContain('/api/v1/m02/feed/');
+
+    const rawFeedRes = await fetch(`${baseUrl}${syncCfg.data.feedBasePath}?scope=work`);
+    expect(rawFeedRes.status).toBe(200);
+    const rawFeedText = await rawFeedRes.text();
+    expect(rawFeedText).toContain('BEGIN:VCALENDAR');
+    expect(rawFeedText).toContain('Obsazeno (soukromé)');
+    expect(rawFeedText).not.toContain('Servis auta');
+
+    // Per-animal ICS export (Klisna Bety = pat_3)
+    const petIcs = await jsonReq(baseUrl, 'GET', '/api/v1/m02/calendar.ics?patientId=pat_3', vetToken);
+    expect(petIcs.status).toBe(200);
+    expect(petIcs.data.ics).toContain('X-WR-CALNAME:Vet360 – Bety');
+
+    // Import .ics + duplicate skip
+    const sampleIcs = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:ext-google-1@google.com',
+      'DTSTART:20261208T083000Z',
+      'DTEND:20261208T093000Z',
+      'SUMMARY:Schůzka účetní',
+      'LOCATION:Praha 4',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const imp1 = await jsonReq(baseUrl, 'POST', '/api/v1/m02/ics/import', vetToken, {
+      ics: sampleIcs,
+      targetLayer: 'personal',
+    });
+    expect(imp1.status).toBe(201);
+    expect(imp1.data.importedCount).toBe(1);
+
+    const imp2 = await jsonReq(baseUrl, 'POST', '/api/v1/m02/ics/import', vetToken, {
+      ics: sampleIcs,
+      targetLayer: 'personal',
+    });
+    expect(imp2.status).toBe(201);
+    expect(imp2.data.importedCount).toBe(0);
+    expect(imp2.data.skippedCount).toBe(1);
+
+    // Delete created private event cleanly
+    const del = await jsonReq(baseUrl, 'DELETE', `/api/v1/calendar/${privId}`, vetToken);
+    expect(del.status).toBe(200);
+  });
 });
