@@ -298,6 +298,43 @@ export const App: React.FC = () => {
   const alertsCount = calendar.filter((e) => e.status === 'alert').length;
   const activeModulesCount = Object.values(modules).filter(Boolean).length;
 
+  const resolveEventPatients = (ev: CalendarEvent): Patient[] => {
+    const matched: Patient[] = [];
+    const seen = new Set<string>();
+    if (ev.patientId) {
+      const direct = patients.find((p) => p.id === ev.patientId);
+      if (direct) {
+        matched.push(direct);
+        seen.add(direct.id);
+      }
+    }
+    const isAnimalLayer =
+      ev.layer === 'vet_work' || ev.layer === 'client_portal' || ev.layer === 'patient_timeline';
+    if (ev.clientId || isAnimalLayer) {
+      const norm = (v: string) =>
+        v
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+      const titleNorm = norm(ev.title);
+      const candidates = ev.clientId
+        ? patients.filter((p) => p.clientId === ev.clientId)
+        : patients;
+      for (const p of candidates) {
+        if (seen.has(p.id)) continue;
+        const nameNorm = norm(p.name).trim();
+        if (nameNorm.length < 2) continue;
+        const escaped = nameNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`);
+        if (re.test(titleNorm)) {
+          matched.push(p);
+          seen.add(p.id);
+        }
+      }
+    }
+    return matched;
+  };
+
   const filteredClients = clients.filter((c) => {
     if (clientTypeFilter !== 'ALL' && c.type !== clientTypeFilter) return false;
     if (!clientSearch.trim()) return true;
@@ -516,12 +553,35 @@ export const App: React.FC = () => {
                     <div>
                       <div style={{ fontWeight: 600 }}>{applyCzechTypography(e.title)}</div>
                       {e.description && (
-                        <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                        <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 4 }}>
                           {applyCzechTypography(e.description)}
                         </div>
                       )}
                     </div>
                   ),
+                },
+                {
+                  key: 'species',
+                  header: 'Druh / Zvíře',
+                  render: (e) => {
+                    const matched = resolveEventPatients(e);
+                    if (matched.length === 0) {
+                      return <span style={{ color: 'var(--vet-text-subtle)' }}>—</span>;
+                    }
+                    const uniqueSpecies = Array.from(new Set(matched.map((p) => p.speciesName)));
+                    const uniqueCats = Array.from(
+                      new Set(matched.map((p) => CATEGORY_SHORT_LABELS[p.category]))
+                    );
+                    const names = matched.map((p) => p.name);
+                    return (
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{uniqueSpecies.join(', ')}</div>
+                        <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 3 }}>
+                          {uniqueCats.join(', ')} · {names.join(', ')}
+                        </div>
+                      </div>
+                    );
+                  },
                 },
                 {
                   key: 'time',

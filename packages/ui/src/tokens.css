@@ -901,12 +901,16 @@ input[type='checkbox']:focus-visible {
 
 .vet-table td {
   height: var(--vet-row-height);
-  padding: 0 24px;
+  padding: 16px 24px;
   border-bottom: 1px solid var(--vet-border);
   vertical-align: middle;
   font-size: var(--vet-font-size-base);
   line-height: 24px;
   background: var(--vet-surface);
+}
+
+[data-theme='stripe'] .vet-table td {
+  padding: 10px 18px;
 }
 
 .vet-table tbody tr:last-child td {
