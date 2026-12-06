@@ -182,6 +182,15 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   travel_minutes_before INTEGER,
   priority TEXT,
   status TEXT NOT NULL DEFAULT 'scheduled',
+  event_kind TEXT NOT NULL DEFAULT 'field_visit',
+  include_in_route INTEGER NOT NULL DEFAULT 0,
+  address TEXT,
+  gps_lat REAL,
+  gps_lng REAL,
+  is_private INTEGER NOT NULL DEFAULT 0,
+  is_completed INTEGER NOT NULL DEFAULT 0,
+  external_uid TEXT,
+  sync_source TEXT NOT NULL DEFAULT 'vet360',
   created_at TEXT NOT NULL,
   FOREIGN KEY (practice_id) REFERENCES practices(id)
 );

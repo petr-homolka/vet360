@@ -2650,6 +2650,366 @@ input[type='checkbox']:focus-visible {
   }
 }
 
+/* Google Calendar-grade Brevo Workspace (M02) */
+.vet-gcal-shell {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.vet-gcal-sidebar {
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: var(--vet-surface);
+  border: 1px solid var(--vet-border);
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.vet-gcal-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vet-gcal-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vet-text);
+}
+
+.vet-gcal-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+}
+
+.vet-gcal-mini-dow {
+  font-size: 11px;
+  color: var(--vet-text-muted);
+  padding: 4px 0;
+  font-weight: 500;
+}
+
+.vet-gcal-mini-day {
+  position: relative;
+  height: 28px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--vet-text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vet-gcal-mini-day:hover {
+  background: var(--vet-row-hover);
+}
+
+.vet-gcal-mini-day-muted {
+  color: var(--vet-text-muted);
+  opacity: 0.45;
+}
+
+.vet-gcal-mini-day-selected {
+  background: #efeefc;
+  color: #6358de;
+  font-weight: 600;
+}
+
+.vet-gcal-mini-day-today {
+  background: #6358de;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.vet-gcal-mini-dot {
+  position: absolute;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #0b996f;
+}
+
+.vet-gcal-layer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--vet-text);
+  transition: background-color 120ms ease;
+}
+
+.vet-gcal-layer-row:hover {
+  background: var(--vet-row-hover);
+}
+
+.vet-gcal-layer-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.vet-gcal-stage {
+  background: var(--vet-surface);
+  border: 1px solid var(--vet-border);
+  border-radius: 16px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.vet-gcal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--vet-border);
+  background: var(--vet-surface);
+}
+
+.vet-gcal-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vet-gcal-range-title {
+  margin: 0 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--vet-text);
+}
+
+.vet-gcal-view-switch {
+  display: inline-flex;
+  background: var(--vet-surface-muted);
+  border: 1px solid var(--vet-border);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.vet-gcal-view-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--vet-text-muted);
+  cursor: pointer;
+}
+
+.vet-gcal-view-btn-active {
+  background: var(--vet-surface);
+  color: #6358de;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.08);
+}
+
+.vet-gcal-timegrid-wrap {
+  overflow-x: auto;
+}
+
+.vet-gcal-head-row {
+  display: grid;
+  border-bottom: 1px solid var(--vet-border);
+  background: var(--vet-surface);
+}
+
+.vet-gcal-day-head {
+  padding: 10px 8px;
+  text-align: center;
+  border-left: 1px solid var(--vet-border-subtle);
+}
+
+.vet-gcal-day-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.vet-gcal-day-num-today {
+  background: #6358de;
+  color: #ffffff;
+}
+
+.vet-gcal-allday-row {
+  display: grid;
+  border-bottom: 1px solid var(--vet-border);
+  background: var(--vet-surface-subtle);
+  min-height: 38px;
+}
+
+.vet-gcal-allday-cell {
+  padding: 6px;
+  border-left: 1px solid var(--vet-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vet-gcal-body-grid {
+  display: grid;
+  position: relative;
+}
+
+.vet-gcal-gutter {
+  display: flex;
+  flex-direction: column;
+}
+
+.vet-gcal-gutter-hour {
+  height: 76px;
+  padding: 4px 8px 0 0;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--vet-text-muted);
+}
+
+.vet-gcal-col {
+  position: relative;
+  border-left: 1px solid var(--vet-border-subtle);
+}
+
+.vet-gcal-hour-slot {
+  height: 76px;
+  border-bottom: 1px solid var(--vet-border-subtle);
+  cursor: pointer;
+}
+
+.vet-gcal-hour-slot:hover {
+  background: rgba(99, 88, 222, 0.04);
+}
+
+.vet-gcal-travel-strip {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(99, 88, 222, 0.1),
+    rgba(99, 88, 222, 0.1) 4px,
+    rgba(99, 88, 222, 0.03) 4px,
+    rgba(99, 88, 222, 0.03) 8px
+  );
+  border-left: 3px dashed #6358de;
+  border-radius: 6px 6px 0 0;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #4b40c9;
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vet-gcal-event {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.08);
+  transition: filter 120ms ease, transform 120ms ease;
+  z-index: 2;
+}
+
+.vet-gcal-event:hover {
+  filter: brightness(0.97);
+  z-index: 4;
+}
+
+.vet-gcal-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.vet-gcal-month-dow {
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--vet-text-muted);
+  border-bottom: 1px solid var(--vet-border);
+  border-right: 1px solid var(--vet-border-subtle);
+}
+
+.vet-gcal-month-cell {
+  min-height: 112px;
+  padding: 6px;
+  border-bottom: 1px solid var(--vet-border-subtle);
+  border-right: 1px solid var(--vet-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.vet-gcal-month-cell:hover {
+  background: var(--vet-surface-subtle);
+}
+
+.vet-gcal-chip {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+@media (max-width: 1080px) {
+  .vet-gcal-shell {
+    grid-template-columns: 1fr;
+  }
+  .vet-gcal-sidebar {
+    position: static;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

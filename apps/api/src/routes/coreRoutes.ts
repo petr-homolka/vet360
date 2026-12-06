@@ -1204,40 +1204,67 @@ export function registerCoreRoutes(router: ApiRouter): void {
   });
 
   // Calendar events (Core timeline)
+  const mapCalendarRow = (r: Record<string, unknown>) => ({
+    id: String(r.id),
+    practiceId: String(r.practice_id),
+    layer: String(r.layer),
+    title: String(r.title),
+    description: r.description ? String(r.description) : undefined,
+    startAt: String(r.start_at),
+    endAt: String(r.end_at),
+    allDay: Boolean(r.all_day),
+    clientId: r.client_id ? String(r.client_id) : undefined,
+    patientId: r.patient_id ? String(r.patient_id) : undefined,
+    locationId: r.location_id ? String(r.location_id) : undefined,
+    assignedUserId: r.assigned_user_id ? String(r.assigned_user_id) : undefined,
+    travelMinutesBefore:
+      r.travel_minutes_before !== null && r.travel_minutes_before !== undefined
+        ? Number(r.travel_minutes_before)
+        : undefined,
+    priority: r.priority ? String(r.priority) : undefined,
+    status: String(r.status),
+    eventKind: r.event_kind ? String(r.event_kind) : 'field_visit',
+    includeInRoute: Boolean(r.include_in_route),
+    address: r.address ? String(r.address) : undefined,
+    gpsLat: r.gps_lat !== null && r.gps_lat !== undefined ? Number(r.gps_lat) : undefined,
+    gpsLng: r.gps_lng !== null && r.gps_lng !== undefined ? Number(r.gps_lng) : undefined,
+    isPrivate: Boolean(r.is_private),
+    isCompleted: Boolean(r.is_completed),
+    externalUid: r.external_uid ? String(r.external_uid) : undefined,
+    syncSource: r.sync_source ? String(r.sync_source) : 'vet360',
+    createdAt: String(r.created_at),
+  });
+
   router.add('GET', '/api/v1/calendar', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
+    const patientIdFilter = ctx.query.get('patientId')?.trim();
+    const layerFilter = ctx.query.get('layer')?.trim();
     let rows: Array<Record<string, unknown>>;
     if (s.role === 'client_portal') {
       rows = ctx.db
         .prepare(
-          `SELECT * FROM calendar_events WHERE practice_id = ? AND client_id = ? ORDER BY start_at ASC`
+          `SELECT * FROM calendar_events
+           WHERE practice_id = ? AND client_id = ? AND COALESCE(is_private, 0) = 0 AND layer != 'personal'
+           ORDER BY start_at ASC`
         )
         .all(s.practiceId, s.clientId ?? '') as Array<Record<string, unknown>>;
     } else {
+      const clauses: string[] = ['practice_id = ?'];
+      const args: Array<string> = [s.practiceId];
+      if (patientIdFilter) {
+        clauses.push('patient_id = ?');
+        args.push(patientIdFilter);
+      }
+      if (layerFilter) {
+        clauses.push('layer = ?');
+        args.push(layerFilter);
+      }
       rows = ctx.db
-        .prepare(`SELECT * FROM calendar_events WHERE practice_id = ? ORDER BY start_at ASC`)
-        .all(s.practiceId) as Array<Record<string, unknown>>;
+        .prepare(`SELECT * FROM calendar_events WHERE ${clauses.join(' AND ')} ORDER BY start_at ASC`)
+        .all(...args) as Array<Record<string, unknown>>;
     }
-    const events = rows.map((r) => ({
-      id: String(r.id),
-      practiceId: String(r.practice_id),
-      layer: String(r.layer),
-      title: String(r.title),
-      description: r.description ? String(r.description) : undefined,
-      startAt: String(r.start_at),
-      endAt: String(r.end_at),
-      allDay: Boolean(r.all_day),
-      clientId: r.client_id ? String(r.client_id) : undefined,
-      patientId: r.patient_id ? String(r.patient_id) : undefined,
-      locationId: r.location_id ? String(r.location_id) : undefined,
-      assignedUserId: r.assigned_user_id ? String(r.assigned_user_id) : undefined,
-      travelMinutesBefore: r.travel_minutes_before !== null ? Number(r.travel_minutes_before) : undefined,
-      priority: r.priority ? String(r.priority) : undefined,
-      status: String(r.status),
-      createdAt: String(r.created_at),
-    }));
-    sendJson(ctx.res, 200, { events });
+    sendJson(ctx.res, 200, { events: rows.map(mapCalendarRow) });
   });
 
   router.add('POST', '/api/v1/calendar', (ctx) => {
@@ -1254,36 +1281,173 @@ export function registerCoreRoutes(router: ApiRouter): void {
       patientId?: string;
       travelMinutesBefore?: number;
       priority?: string;
+      eventKind?: string;
+      includeInRoute?: boolean;
+      address?: string;
+      gpsLat?: number;
+      gpsLng?: number;
+      isPrivate?: boolean;
+      isCompleted?: boolean;
     };
     if (!b.title?.trim() || !b.startAt || !b.endAt) {
       return sendJson(ctx.res, 400, { error: 'Název, začátek a konec události jsou povinné.' });
     }
     const id = `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date().toISOString();
+    const layer = b.layer ?? 'vet_work';
+    const eventKind =
+      b.eventKind ??
+      (layer === 'personal' ? 'private' : layer === 'tasks' ? 'task' : 'field_visit');
+    const isPrivate = Boolean(b.isPrivate || layer === 'personal' || eventKind === 'private');
     ctx.db
       .prepare(
         `INSERT INTO calendar_events
-         (id, practice_id, layer, title, description, start_at, end_at, all_day, client_id, patient_id, location_id, assigned_user_id, travel_minutes_before, priority, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'loc_van', ?, ?, ?, 'scheduled', ?)`
+         (id, practice_id, layer, title, description, start_at, end_at, all_day, client_id, patient_id, location_id, assigned_user_id, travel_minutes_before, priority, status, event_kind, include_in_route, address, gps_lat, gps_lng, is_private, is_completed, sync_source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'loc_van', ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?, ?, ?, 'vet360', ?)`
       )
       .run(
         id,
         s.practiceId,
-        b.layer ?? 'vet_work',
+        layer,
         b.title.trim(),
-        b.description ?? null,
+        b.description?.trim() || null,
         b.startAt,
         b.endAt,
         b.allDay ? 1 : 0,
-        b.clientId ?? null,
-        b.patientId ?? null,
+        b.clientId || null,
+        b.patientId || null,
         s.userId,
         b.travelMinutesBefore ?? null,
         b.priority ?? 'normal',
+        eventKind,
+        b.includeInRoute ? 1 : 0,
+        b.address?.trim() || null,
+        b.gpsLat !== undefined && b.gpsLat !== null ? Number(b.gpsLat) : null,
+        b.gpsLng !== undefined && b.gpsLng !== null ? Number(b.gpsLng) : null,
+        isPrivate ? 1 : 0,
+        b.isCompleted ? 1 : 0,
         now
       );
-    const created = ctx.db.prepare('SELECT * FROM calendar_events WHERE id = ?').get(id);
-    sendJson(ctx.res, 201, { event: created });
+    const created = ctx.db.prepare('SELECT * FROM calendar_events WHERE id = ?').get(id) as Record<
+      string,
+      unknown
+    >;
+    sendJson(ctx.res, 201, { event: mapCalendarRow(created) });
+  });
+
+  router.add('PATCH', '/api/v1/calendar/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const existing = ctx.db
+      .prepare('SELECT * FROM calendar_events WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as Record<string, unknown> | undefined;
+    if (!existing) {
+      return sendJson(ctx.res, 404, { error: 'Událost nebyla nalezena.' });
+    }
+    const b = (ctx.body ?? {}) as {
+      title?: string;
+      description?: string;
+      startAt?: string;
+      endAt?: string;
+      allDay?: boolean;
+      layer?: string;
+      eventKind?: string;
+      clientId?: string | null;
+      patientId?: string | null;
+      priority?: string;
+      status?: string;
+      travelMinutesBefore?: number | null;
+      includeInRoute?: boolean;
+      address?: string | null;
+      gpsLat?: number | null;
+      gpsLng?: number | null;
+      isPrivate?: boolean;
+      isCompleted?: boolean;
+    };
+    const nextLayer = b.layer ?? String(existing.layer);
+    const nextKind = b.eventKind ?? String(existing.event_kind ?? 'field_visit');
+    const nextPrivate =
+      b.isPrivate !== undefined
+        ? b.isPrivate
+        : Boolean(existing.is_private) || nextLayer === 'personal' || nextKind === 'private';
+
+    ctx.db
+      .prepare(
+        `UPDATE calendar_events
+         SET layer = ?, title = ?, description = ?, start_at = ?, end_at = ?, all_day = ?,
+             client_id = ?, patient_id = ?, travel_minutes_before = ?, priority = ?, status = ?,
+             event_kind = ?, include_in_route = ?, address = ?, gps_lat = ?, gps_lng = ?,
+             is_private = ?, is_completed = ?
+         WHERE id = ? AND practice_id = ?`
+      )
+      .run(
+        nextLayer,
+        b.title !== undefined ? b.title.trim() : String(existing.title),
+        b.description !== undefined
+          ? b.description.trim() || null
+          : (existing.description as string | null) ?? null,
+        b.startAt ?? String(existing.start_at),
+        b.endAt ?? String(existing.end_at),
+        b.allDay !== undefined ? (b.allDay ? 1 : 0) : Number(existing.all_day),
+        b.clientId !== undefined ? b.clientId || null : (existing.client_id as string | null) ?? null,
+        b.patientId !== undefined ? b.patientId || null : (existing.patient_id as string | null) ?? null,
+        b.travelMinutesBefore !== undefined
+          ? b.travelMinutesBefore
+          : (existing.travel_minutes_before as number | null) ?? null,
+        b.priority ?? (existing.priority as string | null) ?? 'normal',
+        b.status ?? String(existing.status),
+        nextKind,
+        b.includeInRoute !== undefined
+          ? b.includeInRoute
+            ? 1
+            : 0
+          : Number(existing.include_in_route ?? 0),
+        b.address !== undefined ? b.address?.trim() || null : (existing.address as string | null) ?? null,
+        b.gpsLat !== undefined
+          ? b.gpsLat !== null
+            ? Number(b.gpsLat)
+            : null
+          : (existing.gps_lat as number | null) ?? null,
+        b.gpsLng !== undefined
+          ? b.gpsLng !== null
+            ? Number(b.gpsLng)
+            : null
+          : (existing.gps_lng as number | null) ?? null,
+        nextPrivate ? 1 : 0,
+        b.isCompleted !== undefined
+          ? b.isCompleted
+            ? 1
+            : 0
+          : Number(existing.is_completed ?? 0),
+        ctx.params.id,
+        s.practiceId
+      );
+
+    const updated = ctx.db
+      .prepare('SELECT * FROM calendar_events WHERE id = ?')
+      .get(ctx.params.id) as Record<string, unknown>;
+    sendJson(ctx.res, 200, { event: mapCalendarRow(updated) });
+  });
+
+  router.add('DELETE', '/api/v1/calendar/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const res = ctx.db
+      .prepare('DELETE FROM calendar_events WHERE id = ? AND practice_id = ?')
+      .run(ctx.params.id, s.practiceId);
+    if (res.changes === 0) {
+      return sendJson(ctx.res, 404, { error: 'Událost nebyla nalezena.' });
+    }
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'calendar_event',
+      entityId: ctx.params.id,
+      action: 'DELETE_CALENDAR_EVENT',
+      summary: `Smazána událost kalendáře ${ctx.params.id}.`,
+    });
+    sendJson(ctx.res, 200, { ok: true });
   });
 
   // Audit logs

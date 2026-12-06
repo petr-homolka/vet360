@@ -1,6 +1,14 @@
+import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { EventBus } from '@vet360/module-sdk';
-import { buildIcsCalendar, optimizeRouteOffline, optimizeRouteWithOsrm } from '@vet360/module-m02';
+import type { GoogleCalendarSyncConfig } from '@vet360/shared-domain';
+import {
+  buildIcsCalendar,
+  optimizeRouteOffline,
+  optimizeRouteWithOsrm,
+  parseIcsCalendar,
+  type RouteStopInput,
+} from '@vet360/module-m02';
 import { writeAuditLog } from '../db/connection.js';
 import { requireAuth, requireClinicalStaff, requireStaff, sendJson, type ApiRouter } from '../router.js';
 import { getPracticeModules } from '../routes/coreRoutes.js';
@@ -36,6 +44,13 @@ export function ensureM02Schema(db: DatabaseSync): void {
       vet_note TEXT,
       scheduled_start_at TEXT,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS calendar_sync_configs (
+      practice_id TEXT PRIMARY KEY,
+      feed_token TEXT NOT NULL UNIQUE,
+      config_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL
     );
   `);
 }
@@ -247,22 +262,114 @@ export function registerM02Module(
     sendJson(ctx.res, 200, { ok: true, status: nextStatus });
   });
 
+  function getOrCreateSyncConfig(practiceId: string): GoogleCalendarSyncConfig {
+    const existing = db
+      .prepare('SELECT feed_token, config_json FROM calendar_sync_configs WHERE practice_id = ?')
+      .get(practiceId) as { feed_token: string; config_json: string } | undefined;
+
+    const defaults = {
+      enabled: false,
+      calendarId: 'primary',
+      direction: 'two_way' as const,
+      maskPrivateAsBusy: true,
+      includePatientCalendars: true,
+    };
+
+    if (existing) {
+      try {
+        const parsed = JSON.parse(existing.config_json) as Partial<GoogleCalendarSyncConfig>;
+        return { ...defaults, ...parsed, feedToken: existing.feed_token };
+      } catch {
+        return { ...defaults, feedToken: existing.feed_token };
+      }
+    }
+
+    const feedToken = `v360cal_${crypto.randomBytes(16).toString('hex')}`;
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO calendar_sync_configs (practice_id, feed_token, config_json, updated_at)
+       VALUES (?, ?, ?, ?)`
+    ).run(practiceId, feedToken, JSON.stringify(defaults), now);
+    return { ...defaults, feedToken };
+  }
+
+  function mapCalRowsToEvents(rows: Array<Record<string, unknown>>) {
+    return rows.map((r) => ({
+      id: String(r.id),
+      practiceId: String(r.practice_id),
+      layer: r.layer as any,
+      title: String(r.title),
+      description: r.description ? String(r.description) : undefined,
+      startAt: String(r.start_at),
+      endAt: String(r.end_at),
+      allDay: Boolean(r.all_day),
+      status: r.status as any,
+      address: r.address ? String(r.address) : undefined,
+      isPrivate: Boolean(r.is_private),
+      externalUid: r.external_uid ? String(r.external_uid) : undefined,
+      createdAt: String(r.created_at),
+    }));
+  }
+
   router.add('POST', '/api/v1/m02/optimize-route', async (ctx) => {
     const s = requireStaff(ctx);
     if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
-    const b = (ctx.body ?? {}) as { offline?: boolean };
+    const b = (ctx.body ?? {}) as { offline?: boolean; date?: string; includePrivate?: boolean };
     const clients = ctx.db
       .prepare('SELECT id, display_name, gps_lat, gps_lng FROM clients WHERE practice_id = ? AND gps_lat IS NOT NULL AND gps_lng IS NOT NULL')
       .all(s.practiceId) as Array<{ id: string; display_name: string; gps_lat: number; gps_lng: number }>;
 
     const base = { lat: 49.7815, lng: 14.6869 }; // Benešov home base
-    const stops = clients.map((c) => ({
+    const stops: RouteStopInput[] = clients.map((c) => ({
       id: c.id,
       label: c.display_name,
       lat: c.gps_lat,
       lng: c.gps_lng,
       clientId: c.id,
+      stopType: 'client',
     }));
+
+    if (b.includePrivate !== false) {
+      const dateFilter = b.date?.trim();
+      const privateRows = (
+        dateFilter
+          ? ctx.db
+              .prepare(
+                `SELECT id, title, address, gps_lat, gps_lng, start_at FROM calendar_events
+                 WHERE practice_id = ? AND COALESCE(include_in_route, 0) = 1
+                   AND gps_lat IS NOT NULL AND gps_lng IS NOT NULL
+                   AND substr(start_at, 1, 10) = ?`
+              )
+              .all(s.practiceId, dateFilter)
+          : ctx.db
+              .prepare(
+                `SELECT id, title, address, gps_lat, gps_lng, start_at FROM calendar_events
+                 WHERE practice_id = ? AND COALESCE(include_in_route, 0) = 1
+                   AND gps_lat IS NOT NULL AND gps_lng IS NOT NULL`
+              )
+              .all(s.practiceId)
+      ) as Array<{
+        id: string;
+        title: string;
+        address: string | null;
+        gps_lat: number;
+        gps_lng: number;
+        start_at: string;
+      }>;
+
+      for (const pe of privateRows) {
+        stops.push({
+          id: `priv_${pe.id}`,
+          eventId: pe.id,
+          label: `${pe.title}${pe.address ? ` (${pe.address})` : ''}`,
+          lat: pe.gps_lat,
+          lng: pe.gps_lng,
+          stopType: 'private',
+          address: pe.address ?? undefined,
+          scheduledTime: pe.start_at.slice(11, 16),
+        });
+      }
+    }
 
     const result = b.offline
       ? optimizeRouteOffline(base, stops)
@@ -274,21 +381,172 @@ export function registerM02Module(
   router.add('GET', '/api/v1/m02/calendar.ics', (ctx) => {
     const s = requireStaff(ctx);
     if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const patientId = ctx.query.get('patientId')?.trim();
+    const layer = ctx.query.get('layer')?.trim();
+    const excludePrivate = ctx.query.get('excludePrivate') === '1';
+    const maskPrivate = ctx.query.get('maskPrivate') === '1';
+
+    const clauses: string[] = ['practice_id = ?'];
+    const args: string[] = [s.practiceId];
+    if (patientId) {
+      clauses.push('patient_id = ?');
+      args.push(patientId);
+    }
+    if (layer) {
+      clauses.push('layer = ?');
+      args.push(layer);
+    }
+    if (excludePrivate) {
+      clauses.push("COALESCE(is_private, 0) = 0 AND layer != 'personal'");
+    }
+
+    let calName = 'Vet360';
+    if (patientId) {
+      const pRow = ctx.db
+        .prepare('SELECT name, species_name FROM patients WHERE id = ? AND practice_id = ?')
+        .get(patientId, s.practiceId) as { name: string; species_name: string } | undefined;
+      if (pRow) calName = `Vet360 – ${pRow.name} (${pRow.species_name})`;
+    }
+
     const rows = ctx.db
-      .prepare('SELECT * FROM calendar_events WHERE practice_id = ? ORDER BY start_at ASC')
-      .all(s.practiceId) as Array<Record<string, unknown>>;
-    const events = rows.map((r) => ({
-      id: String(r.id),
-      practiceId: String(r.practice_id),
-      layer: r.layer as any,
-      title: String(r.title),
-      description: r.description ? String(r.description) : undefined,
-      startAt: String(r.start_at),
-      endAt: String(r.end_at),
-      allDay: Boolean(r.all_day),
-      status: r.status as any,
-      createdAt: String(r.created_at),
-    }));
-    sendJson(ctx.res, 200, { ics: buildIcsCalendar(events) });
+      .prepare(`SELECT * FROM calendar_events WHERE ${clauses.join(' AND ')} ORDER BY start_at ASC`)
+      .all(...args) as Array<Record<string, unknown>>;
+    const events = mapCalRowsToEvents(rows);
+    sendJson(ctx.res, 200, {
+      ics: buildIcsCalendar(events, calName, { maskPrivateAsBusy: maskPrivate }),
+    });
+  });
+
+  router.add('GET', '/api/v1/m02/feed/:token', (ctx) => {
+    const cfg = ctx.db
+      .prepare('SELECT practice_id, config_json FROM calendar_sync_configs WHERE feed_token = ?')
+      .get(ctx.params.token) as { practice_id: string; config_json: string } | undefined;
+    if (!cfg) {
+      return sendJson(ctx.res, 404, { error: 'Neplatný token kalendářového kanálu.' });
+    }
+    const patientId = ctx.query.get('patientId')?.trim();
+    const scope = ctx.query.get('scope')?.trim();
+    const clauses: string[] = ['practice_id = ?'];
+    const args: string[] = [cfg.practice_id];
+    if (patientId) {
+      clauses.push('patient_id = ?');
+      args.push(patientId);
+    }
+
+    let calName = 'Vet360 Live';
+    if (patientId) {
+      const pRow = ctx.db
+        .prepare('SELECT name, species_name FROM patients WHERE id = ? AND practice_id = ?')
+        .get(patientId, cfg.practice_id) as { name: string; species_name: string } | undefined;
+      if (pRow) calName = `Vet360 – ${pRow.name} (${pRow.species_name})`;
+    }
+
+    const rows = ctx.db
+      .prepare(`SELECT * FROM calendar_events WHERE ${clauses.join(' AND ')} ORDER BY start_at ASC`)
+      .all(...args) as Array<Record<string, unknown>>;
+    const ics = buildIcsCalendar(mapCalRowsToEvents(rows), calName, {
+      maskPrivateAsBusy: scope === 'work',
+    });
+
+    ctx.res.writeHead(200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': 'inline; filename="vet360-kalendar.ics"',
+      'Cache-Control': 'no-cache',
+    });
+    ctx.res.end(ics);
+  });
+
+  router.add('POST', '/api/v1/m02/ics/import', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const b = (ctx.body ?? {}) as { ics?: string; targetLayer?: string; isPrivate?: boolean };
+    if (!b.ics?.trim()) {
+      return sendJson(ctx.res, 400, { error: 'Vložte obsah souboru .ics.' });
+    }
+    const parsed = parseIcsCalendar(b.ics);
+    if (parsed.length === 0) {
+      return sendJson(ctx.res, 400, { error: 'V souboru .ics nebyly nalezeny žádné platné události VEVENT.' });
+    }
+    const targetLayer = b.targetLayer ?? 'personal';
+    const isPrivate = Boolean(b.isPrivate ?? targetLayer === 'personal');
+    const now = new Date().toISOString();
+    let importedCount = 0;
+    let skippedCount = 0;
+
+    const findDup = ctx.db.prepare(
+      'SELECT id FROM calendar_events WHERE practice_id = ? AND external_uid = ?'
+    );
+    const ins = ctx.db.prepare(
+      `INSERT INTO calendar_events
+       (id, practice_id, layer, title, description, start_at, end_at, all_day, location_id, assigned_user_id, priority, status, event_kind, include_in_route, address, is_private, external_uid, sync_source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'loc_van', ?, 'normal', 'scheduled', ?, 0, ?, ?, ?, 'ics_import', ?)`
+    );
+
+    for (const ev of parsed) {
+      if (findDup.get(s.practiceId, ev.externalUid)) {
+        skippedCount += 1;
+        continue;
+      }
+      const id = `cal_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      ins.run(
+        id,
+        s.practiceId,
+        targetLayer,
+        ev.title,
+        ev.description ?? null,
+        ev.startAt,
+        ev.endAt,
+        ev.allDay ? 1 : 0,
+        s.userId,
+        isPrivate ? 'private' : 'clinic',
+        ev.address ?? null,
+        isPrivate ? 1 : 0,
+        ev.externalUid,
+        now
+      );
+      importedCount += 1;
+    }
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'calendar_import',
+      entityId: s.practiceId,
+      action: 'IMPORT_ICS',
+      summary: `Import .ics dokončen: ${importedCount} nově přidáno, ${skippedCount} duplicit přeskočeno.`,
+    });
+
+    sendJson(ctx.res, 201, { importedCount, skippedCount });
+  });
+
+  router.add('GET', '/api/v1/m02/google-sync', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const config = getOrCreateSyncConfig(s.practiceId);
+    sendJson(ctx.res, 200, {
+      config,
+      feedBasePath: `/api/v1/m02/feed/${config.feedToken}`,
+    });
+  });
+
+  router.add('PATCH', '/api/v1/m02/google-sync', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const current = getOrCreateSyncConfig(s.practiceId);
+    const b = (ctx.body ?? {}) as Partial<GoogleCalendarSyncConfig>;
+    const updated: GoogleCalendarSyncConfig = {
+      ...current,
+      ...b,
+      feedToken: current.feedToken,
+    };
+    const now = new Date().toISOString();
+    ctx.db
+      .prepare('UPDATE calendar_sync_configs SET config_json = ?, updated_at = ? WHERE practice_id = ?')
+      .run(JSON.stringify(updated), now, s.practiceId);
+    sendJson(ctx.res, 200, {
+      config: updated,
+      feedBasePath: `/api/v1/m02/feed/${updated.feedToken}`,
+    });
   });
 }

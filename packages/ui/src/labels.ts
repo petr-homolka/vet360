@@ -7,6 +7,8 @@ import type {
 
 const CALENDAR_LAYER_LABELS: Record<CalendarLayer, string> = {
   vet_work: 'Pracovní výjezd',
+  personal: 'Soukromé události',
+  tasks: 'Úkoly a připomínky',
   team: 'Tým a kolegové',
   patient_timeline: 'Časová osa zvířete',
   client_portal: 'Klientský portál',

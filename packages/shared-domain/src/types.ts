@@ -318,6 +318,8 @@ export interface CatalogItem {
 
 export type CalendarLayer =
   | 'vet_work'
+  | 'personal'
+  | 'tasks'
   | 'team'
   | 'patient_timeline'
   | 'client_portal'
@@ -325,6 +327,8 @@ export type CalendarLayer =
   | 'legislation'
   | 'mailorder'
   | 'hospitalization';
+
+export type CalendarEventKind = 'field_visit' | 'clinic' | 'private' | 'task' | 'alert';
 
 export interface CalendarEvent {
   id: string;
@@ -342,7 +346,27 @@ export interface CalendarEvent {
   travelMinutesBefore?: number;
   priority?: 'urgent' | 'today' | 'normal';
   status: 'scheduled' | 'completed' | 'cancelled' | 'alert';
+  eventKind?: CalendarEventKind;
+  includeInRoute?: boolean;
+  address?: string;
+  gpsLat?: number;
+  gpsLng?: number;
+  isPrivate?: boolean;
+  isCompleted?: boolean;
+  externalUid?: string;
+  syncSource?: 'vet360' | 'google' | 'ics_import';
   createdAt: string;
+}
+
+export interface GoogleCalendarSyncConfig {
+  enabled: boolean;
+  calendarId: string;
+  direction: 'two_way' | 'export_only' | 'import_only';
+  maskPrivateAsBusy: boolean;
+  includePatientCalendars: boolean;
+  oauthClientId?: string;
+  lastSyncedAt?: string;
+  feedToken: string;
 }
 
 export interface AuditLog {
