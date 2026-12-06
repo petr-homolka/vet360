@@ -6,7 +6,7 @@
   --vet-font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --vet-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --vet-font-size-base: 15px;
+  --vet-font-size-base: 16px;
   --vet-row-height: 56px;
   --vet-control-height: 40px;
   --vet-radius-sm: 8px;
@@ -20,9 +20,9 @@
   --vet-surface: #ffffff;
   --vet-surface-subtle: #fafafa;
   --vet-surface-muted: #f5f5f5;
-  --vet-row-hover: #f5f5f5;
-  --vet-border: #d9dce1;
-  --vet-border-subtle: #ededed;
+  --vet-row-hover: #f0f0f0;
+  --vet-border: #e3e3e3;
+  --vet-border-subtle: #f0f0f0;
   --vet-border-strong: #c7ccd4;
 
   --vet-text: #1b1b1b;
@@ -139,6 +139,7 @@ body {
   color: var(--vet-text);
   background: var(--vet-bg);
   line-height: 1.5;
+  letter-spacing: 0;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -149,7 +150,7 @@ h3,
 .vet-heading {
   font-family: var(--vet-font-display);
   color: var(--vet-text);
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 
 .tabular-nums {
@@ -163,10 +164,11 @@ h3,
   justify-content: center;
   gap: 8px;
   height: var(--vet-control-height);
-  padding: 0 18px;
-  border-radius: var(--vet-radius-lg);
+  padding: 7px 15px;
+  border-radius: var(--vet-radius-xl);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--vet-font-size-base);
+  line-height: 24px;
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
@@ -274,10 +276,11 @@ h3,
   background: var(--vet-surface);
   color: var(--vet-text);
   border: 1px solid var(--vet-border);
-  border-radius: var(--vet-radius-md);
-  padding: 0 12px;
+  border-radius: var(--vet-radius-xl);
+  padding: 7px 15px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--vet-font-size-base);
+  line-height: 24px;
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
@@ -520,7 +523,7 @@ h3,
   background: transparent;
   color: var(--vet-text);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--vet-font-size-base);
   text-align: left;
   cursor: pointer;
   transition: background-color 100ms ease;
@@ -851,16 +854,16 @@ input[type='checkbox']:focus-visible {
   height: 38px;
   padding-left: 36px;
   padding-right: 12px;
-  border-radius: var(--vet-radius-md);
-  font-size: 14px;
+  border-radius: var(--vet-radius-lg);
+  font-size: var(--vet-font-size-base);
 }
 
 .vet-filter-select {
   width: 248px !important;
   max-width: 100%;
   height: 38px !important;
-  border-radius: var(--vet-radius-md) !important;
-  font-size: 14px !important;
+  border-radius: var(--vet-radius-lg) !important;
+  font-size: var(--vet-font-size-base) !important;
 }
 
 /* ---------------- Tables ---------------- */
@@ -885,22 +888,24 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-table th {
-  height: 54px;
-  font-size: 12.5px;
-  font-weight: 600;
+  height: 64px;
+  font-size: var(--vet-font-size-base);
+  line-height: 24px;
+  font-weight: 500;
   color: var(--vet-text-muted);
   background: var(--vet-surface);
-  padding: 0 18px;
-  border-bottom: 1px solid var(--vet-border-subtle);
+  padding: 0 24px;
+  border-bottom: 1px solid var(--vet-border);
   white-space: nowrap;
 }
 
 .vet-table td {
   height: var(--vet-row-height);
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--vet-border-subtle);
+  padding: 0 24px;
+  border-bottom: 1px solid var(--vet-border);
   vertical-align: middle;
-  font-size: 14.5px;
+  font-size: var(--vet-font-size-base);
+  line-height: 24px;
   background: var(--vet-surface);
 }
 
@@ -1172,15 +1177,16 @@ input[type='checkbox']:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 46px;
-  padding: 0 2px;
+  height: 48px;
+  padding: 0 12px 6px;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
   font-family: inherit;
-  font-size: 14.5px;
-  font-weight: 500;
-  color: var(--vet-text-muted);
+  font-size: var(--vet-font-size-base);
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--vet-text);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1188,13 +1194,13 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-tab-btn:hover {
-  color: var(--vet-text);
+  color: var(--vet-iris);
 }
 
 .vet-tab-btn-active {
-  color: var(--vet-text);
+  color: #6358de;
   font-weight: 600;
-  border-bottom-color: var(--vet-iris);
+  border-bottom-color: #6358de;
 }
 
 .vet-tab-add-btn {
@@ -2240,51 +2246,78 @@ input[type='checkbox']:focus-visible {
 /* Brevo 3-Tier Settings & Profile Suite */
 .vet-brevo-settings-shell {
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   min-height: calc(100vh - 56px);
   background: var(--vet-bg);
 }
 
 .vet-brevo-settings-nav {
-  background: var(--vet-surface);
-  border-right: 1px solid var(--vet-border);
-  border-top-right-radius: 16px;
-  padding: 22px 16px 32px;
+  width: 300px;
+  background: #ffffff;
+  border-top: 1px solid #e3e3e3;
+  border-right: 1px solid #e3e3e3;
+  border-top-right-radius: 32px;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.08);
+  padding: 0;
   position: sticky;
   top: 56px;
   height: calc(100vh - 56px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .vet-brevo-settings-title {
   font-size: 16px;
-  font-weight: 700;
-  color: var(--vet-text);
-  padding: 0 10px 8px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #1b1b1b;
+  padding: 32px;
+  margin: 0;
+}
+
+.vet-brevo-settings-nav-body {
+  padding: 0 32px 120px 32px;
+  display: flex;
+  flex-direction: column;
+}
+
+.vet-brevo-settings-group {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.vet-brevo-settings-group:first-child {
+  margin-top: 0;
 }
 
 .vet-brevo-settings-group-label {
   font-size: 12px;
-  font-weight: 500;
-  color: var(--vet-text-subtle);
-  padding: 16px 10px 6px;
-  letter-spacing: 0.01em;
+  font-weight: 400;
+  line-height: 16px;
+  color: #1b1b1b;
+  opacity: 0.5;
+  padding: 0;
+  margin: 0 0 8px 0;
+  letter-spacing: 0;
 }
 
 .vet-brevo-settings-item {
   width: 100%;
-  min-height: 36px;
-  padding: 7px 12px;
-  border-radius: 10px;
+  height: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  margin: 0 0 4px 0;
+  border-radius: 8px;
   border: none;
   background: transparent;
-  color: var(--vet-text);
+  color: #1b1b1b;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
   text-align: left;
   cursor: pointer;
   display: flex;
@@ -2294,8 +2327,16 @@ input[type='checkbox']:focus-visible {
   transition: background-color 120ms ease, color 120ms ease;
 }
 
+.vet-brevo-settings-item:last-child {
+  margin-bottom: 0;
+}
+
 .vet-brevo-settings-item:hover {
-  background: var(--vet-surface-muted);
+  background: #efeefc;
+}
+
+.vet-brevo-settings-item:active {
+  background: #dbd9f7;
 }
 
 .vet-brevo-settings-item-active {
@@ -2305,7 +2346,7 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-brevo-settings-item-active:hover {
-  background: #efeefc;
+  background: #dbd9f7;
   color: #6358de;
 }
 
@@ -2326,9 +2367,10 @@ input[type='checkbox']:focus-visible {
 
 .vet-brevo-page-h1 {
   margin: 0;
-  font-size: 28px;
-  line-height: 1.25;
-  font-weight: 700;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--vet-text);
 }
 
@@ -2341,23 +2383,25 @@ input[type='checkbox']:focus-visible {
 .vet-brevo-section-divider-header h2 {
   margin: 0;
   font-size: 24px;
-  font-weight: 700;
+  line-height: 32px;
+  font-weight: 600;
   color: var(--vet-text);
 }
 
 .vet-brevo-profile-section {
   display: grid;
   grid-template-columns: 240px minmax(0, 632px);
-  gap: 24px;
+  gap: 48px;
   margin-bottom: 44px;
   align-items: start;
 }
 
 .vet-brevo-profile-section-title {
-  font-size: 18px;
+  font-size: 20px;
+  line-height: 24px;
   font-weight: 600;
   color: var(--vet-text);
-  padding-top: 6px;
+  padding-top: 0;
 }
 
 .vet-brevo-profile-section-desc {
@@ -2564,14 +2608,22 @@ input[type='checkbox']:focus-visible {
   }
   .vet-brevo-settings-nav {
     position: static;
+    width: 100%;
     height: auto;
+    border-top: none;
     border-right: none;
     border-bottom: 1px solid var(--vet-border);
     border-top-right-radius: 0;
+    box-shadow: none;
+  }
+  .vet-brevo-settings-nav-body {
     flex-direction: row;
     flex-wrap: wrap;
     gap: 6px;
-    padding: 14px 16px;
+    padding: 12px 16px;
+  }
+  .vet-brevo-settings-group {
+    display: contents;
   }
   .vet-brevo-settings-title,
   .vet-brevo-settings-group-label {
@@ -2579,6 +2631,7 @@ input[type='checkbox']:focus-visible {
   }
   .vet-brevo-settings-item {
     width: auto;
+    margin-bottom: 0;
   }
   .vet-brevo-settings-content {
     padding: 24px 20px 48px;

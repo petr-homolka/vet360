@@ -502,23 +502,25 @@ export const SettingsPage: React.FC<{
     <div className="vet-brevo-settings-shell">
       <aside className="vet-brevo-settings-nav no-print" aria-label="Navigace nastavení">
         <div className="vet-brevo-settings-title">Nastavení</div>
-        {navGroups.map((grp) => (
-          <React.Fragment key={grp.group}>
-            <div className="vet-brevo-settings-group-label">{grp.group}</div>
-            {grp.items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`vet-brevo-settings-item ${
-                  section === item.id ? 'vet-brevo-settings-item-active' : ''
-                }`}
-                onClick={() => navigateSection(item.id)}
-              >
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </React.Fragment>
-        ))}
+        <div className="vet-brevo-settings-nav-body">
+          {navGroups.map((grp) => (
+            <div key={grp.group} className="vet-brevo-settings-group">
+              <div className="vet-brevo-settings-group-label">{grp.group}</div>
+              {grp.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`vet-brevo-settings-item ${
+                    section === item.id ? 'vet-brevo-settings-item-active' : ''
+                  }`}
+                  onClick={() => navigateSection(item.id)}
+                >
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
       </aside>
 
       <div className="vet-brevo-settings-content">

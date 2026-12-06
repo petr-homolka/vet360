@@ -107,8 +107,15 @@ export const Field: React.FC<{
   hint?: string;
   children: React.ReactNode;
 }> = ({ label, required, hint, children }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-    <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--vet-text)', lineHeight: 1.3 }}>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+    <span
+      style={{
+        fontSize: 'var(--vet-font-size-base)',
+        fontWeight: 600,
+        color: 'var(--vet-text)',
+        lineHeight: '24px',
+      }}
+    >
       {label}
       {required && (
         <span style={{ color: 'var(--vet-danger)', marginLeft: 4 }} aria-hidden="true">
