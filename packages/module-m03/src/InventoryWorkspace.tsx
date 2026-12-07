@@ -12,7 +12,9 @@ import {
   Search,
   Syringe,
   Trash2,
+  Truck,
   Upload,
+  Warehouse,
 } from 'lucide-react';
 import {
   formatCzk,
@@ -272,7 +274,23 @@ export const InventoryWorkspace: React.FC<{
   }, [loadAll]);
 
   const locMap = useMemo(() => new Map(locations.map((l) => [l.id, l.name])), [locations]);
+  const locObjMap = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations]);
   const patMap = useMemo(() => new Map(patients.map((p) => [p.id, p.name])), [patients]);
+
+  const renderLocationPill = useCallback(
+    (locationId: string) => {
+      const loc = locObjMap.get(locationId);
+      const label = loc?.name ?? locationId;
+      const isVan = loc?.type === 'mobile_van' || /auto|vůz|terén/i.test(label);
+      return (
+        <span className={`vet-loc-pill ${isVan ? 'vet-loc-pill-van' : 'vet-loc-pill-warehouse'}`}>
+          {isVan ? <Truck size={14} strokeWidth={2.2} /> : <Warehouse size={14} strokeWidth={2.2} />}
+          <span>{label}</span>
+        </span>
+      );
+    },
+    [locObjMap]
+  );
 
   const categoryCounts = useMemo(() => {
     const counts: Record<InventoryCategory, number> = { MEDICATION: 0, MATERIAL: 0, OTHER: 0 };
@@ -1204,9 +1222,7 @@ export const InventoryWorkspace: React.FC<{
                           {openedBadge && <div>{openedBadge}</div>}
                         </div>
 
-                        <div>
-                          <Badge tone="neutral">{locMap.get(b.locationId) ?? b.locationId}</Badge>
-                        </div>
+                        <div>{renderLocationPill(b.locationId)}</div>
 
                         <div>
                           <div
@@ -1259,7 +1275,7 @@ export const InventoryWorkspace: React.FC<{
                             · Dodavatel: <strong>{b.supplierName}</strong>
                           </span>
                         )}
-                        <Badge tone="neutral">{locMap.get(b.locationId) ?? b.locationId}</Badge>
+                        {renderLocationPill(b.locationId)}
                         {isLow && <Badge tone="warning">Pod minimem</Badge>}
                         {openedBadge}
                       </div>
@@ -1500,10 +1516,19 @@ export const InventoryWorkspace: React.FC<{
                 key: 'loc',
                 header: 'Lokace',
                 render: (m) => {
-                  const from = m.fromLocationId ? locMap.get(m.fromLocationId) ?? m.fromLocationId : '';
-                  const to = m.toLocationId ? locMap.get(m.toLocationId) ?? m.toLocationId : '';
-                  if (from && to && from !== to) return `${from} → ${to}`;
-                  return to || from || '—';
+                  const hasFrom = Boolean(m.fromLocationId);
+                  const hasTo = Boolean(m.toLocationId);
+                  if (hasFrom && hasTo && m.fromLocationId !== m.toLocationId) {
+                    return (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {renderLocationPill(m.fromLocationId!)}
+                        <span style={{ color: 'var(--vet-text-muted)', fontWeight: 600 }}>→</span>
+                        {renderLocationPill(m.toLocationId!)}
+                      </div>
+                    );
+                  }
+                  const singleId = m.toLocationId ?? m.fromLocationId;
+                  return singleId ? renderLocationPill(singleId) : '—';
                 },
               },
               {
