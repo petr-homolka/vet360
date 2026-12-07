@@ -3122,32 +3122,53 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-bento-span-q1 {
-  grid-column: span 1;
+  --vet-col-span: 1;
+  --vet-col-span-md: 1;
 }
 
 .vet-bento-span-q2 {
-  grid-column: span 2;
+  --vet-col-span: 2;
+  --vet-col-span-md: 1;
 }
 
 .vet-bento-span-q3 {
-  grid-column: span 3;
+  --vet-col-span: 3;
+  --vet-col-span-md: 2;
 }
 
 .vet-bento-span-q4 {
-  grid-column: span 4;
+  --vet-col-span: 4;
+  --vet-col-span-md: 2;
+}
+
+.vet-bento-placeholder {
+  grid-column: var(--vet-col-start, auto) / span var(--vet-col-span, 2);
+  border: 2px dashed rgba(99, 88, 222, 0.45);
+  background: rgba(239, 238, 252, 0.55);
+  border-radius: 16px;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.vet-bento-card {
+  grid-column: var(--vet-col-start, auto) / span var(--vet-col-span, 2);
+  background: #ffffff;
+  border: 1px solid #e3e5e8;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 1px 2px rgba(27, 27, 27, 0.04), 0 4px 12px rgba(27, 27, 27, 0.03);
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 @media (max-width: 1180px) {
   .vet-bento-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .vet-bento-span-q1,
-  .vet-bento-span-q2 {
-    grid-column: span 1;
-  }
-  .vet-bento-span-q3,
-  .vet-bento-span-q4 {
-    grid-column: span 2;
+  .vet-bento-card,
+  .vet-bento-placeholder {
+    grid-column: auto / span var(--vet-col-span-md, 1);
   }
 }
 
@@ -3159,31 +3180,10 @@ input[type='checkbox']:focus-visible {
   .vet-bento-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .vet-bento-span-q1,
-  .vet-bento-span-q2,
-  .vet-bento-span-q3,
-  .vet-bento-span-q4 {
-    grid-column: span 1;
+  .vet-bento-card,
+  .vet-bento-placeholder {
+    grid-column: auto / span 1;
   }
-}
-
-.vet-bento-placeholder {
-  border: 2px dashed rgba(99, 88, 222, 0.45);
-  background: rgba(239, 238, 252, 0.55);
-  border-radius: 16px;
-  pointer-events: none;
-  box-sizing: border-box;
-}
-
-.vet-bento-card {
-  background: #ffffff;
-  border: 1px solid #e3e5e8;
-  border-radius: 16px;
-  padding: 20px;
-  box-shadow: 0 1px 2px rgba(27, 27, 27, 0.04), 0 4px 12px rgba(27, 27, 27, 0.03);
-  transition: box-shadow 160ms ease, border-color 160ms ease;
-  min-width: 0;
-  box-sizing: border-box;
 }
 
 .vet-bento-card:hover {
