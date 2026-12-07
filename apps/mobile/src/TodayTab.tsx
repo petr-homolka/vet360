@@ -664,6 +664,7 @@ export const TodayTab: React.FC<{
         >
           <Field label="Klient / stáj">
             <Select
+              aria-label="Klient nebo stáj"
               value={noteClientId}
               onChange={(e) => setNoteClientId(e.target.value)}
               searchable

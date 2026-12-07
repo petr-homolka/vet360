@@ -371,7 +371,7 @@ export const QuickCreateSheet: React.FC<{
             style={{ gap: 14 }}
           >
             <Field label="Majitel / chovatel" required>
-              <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} searchable>
+              <Select aria-label="Majitel / chovatel" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} searchable>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.displayName}

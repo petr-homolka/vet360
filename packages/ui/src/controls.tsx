@@ -196,9 +196,13 @@ export const Select: React.FC<SelectProps> = ({
   }, [options, query]);
 
   const hasFooter = allowCreate || Boolean(onCreateAction);
+  const isMobilePicker =
+    typeof document !== 'undefined' &&
+    (document.documentElement.getAttribute('data-vet-mobile') === 'true' ||
+      window.innerWidth <= 640);
 
   const updateCoords = () => {
-    if (!triggerRef.current) return;
+    if (!triggerRef.current || isMobilePicker) return;
     const count = Math.max(1, filteredOptions.length);
     const searchExtra = isSearchable ? 44 : 0;
     const footerExtra = hasFooter ? 46 : 0;
@@ -223,7 +227,7 @@ export const Select: React.FC<SelectProps> = ({
     setHighlightedIdx(startIdx);
     highlightedIdxRef.current = startIdx;
 
-    if (isSearchable && !creatingInline) {
+    if (isSearchable && !creatingInline && !isMobilePicker) {
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
 
@@ -350,178 +354,202 @@ export const Select: React.FC<SelectProps> = ({
 
       {open &&
         typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            ref={menuRef}
-            role="listbox"
-            className="vet-popover-menu"
-            style={{
-              position: 'fixed',
-              top: coords.top,
-              left: coords.left,
-              width: coords.width,
-              zIndex: 2000,
-            }}
-          >
-            {isSearchable && (
-              <div className="vet-popover-search">
-                <span className="vet-popover-search-icon">
-                  <Search size={14} strokeWidth={1.8} />
-                </span>
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  className="vet-popover-search-input"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setHighlightedIdx(0);
-                    highlightedIdxRef.current = 0;
-                  }}
-                  placeholder={searchPlaceholder}
-                />
-              </div>
-            )}
-
-            <div className="vet-popover-list">
-              {filteredOptions.length === 0 ? (
-                <div
-                  style={{
-                    padding: '12px',
-                    fontSize: 13.5,
-                    color: 'var(--vet-text-muted)',
-                    textAlign: 'center',
-                  }}
-                >
-                  Nic nenalezeno
-                </div>
-              ) : (
-                filteredOptions.map((opt, idx) => {
-                  const isSelected = opt.value === currentValue;
-                  const isHighlighted = idx === highlightedIdx;
-                  return (
+        (() => {
+          const menuBody = (
+            <>
+              {isMobilePicker && (
+                <>
+                  <div className="vet-select-sheet-handle" aria-hidden="true">
+                    <span />
+                  </div>
+                  <div className="vet-select-sheet-header">
+                    <strong>{ariaLabel || 'Vyberte možnost'}</strong>
                     <button
-                      key={`${opt.value}-${idx}`}
                       type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      disabled={opt.disabled}
-                      className={`vet-select-option ${
-                        isSelected ? 'vet-select-option-selected' : ''
-                      } ${isHighlighted ? 'vet-select-option-highlighted' : ''}`}
-                      onClick={() => handleSelect(opt)}
+                      className="vet-drawer-close"
+                      aria-label="Zavřít výběr"
+                      onClick={() => setOpen(false)}
                     >
-                      <span
-                        style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                      >
-                        {opt.label}
-                      </span>
-                      {opt.rightLabel && (
-                        <span
-                          style={{
-                            marginLeft: 'auto',
-                            color: 'var(--vet-text-muted)',
-                            fontSize: 13.5,
-                            flexShrink: 0,
-                            paddingLeft: 12,
-                          }}
-                        >
-                          {opt.rightLabel}
-                        </span>
-                      )}
-                      {isSelected && (
-                        <Check
-                          size={15}
-                          strokeWidth={2.2}
-                          style={{ color: 'var(--vet-iris)', flexShrink: 0 }}
-                        />
-                      )}
+                      <X size={18} strokeWidth={2} />
                     </button>
-                  );
-                })
+                  </div>
+                </>
               )}
-            </div>
 
-            {hasFooter && (
-              <div className="vet-popover-footer">
-                {allowCreate && (
-                  <>
-                    {query.trim() && !hasExactMatch ? (
-                      <button
-                        type="button"
-                        className="vet-popover-add-btn"
-                        onClick={() => commitCustomValue(query)}
-                      >
-                        <Plus size={15} strokeWidth={2.2} />
-                        <span>
-                          {createLabel} „{query.trim()}“
-                        </span>
-                      </button>
-                    ) : creatingInline ? (
-                      <div className="vet-popover-inline-create">
-                        <input
-                          ref={createInputRef}
-                          type="text"
-                          className="vet-input"
-                          style={{ height: 32, fontSize: 13.5, borderRadius: 8 }}
-                          value={inlineDraft}
-                          placeholder="Nová položka…"
-                          onChange={(e) => setInlineDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              commitCustomValue(inlineDraft);
-                            } else if (e.key === 'Escape') {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setCreatingInline(false);
-                              setInlineDraft('');
-                            }
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="vet-btn vet-btn-primary vet-btn-sm"
-                          onClick={() => commitCustomValue(inlineDraft)}
-                        >
-                          {createLabel}
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="vet-popover-add-btn"
-                        onClick={() => {
-                          setInlineDraft('');
-                          setCreatingInline(true);
-                        }}
-                      >
-                        <Plus size={15} strokeWidth={2.2} />
-                        <span>{createLabel}</span>
-                      </button>
-                    )}
-                  </>
-                )}
+              {isSearchable && (
+                <div className="vet-popover-search">
+                  <span className="vet-popover-search-icon">
+                    <Search size={14} strokeWidth={1.8} />
+                  </span>
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    className="vet-popover-search-input"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setHighlightedIdx(0);
+                      highlightedIdxRef.current = 0;
+                    }}
+                    placeholder={searchPlaceholder}
+                  />
+                </div>
+              )}
 
-                {onCreateAction && (
-                  <button
-                    type="button"
-                    className="vet-popover-add-btn"
-                    onClick={() => {
-                      setOpen(false);
-                      onCreateAction();
+              <div className="vet-popover-list">
+                {filteredOptions.length === 0 ? (
+                  <div
+                    style={{
+                      padding: '16px 12px',
+                      fontSize: 14,
+                      color: 'var(--vet-text-muted)',
+                      textAlign: 'center',
                     }}
                   >
-                    <Plus size={15} strokeWidth={2.2} />
-                    <span>{createActionLabel ?? 'Přidat'}</span>
-                  </button>
+                    Nic nenalezeno
+                  </div>
+                ) : (
+                  filteredOptions.map((opt, idx) => {
+                    const isSelected = opt.value === currentValue;
+                    const isHighlighted = idx === highlightedIdx;
+                    return (
+                      <button
+                        key={`${opt.value}-${idx}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        disabled={opt.disabled}
+                        className={`vet-select-option ${
+                          isSelected ? 'vet-select-option-selected' : ''
+                        } ${isHighlighted ? 'vet-select-option-highlighted' : ''}`}
+                        onClick={() => handleSelect(opt)}
+                      >
+                        <span className="vet-select-option-content">
+                          <span className="vet-select-option-label">{opt.label}</span>
+                          {opt.rightLabel && (
+                            <span className="vet-select-option-sub">{opt.rightLabel}</span>
+                          )}
+                        </span>
+                        {isSelected && (
+                          <span className="vet-select-option-check">
+                            <Check size={15} strokeWidth={2.4} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })
                 )}
               </div>
-            )}
-          </div>,
-          document.body
-        )}
+
+              {hasFooter && (
+                <div className="vet-popover-footer">
+                  {allowCreate && (
+                    <>
+                      {query.trim() && !hasExactMatch ? (
+                        <button
+                          type="button"
+                          className="vet-popover-add-btn"
+                          onClick={() => commitCustomValue(query)}
+                        >
+                          <Plus size={15} strokeWidth={2.2} />
+                          <span>
+                            {createLabel} „{query.trim()}“
+                          </span>
+                        </button>
+                      ) : creatingInline ? (
+                        <div className="vet-popover-inline-create">
+                          <input
+                            ref={createInputRef}
+                            type="text"
+                            className="vet-input"
+                            style={{ height: 32, fontSize: 13.5, borderRadius: 8 }}
+                            value={inlineDraft}
+                            placeholder="Nová položka…"
+                            onChange={(e) => setInlineDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                commitCustomValue(inlineDraft);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setCreatingInline(false);
+                                setInlineDraft('');
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="vet-btn vet-btn-primary vet-btn-sm"
+                            onClick={() => commitCustomValue(inlineDraft)}
+                          >
+                            {createLabel}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="vet-popover-add-btn"
+                          onClick={() => {
+                            setInlineDraft('');
+                            setCreatingInline(true);
+                          }}
+                        >
+                          <Plus size={15} strokeWidth={2.2} />
+                          <span>{createLabel}</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+
+                  {onCreateAction && (
+                    <button
+                      type="button"
+                      className="vet-popover-add-btn"
+                      onClick={() => {
+                        setOpen(false);
+                        onCreateAction();
+                      }}
+                    >
+                      <Plus size={15} strokeWidth={2.2} />
+                      <span>{createActionLabel ?? 'Přidat'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          );
+
+          if (isMobilePicker) {
+            return createPortal(
+              <div className="vet-select-sheet-backdrop">
+                <div ref={menuRef} role="listbox" className="vet-popover-menu vet-select-sheet">
+                  {menuBody}
+                </div>
+              </div>,
+              document.body
+            );
+          }
+
+          return createPortal(
+            <div
+              ref={menuRef}
+              role="listbox"
+              className="vet-popover-menu"
+              style={{
+                position: 'fixed',
+                top: coords.top,
+                left: coords.left,
+                width: coords.width,
+                zIndex: 2000,
+              }}
+            >
+              {menuBody}
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 };
