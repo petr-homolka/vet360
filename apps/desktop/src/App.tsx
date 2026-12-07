@@ -78,12 +78,12 @@ import { SettingsPage } from './SettingsPage.js';
 
 const MODULE_DESCRIPTIONS: Record<ModuleId, { name: string; desc: string }> = {
   M01: { name: 'Klinická dokumentace a návštěvy', desc: 'SOAP záznam, případy, dávkování a hlídání kontrol' },
-  M02: { name: 'Kalendáře, rezervace a trasy', desc: 'Kalendáře praxe a zvířat, blokace, schvalování a trasy na mapě' },
+  M02: { name: 'Kalendáře, rezervace a trasy', desc: 'Kalendáře praxe a pacientů, blokace, schvalování a trasy na mapě' },
   M03: { name: 'Sklad léčiv, šarže a Auto', desc: 'Hlavní sklad + auto, expirace, ochranné lhůty, léková kniha' },
   M04: { name: 'Účtenky, faktury, EET 2.0 a banka', desc: 'Doklady, SPAYD QR, EET 2.0, párování plateb' },
   M05: { name: 'Zásilkový výdej léčiv', desc: 'Expedice balíků, ÚSKVBL filtr výdeje, dopravci' },
   M06: { name: 'SMS / E-mail a připomínky', desc: 'Automatické připomínky očkování a lhůt' },
-  M07: { name: 'Klientský portál pro majitele', desc: 'Samostatný web pro majitele zvířat' },
+  M07: { name: 'Klientský portál pro majitele', desc: 'Samostatný web pro majitele pacientů' },
   M08: { name: 'Laboratorní integrace', desc: 'Žádanky a výsledky z laboratoří' },
   M09: { name: 'Registry ČR (CEP, ÚEHz, CITES)', desc: 'Konektory a exporty pro státní registry' },
   M10: { name: 'Hospitalizace (budoucí ordinace)', desc: 'Boxy/klece a hodinový medikační plán' },
@@ -271,7 +271,7 @@ export const App: React.FC = () => {
   const navItems: NavItem[] = [
     { id: 'dashboard', label: 'Přehled dne', icon: <Home size={19} strokeWidth={1.6} /> },
     { id: 'clients', label: 'Klienti', badge: clients.length, icon: <Users size={19} strokeWidth={1.6} /> },
-    { id: 'patients', label: 'Zvířata', badge: patients.length, icon: <PawPrint size={19} strokeWidth={1.6} /> },
+    { id: 'patients', label: 'Pacienti', badge: patients.length, icon: <PawPrint size={19} strokeWidth={1.6} /> },
     ...(modules.M01
       ? [{ id: 'm01', label: 'Návštěvy', icon: <Stethoscope size={19} strokeWidth={1.6} /> }]
       : []),
@@ -498,7 +498,7 @@ export const App: React.FC = () => {
               onClick={() => setTab('clients')}
             />
             <StatCard
-              label="Katalog zvířat"
+              label="Kartotéka pacientů"
               value={patients.length}
               hint="Individuální karty s QR kódem a skupinové chovy"
               icon={<PawPrint size={17} />}
@@ -567,7 +567,7 @@ export const App: React.FC = () => {
                 },
                 {
                   key: 'species',
-                  header: 'Druh / Zvíře',
+                  header: 'Druh / Pacient',
                   render: (e) => {
                     const matched = resolveEventPatients(e);
                     if (matched.length === 0) {
@@ -693,7 +693,7 @@ export const App: React.FC = () => {
             }}
             onStartVisit={() => {
               setSelectedClient(null);
-              setTab('visits');
+              setTab('m01');
               setOpenNewVisitNonce((n) => n + 1);
             }}
           />
@@ -702,7 +702,7 @@ export const App: React.FC = () => {
           <PageHeader
             title="Klienti a farmy"
             count={clients.length}
-            subtitle="Správa majitelů zvířat, stájí a hospodářství včetně přímého napojení na ARES 2."
+            subtitle="Správa majitelů pacientů, stájí a hospodářství včetně přímého napojení na ARES 2."
             actions={
               <Button onClick={() => setClientDrawerOpen(true)}>
                 <Plus size={16} /> Nový klient
@@ -772,9 +772,9 @@ export const App: React.FC = () => {
                       {c.billingAddress.city || '—'} ·{' '}
                       {formatPluralCz(
                         patients.filter((p) => p.clientId === c.id).length,
-                        'zvíře',
-                        'zvířata',
-                        'zvířat'
+                        'pacient',
+                        'pacienti',
+                        'pacientů'
                       )}
                     </span>
                   </>
@@ -788,7 +788,7 @@ export const App: React.FC = () => {
                   },
                   {
                     id: 'add-pet',
-                    label: '+ Přidat zvíře',
+                    label: '+ Přidat pacienta',
                     onClick: () => {
                       setPrefillPatientClientId(c.id);
                       setPatientDrawerOpen(true);
@@ -859,7 +859,7 @@ export const App: React.FC = () => {
                 },
                 {
                   key: 'animalsCount',
-                  header: 'Zvířata',
+                  header: 'Pacienti',
                   numeric: true,
                   sortValue: (c) => patients.filter((p) => p.clientId === c.id).length,
                   render: (c) => (
@@ -920,16 +920,16 @@ export const App: React.FC = () => {
             }}
             onStartVisit={() => {
               setSelectedPatient(null);
-              setTab('visits');
+              setTab('m01');
               setOpenNewVisitNonce((n) => n + 1);
             }}
           />
         ) : (
         <div>
           <PageHeader
-            title="Katalog zvířat"
+            title="Pacienti"
             count={patients.length}
-            subtitle="Kliknutím na záznam otevřete kompletní profil zvířete s historií, poznámkami a QR kartou."
+            subtitle="Kliknutím na záznam otevřete kompletní profil pacienta s historií, poznámkami a QR kartou."
             actions={
               <Button
                 onClick={() => {
@@ -1012,7 +1012,7 @@ export const App: React.FC = () => {
                   return [
                     {
                       id: 'profile',
-                      label: 'Otevřít profil zvířete',
+                      label: 'Otevřít kartu pacienta',
                       onClick: () => setSelectedPatient(p),
                     },
                     ...(owner
@@ -1306,7 +1306,7 @@ const PATIENT_SEGMENT_META: Array<{
     title: 'Domácí zvířata',
     hint: 'Psi, kočky, hlodavci',
     ownerLabel: 'Majitel',
-    nameLabel: 'Jméno zvířete',
+    nameLabel: 'Jméno pacienta',
     namePlaceholder: 'Např. Bety',
   },
   {
@@ -1330,7 +1330,7 @@ const PATIENT_SEGMENT_META: Array<{
     title: 'Exotická',
     hint: 'Ptáci, plazi, terária',
     ownerLabel: 'Majitel / chovatel',
-    nameLabel: 'Jméno zvířete',
+    nameLabel: 'Jméno pacienta',
     namePlaceholder: 'Např. Kiwi',
   },
   {
@@ -1556,8 +1556,8 @@ const NewPatientDrawer: React.FC<{
         onSubmit={submit}
         style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
       >
-        <Field label="Kategorie zvířete" required>
-          <div className="vet-segment-grid" role="radiogroup" aria-label="Kategorie zvířete">
+        <Field label="Kategorie pacienta" required>
+          <div className="vet-segment-grid" role="radiogroup" aria-label="Kategorie pacienta">
             {PATIENT_SEGMENT_META.map((seg) => {
               const active = seg.category === category;
               return (
@@ -1744,7 +1744,7 @@ const NewPatientDrawer: React.FC<{
                 onChange={setIsFoodProducing}
                 label={
                   isFoodProducing
-                    ? 'Potravinové zvíře (hlídat ochranné lhůty EU 2019/6)'
+                    ? 'Potravinový pacient (hlídat ochranné lhůty EU 2019/6)'
                     : 'Nepotravinový hospodářský chov (hobby / alpaka)'
                 }
               />
@@ -1769,8 +1769,8 @@ const NewPatientDrawer: React.FC<{
                   onChange={setIsFoodProducing}
                   label={
                     isFoodProducing
-                      ? 'Potravinové zvíře'
-                      : 'Nepotravinové zvíře (zájmový chov)'
+                      ? 'Potravinový pacient'
+                      : 'Nepotravinový pacient (zájmový chov)'
                   }
                 />
               </div>
@@ -1788,7 +1788,7 @@ const NewPatientDrawer: React.FC<{
           </Field>
         )}
 
-        <Field label="Poznámka ke zvířeti">
+        <Field label="Poznámka k pacientovi">
           <Textarea
             rows={3}
             value={husbandryNotes}

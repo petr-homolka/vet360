@@ -71,7 +71,7 @@ const DEFAULT_SYSTEM_CALENDARS = [
   { id: 'personal', name: 'Soukromé události', color: '#d97706', bg: '#fef3c7' },
   { id: 'tasks', name: 'Úkoly a připomínky', color: '#0b996f', bg: '#effaf7' },
   { id: 'team', name: 'Tým a kolegové', color: '#3b82f6', bg: '#eff6ff' },
-  { id: 'patient_timeline', name: 'Zvířata a lhůty', color: '#0f766e', bg: '#e8fedf' },
+  { id: 'patient_timeline', name: 'Pacienti a lhůty', color: '#0f766e', bg: '#e8fedf' },
   { id: 'client_portal', name: 'Klientský portál', color: '#8b5cf6', bg: '#f5f3ff' },
   { id: 'inventory_expiry', name: 'Sklad a expirace', color: '#ea580c', bg: '#fff4f0' },
   { id: 'legislation', name: 'Legislativa a STK', color: '#cf1a3b', bg: '#ffecee' },

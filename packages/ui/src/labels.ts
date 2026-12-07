@@ -10,7 +10,7 @@ const CALENDAR_LAYER_LABELS: Record<CalendarLayer, string> = {
   personal: 'Soukromé události',
   tasks: 'Úkoly a připomínky',
   team: 'Tým a kolegové',
-  patient_timeline: 'Časová osa zvířete',
+  patient_timeline: 'Časová osa pacienta',
   client_portal: 'Klientský portál',
   inventory_expiry: 'Sklad a expirace',
   legislation: 'Legislativa a STK',

@@ -594,7 +594,7 @@ export const PatientQrCard: React.FC<{
             color: 'var(--vet-brand-green-dark)',
           }}
         >
-          KARTA ZVÍŘETE · INTERNÍ UID
+          KARTA PACIENTA · INTERNÍ UID
         </div>
         <div className="tabular-nums vet-heading" style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>
           {patient.uid}
@@ -613,7 +613,7 @@ export const PatientQrCard: React.FC<{
               patient.isFoodProducing ? 'vet-badge-warning' : 'vet-badge-neutral'
             }`}
           >
-            {patient.isFoodProducing ? 'Potravinové zvíře' : 'Nepotravinové'}
+            {patient.isFoodProducing ? 'Potravinový pacient' : 'Nepotravinový'}
           </span>
           {patient.isGroup && (
             <span className="vet-badge vet-badge-info tabular-nums">

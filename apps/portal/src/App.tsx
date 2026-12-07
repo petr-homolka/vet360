@@ -180,7 +180,7 @@ export const App: React.FC = () => {
     setNewName('');
     setNewBreed('');
     setPrefillOpen(false);
-    setNotice('Karta nového zvířete byla předvyplněna. Paní veterinářka ji potvrdí při návštěvě.');
+    setNotice('Karta nového pacienta byla předvyplněna. Paní veterinářka ji potvrdí při návštěvě.');
     await loadData();
   };
 
@@ -205,7 +205,7 @@ export const App: React.FC = () => {
     return (
       <LoginCard
         title="Vet360 · Klientský portál"
-        subtitle="Přehled vašich zvířat, očkování, zpráv a termínů výjezdů"
+        subtitle="Přehled vašich pacientů, očkování, zpráv a termínů výjezdů"
         defaultEmail="klient@vet360.cz"
         defaultPassword="vet360-demo"
         onLogin={handleLogin}
@@ -283,11 +283,11 @@ export const App: React.FC = () => {
       >
         <PageHeader
           title={`Vítejte, ${client?.displayName ?? user.fullName}`}
-          subtitle="Přehled vašich zvířat, QR průkazů a nadcházejících termínů."
+          subtitle="Přehled vašich pacientů, QR průkazů a nadcházejících termínů."
           actions={
             <>
               <Button variant="secondary" onClick={() => setPrefillOpen(true)}>
-                <Plus size={16} /> Předvyplnit nové zvíře
+                <Plus size={16} /> Předvyplnit nového pacienta
               </Button>
               {modules.M02 && (
                 <Button onClick={() => setRequestOpen(true)}>
@@ -311,7 +311,7 @@ export const App: React.FC = () => {
 
         <section>
           <h2 style={{ margin: '0 0 16px 0', fontSize: '1.25rem', fontWeight: 600 }}>
-            Moje zvířata a QR průkazy
+            Moji pacienti a QR průkazy
           </h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18 }}>
             {patients.map((p) => (
@@ -352,7 +352,7 @@ export const App: React.FC = () => {
 
       <SlideoutDrawer
         open={prefillOpen}
-        title="Předvyplnit kartu nového zvířete"
+        title="Předvyplnit kartu nového pacienta"
         subtitle="Údaje paní veterinářka zkontroluje a potvrdí při návštěvě."
         width={500}
         onClose={() => setPrefillOpen(false)}
@@ -372,8 +372,8 @@ export const App: React.FC = () => {
           onSubmit={handlePrefillAnimal}
           style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
         >
-          <Field label="Kategorie zvířete" required>
-            <div className="vet-segment-grid" role="radiogroup" aria-label="Kategorie zvířete">
+          <Field label="Kategorie pacienta" required>
+            <div className="vet-segment-grid" role="radiogroup" aria-label="Kategorie pacienta">
               {(['COMPANION', 'EQUINE', 'LIVESTOCK', 'EXOTIC', 'WILDLIFE'] as PatientCategory[]).map(
                 (cat) => {
                   const active = cat === newCategory;
@@ -393,7 +393,7 @@ export const App: React.FC = () => {
               )}
             </div>
           </Field>
-          <Field label="Jméno zvířete" required>
+          <Field label="Jméno pacienta" required>
             <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}

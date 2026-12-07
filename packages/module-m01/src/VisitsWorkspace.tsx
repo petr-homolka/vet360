@@ -739,7 +739,7 @@ export const VisitsWorkspace: React.FC<{
             <Textarea
               rows={4}
               style={{ minHeight: 130 }}
-              fieldHint="Pokyny pro majitele zvířete"
+              fieldHint="Pokyny pro majitele pacienta"
               value={clientInstructions}
               onChange={(e) => {
                 setClientInstructions(e.target.value);

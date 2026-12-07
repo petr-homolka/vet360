@@ -222,7 +222,7 @@ export const InventoryWorkspace: React.FC<{
               },
               {
                 key: 'food',
-                header: 'Režim potravinová zvířata',
+                header: 'Režim potravinoví pacienti',
                 render: (b) =>
                   b.foodProducingAllowed ? (
                     <Badge tone="info">
@@ -380,7 +380,7 @@ export const InventoryWorkspace: React.FC<{
             </Select>
           </Field>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 600 }}>Potravinová zvířata</div>
+            <div style={{ fontSize: 13.5, fontWeight: 600 }}>Potravinoví pacienti</div>
             <Switch
               checked={foodAllowed}
               onChange={setFoodAllowed}
