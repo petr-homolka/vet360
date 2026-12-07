@@ -225,102 +225,84 @@ export const StockTab: React.FC<{
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {/* Location Pills: Auto vs Sklad vs Vše */}
-      <div className="vet-mobile-pill-scroll" role="tablist" aria-label="Výběr skladu">
-        {locations.map((loc) => {
-          const isVan = loc.type === 'mobile_van';
-          const active = locFilter === loc.id;
-          return (
-            <button
-              key={loc.id}
-              type="button"
-              className={`vet-mobile-chip ${active ? 'vet-mobile-chip-active' : ''}`}
-              onClick={() => setLocFilter(loc.id)}
-            >
-              {isVan ? <Truck size={14} /> : <Warehouse size={14} />}
-              {loc.name}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className={`vet-mobile-chip ${locFilter === 'ALL' ? 'vet-mobile-chip-active' : ''}`}
-          onClick={() => setLocFilter('ALL')}
-        >
-          Všechny sklady ({batches.length})
-        </button>
-      </div>
-
-      {/* Search + Normální | Podrobné View Toggle */}
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <div style={{ position: 'relative', flex: 1 }}>
-          <Search
-            size={16}
-            style={{
-              position: 'absolute',
-              left: 12,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: 'var(--vet-text-muted)',
-              pointerEvents: 'none',
-            }}
-          />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Hledat léčivo, šarži, druh…"
-            style={{ paddingLeft: 36 }}
-          />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Native Large Title + Compact View Switcher */}
+      <div className="vet-app-screen-header">
+        <div>
+          <div className="vet-app-eyebrow">Lékárna v terénu</div>
+          <h1 className="vet-app-large-title">Auto & sklad</h1>
         </div>
 
-        <div
-          style={{
-            display: 'inline-flex',
-            background: '#ffffff',
-            border: '1px solid var(--vet-border)',
-            borderRadius: 12,
-            padding: 3,
-            flexShrink: 0,
-          }}
-        >
+        <div className="vet-app-segmented" style={{ flexShrink: 0 }}>
           <button
             type="button"
+            className={`vet-app-segmented-btn ${viewMode === 'normal' ? 'vet-app-segmented-btn-active' : ''}`}
+            style={{ minHeight: 30, padding: '4px 9px', fontSize: 12.5 }}
             onClick={() => toggleViewMode('normal')}
-            style={{
-              height: 32,
-              padding: '0 10px',
-              borderRadius: 9,
-              border: 'none',
-              background: viewMode === 'normal' ? '#efeefc' : 'transparent',
-              color: viewMode === 'normal' ? '#4539c4' : 'var(--vet-text-muted)',
-              fontWeight: 600,
-              fontSize: 12.5,
-              fontFamily: 'inherit',
-              cursor: 'pointer',
-            }}
           >
             Normální
           </button>
           <button
             type="button"
+            className={`vet-app-segmented-btn ${viewMode === 'detailed' ? 'vet-app-segmented-btn-active' : ''}`}
+            style={{ minHeight: 30, padding: '4px 9px', fontSize: 12.5 }}
             onClick={() => toggleViewMode('detailed')}
-            style={{
-              height: 32,
-              padding: '0 10px',
-              borderRadius: 9,
-              border: 'none',
-              background: viewMode === 'detailed' ? '#efeefc' : 'transparent',
-              color: viewMode === 'detailed' ? '#4539c4' : 'var(--vet-text-muted)',
-              fontWeight: 600,
-              fontSize: 12.5,
-              fontFamily: 'inherit',
-              cursor: 'pointer',
-            }}
           >
             Podrobné
           </button>
         </div>
+      </div>
+
+      {/* Location iOS Segmented Control */}
+      <div className="vet-app-segmented" role="tablist" aria-label="Výběr skladu">
+        {locations.map((loc) => {
+          const isVan = loc.type === 'mobile_van';
+          const active = locFilter === loc.id;
+          const shortLabel = isVan ? 'Auto' : 'Sklad';
+          return (
+            <button
+              key={loc.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`vet-app-segmented-btn ${active ? 'vet-app-segmented-btn-active' : ''}`}
+              onClick={() => setLocFilter(loc.id)}
+            >
+              {isVan ? <Truck size={14} color={active ? '#6358de' : 'currentColor'} /> : <Warehouse size={14} color={active ? '#0b996f' : 'currentColor'} />}
+              <span>{shortLabel}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={locFilter === 'ALL'}
+          className={`vet-app-segmented-btn ${locFilter === 'ALL' ? 'vet-app-segmented-btn-active' : ''}`}
+          onClick={() => setLocFilter('ALL')}
+        >
+          Vše ({batches.length})
+        </button>
+      </div>
+
+      {/* Borderless Rounded Search Bar */}
+      <div className="vet-app-search-bar">
+        <Search
+          size={17}
+          style={{
+            position: 'absolute',
+            left: 14,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            color: 'var(--vet-text-muted)',
+            pointerEvents: 'none',
+          }}
+        />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Hledat léčivo, šarži, druh…"
+          style={{ paddingLeft: 42 }}
+        />
       </div>
 
       {/* Category & Opened Filters */}
@@ -459,12 +441,18 @@ export const StockTab: React.FC<{
                 )}
 
                 {/* Thumb-Friendly Actions */}
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 2 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 4 }}>
                   <button
                     type="button"
-                    className="vet-mobile-chip vet-mobile-chip-active"
+                    className="vet-mobile-chip"
                     disabled={st.isExpired || st.isOpenedExpired || b.stockQty <= 0}
-                    style={{ opacity: st.isExpired || st.isOpenedExpired || b.stockQty <= 0 ? 0.45 : 1 }}
+                    style={{
+                      background: '#efeefc',
+                      color: '#4539c4',
+                      fontWeight: 600,
+                      boxShadow: 'none',
+                      opacity: st.isExpired || st.isOpenedExpired || b.stockQty <= 0 ? 0.45 : 1,
+                    }}
                     onClick={() => {
                       setActionError(null);
                       setDispenseQty('1');
@@ -479,6 +467,7 @@ export const StockTab: React.FC<{
                     <button
                       type="button"
                       className="vet-mobile-chip"
+                      style={{ background: '#f4f5f7', boxShadow: 'none' }}
                       onClick={() => {
                         setActionError(null);
                         setOpenDays(String(b.openedShelfLifeDays ?? 28));
@@ -494,6 +483,7 @@ export const StockTab: React.FC<{
                     <button
                       type="button"
                       className="vet-mobile-chip"
+                      style={{ background: '#f4f5f7', boxShadow: 'none' }}
                       onClick={() => {
                         const target = locations.find((l) => l.id !== b.locationId)?.id ?? '';
                         setActionError(null);
@@ -512,6 +502,7 @@ export const StockTab: React.FC<{
                     <button
                       type="button"
                       className="vet-mobile-chip"
+                      style={{ background: '#f4f5f7', boxShadow: 'none' }}
                       onClick={() => handleOpenSpc(b)}
                     >
                       <BookOpen size={14} />
@@ -523,7 +514,7 @@ export const StockTab: React.FC<{
                     <button
                       type="button"
                       className="vet-mobile-chip"
-                      style={{ color: '#b51d37', borderColor: '#fecdd3' }}
+                      style={{ background: '#fff1f2', color: '#b51d37', boxShadow: 'none' }}
                       onClick={() => {
                         setActionError(null);
                         setWriteOffQty(String(b.stockQty));

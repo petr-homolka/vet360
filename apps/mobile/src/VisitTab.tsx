@@ -273,43 +273,59 @@ export const VisitTab: React.FC<{
 
   if (savedResult) {
     return (
-      <div className="vet-mobile-card" style={{ borderColor: '#0b996f', padding: 20, gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#056b4c' }}>
-          <CheckCircle2 size={24} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="vet-app-screen-header">
           <div>
-            <strong style={{ fontSize: 17 }}>
-              {savedResult.queued ? 'Návštěva uložena do offline fronty' : 'Návštěva uložena'}
-            </strong>
-            {savedResult.visitNumber && (
-              <div className="tabular-nums" style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                Číslo záznamu: {savedResult.visitNumber}
-              </div>
-            )}
+            <div className="vet-app-eyebrow">Záznam návštěvy</div>
+            <h1 className="vet-app-large-title">Uloženo</h1>
           </div>
         </div>
+        <div className="vet-app-surface" style={{ padding: 20, gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#056b4c' }}>
+            <CheckCircle2 size={24} />
+            <div>
+              <strong style={{ fontSize: 17 }}>
+                {savedResult.queued ? 'Návštěva uložena do offline fronty' : 'Návštěva uložena'}
+              </strong>
+              {savedResult.visitNumber && (
+                <div className="tabular-nums" style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                  Číslo záznamu: {savedResult.visitNumber}
+                </div>
+              )}
+            </div>
+          </div>
 
-        <div style={{ fontSize: 14, color: 'var(--vet-text)' }}>
-          Pacient: <strong>{selectedPatient?.name}</strong> · {diagnosisText}
-        </div>
+          <div style={{ fontSize: 14, color: 'var(--vet-text)' }}>
+            Pacient: <strong>{selectedPatient?.name}</strong> · {diagnosisText}
+          </div>
 
-        {!savedResult.queued && savedResult.prefill.clientId && (
-          <Button style={{ minHeight: 46 }} onClick={() => onProceedToBilling(savedResult.prefill)}>
-            <Receipt size={16} />
-            Vystavit doklad & QR platbu
-            <ArrowRight size={16} />
+          {!savedResult.queued && savedResult.prefill.clientId && (
+            <Button style={{ minHeight: 46, borderRadius: 16 }} onClick={() => onProceedToBilling(savedResult.prefill)}>
+              <Receipt size={16} />
+              Vystavit doklad & QR platbu
+              <ArrowRight size={16} />
+            </Button>
+          )}
+
+          <Button variant="secondary" style={{ borderRadius: 16 }} onClick={resetForm}>
+            Zapsat další návštěvu
           </Button>
-        )}
-
-        <Button variant="secondary" onClick={resetForm}>
-          Zapsat další návštěvu
-        </Button>
+        </div>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="vet-mobile-card">
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Native Large Title */}
+      <div className="vet-app-screen-header">
+        <div>
+          <div className="vet-app-eyebrow">Hlasový SOAP záznam</div>
+          <h1 className="vet-app-large-title">Nová návštěva</h1>
+        </div>
+      </div>
+
+      <div className="vet-app-surface">
         <Field label="Pacient" required>
           <Select
             value={patientId}
