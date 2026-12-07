@@ -52,8 +52,32 @@ export function ensureM02Schema(db: DatabaseSync): void {
       config_json TEXT NOT NULL DEFAULT '{}',
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS custom_calendars (
+      id TEXT PRIMARY KEY,
+      practice_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL DEFAULT '#6358de',
+      bg TEXT NOT NULL DEFAULT '#efeefc',
+      is_system INTEGER NOT NULL DEFAULT 0,
+      hidden INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
   `);
 }
+
+const DEFAULT_SYSTEM_CALENDARS = [
+  { id: 'vet_work', name: 'Pracovní výjezdy', color: '#6358de', bg: '#efeefc' },
+  { id: 'personal', name: 'Soukromé události', color: '#d97706', bg: '#fef3c7' },
+  { id: 'tasks', name: 'Úkoly a připomínky', color: '#0b996f', bg: '#effaf7' },
+  { id: 'team', name: 'Tým a kolegové', color: '#3b82f6', bg: '#eff6ff' },
+  { id: 'patient_timeline', name: 'Zvířata a lhůty', color: '#0f766e', bg: '#e8fedf' },
+  { id: 'client_portal', name: 'Klientský portál', color: '#8b5cf6', bg: '#f5f3ff' },
+  { id: 'inventory_expiry', name: 'Sklad a expirace', color: '#ea580c', bg: '#fff4f0' },
+  { id: 'legislation', name: 'Legislativa a STK', color: '#cf1a3b', bg: '#ffecee' },
+  { id: 'mailorder', name: 'Opakované zásilky', color: '#14b8a6', bg: '#f0fdfa' },
+  { id: 'hospitalization', name: 'Hospitalizace', color: '#64748b', bg: '#f1f5f9' },
+];
 
 export function seedM02DemoData(db: DatabaseSync): void {
   const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM visit_requests').get() as { cnt: number };
@@ -127,6 +151,230 @@ export function registerM02Module(
     sendJson(ctx.res, 201, { id, startDate: b.startDate, endDate: b.endDate ?? b.startDate });
   });
 
+  router.add('DELETE', '/api/v1/m02/unavailable/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const res = ctx.db
+      .prepare('DELETE FROM unavailable_dates WHERE id = ? AND practice_id = ?')
+      .run(ctx.params.id, s.practiceId);
+    if (res.changes === 0) return sendJson(ctx.res, 404, { error: 'Nedostupnost nenalezena.' });
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  function ensureDefaultBusinessHours(practiceId: string) {
+    const existing = db
+      .prepare('SELECT * FROM business_hours WHERE practice_id = ? ORDER BY day_of_week ASC')
+      .all(practiceId) as Array<{
+      practice_id: string;
+      day_of_week: number;
+      is_open: number;
+      start_time: string;
+      end_time: string;
+    }>;
+    if (existing.length > 0) return existing;
+    const ins = db.prepare(
+      `INSERT INTO business_hours (practice_id, day_of_week, is_open, start_time, end_time)
+       VALUES (?, ?, ?, ?, ?)`
+    );
+    for (let dow = 1; dow <= 7; dow++) {
+      const open = dow <= 5 ? 1 : 0;
+      ins.run(practiceId, dow, open, '08:00', '17:00');
+    }
+    return db
+      .prepare('SELECT * FROM business_hours WHERE practice_id = ? ORDER BY day_of_week ASC')
+      .all(practiceId) as Array<{
+      practice_id: string;
+      day_of_week: number;
+      is_open: number;
+      start_time: string;
+      end_time: string;
+    }>;
+  }
+
+  router.add('GET', '/api/v1/m02/business-hours', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const rows = ensureDefaultBusinessHours(s.practiceId);
+    sendJson(ctx.res, 200, {
+      hours: rows.map((r) => ({
+        dayOfWeek: Number(r.day_of_week),
+        isOpen: Boolean(r.is_open),
+        startTime: String(r.start_time),
+        endTime: String(r.end_time),
+      })),
+    });
+  });
+
+  const saveBusinessHoursHandler = (ctx: Parameters<Parameters<ApiRouter['add']>[2]>[0]) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const b = (ctx.body ?? {}) as {
+      hours?: Array<{ dayOfWeek: number; isOpen: boolean; startTime: string; endTime: string }>;
+    };
+    if (!Array.isArray(b.hours) || b.hours.length === 0) {
+      return sendJson(ctx.res, 400, { error: 'Zadejte rozvrh provozní doby.' });
+    }
+    const upsert = ctx.db.prepare(
+      `INSERT INTO business_hours (practice_id, day_of_week, is_open, start_time, end_time)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(practice_id, day_of_week) DO UPDATE SET
+         is_open = excluded.is_open,
+         start_time = excluded.start_time,
+         end_time = excluded.end_time`
+    );
+    for (const h of b.hours) {
+      if (h.dayOfWeek >= 1 && h.dayOfWeek <= 7) {
+        upsert.run(
+          s.practiceId,
+          h.dayOfWeek,
+          h.isOpen ? 1 : 0,
+          h.startTime || '08:00',
+          h.endTime || '17:00'
+        );
+      }
+    }
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'business_hours',
+      entityId: s.practiceId,
+      action: 'UPDATE_BUSINESS_HOURS',
+      summary: 'Upravena obvyklá provozní doba praxe.',
+    });
+    const rows = ensureDefaultBusinessHours(s.practiceId);
+    sendJson(ctx.res, 200, {
+      hours: rows.map((r) => ({
+        dayOfWeek: Number(r.day_of_week),
+        isOpen: Boolean(r.is_open),
+        startTime: String(r.start_time),
+        endTime: String(r.end_time),
+      })),
+    });
+  };
+
+  router.add('PUT', '/api/v1/m02/business-hours', saveBusinessHoursHandler);
+  router.add('PATCH', '/api/v1/m02/business-hours', saveBusinessHoursHandler);
+
+  router.add('GET', '/api/v1/m02/calendars', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const rows = ctx.db
+      .prepare('SELECT * FROM custom_calendars WHERE practice_id = ?')
+      .all(s.practiceId) as Array<{
+      id: string;
+      name: string;
+      color: string;
+      bg: string;
+      is_system: number;
+      hidden: number;
+    }>;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const result = DEFAULT_SYSTEM_CALENDARS.map((sys) => {
+      const ov = byId.get(sys.id);
+      return {
+        id: sys.id,
+        name: ov ? ov.name : sys.name,
+        color: ov ? ov.color : sys.color,
+        bg: ov ? ov.bg : sys.bg,
+        isSystem: true,
+        hidden: ov ? Boolean(ov.hidden) : sys.id === 'hospitalization',
+      };
+    });
+    for (const r of rows) {
+      if (!DEFAULT_SYSTEM_CALENDARS.some((sys) => sys.id === r.id)) {
+        result.push({
+          id: r.id,
+          name: r.name,
+          color: r.color,
+          bg: r.bg,
+          isSystem: false,
+          hidden: Boolean(r.hidden),
+        });
+      }
+    }
+    sendJson(ctx.res, 200, { calendars: result });
+  });
+
+  router.add('POST', '/api/v1/m02/calendars', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const b = (ctx.body ?? {}) as { name?: string; color?: string; bg?: string };
+    const name = b.name?.trim();
+    if (!name) return sendJson(ctx.res, 400, { error: 'Název kalendáře je povinný.' });
+    const id = `caldef_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const color = b.color?.trim() || '#6358de';
+    const bg = b.bg?.trim() || `${color}18`;
+    const now = new Date().toISOString();
+    ctx.db
+      .prepare(
+        `INSERT INTO custom_calendars (id, practice_id, name, color, bg, is_system, hidden, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, 0, ?)`
+      )
+      .run(id, s.practiceId, name, color, bg, now);
+    sendJson(ctx.res, 201, {
+      calendar: { id, name, color, bg, isSystem: false, hidden: false },
+    });
+  });
+
+  router.add('PATCH', '/api/v1/m02/calendars/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    const id = ctx.params.id;
+    const sys = DEFAULT_SYSTEM_CALENDARS.find((c) => c.id === id);
+    const existing = ctx.db
+      .prepare('SELECT * FROM custom_calendars WHERE id = ? AND practice_id = ?')
+      .get(id, s.practiceId) as
+      | { id: string; name: string; color: string; bg: string; is_system: number; hidden: number }
+      | undefined;
+    if (!sys && !existing) {
+      return sendJson(ctx.res, 404, { error: 'Kalendář nebyl nalezen.' });
+    }
+    const b = (ctx.body ?? {}) as { name?: string; color?: string; bg?: string; hidden?: boolean };
+    const nextName = b.name?.trim() || existing?.name || sys?.name || id;
+    const nextColor = b.color?.trim() || existing?.color || sys?.color || '#6358de';
+    const nextBg = b.bg?.trim() || (b.color ? `${nextColor}18` : existing?.bg || sys?.bg || '#efeefc');
+    const nextHidden = b.hidden !== undefined ? (b.hidden ? 1 : 0) : existing?.hidden ?? 0;
+    const now = new Date().toISOString();
+    ctx.db
+      .prepare(
+        `INSERT INTO custom_calendars (id, practice_id, name, color, bg, is_system, hidden, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           color = excluded.color,
+           bg = excluded.bg,
+           hidden = excluded.hidden,
+           updated_at = excluded.updated_at`
+      )
+      .run(id, s.practiceId, nextName, nextColor, nextBg, sys ? 1 : 0, nextHidden, now);
+    sendJson(ctx.res, 200, {
+      calendar: {
+        id,
+        name: nextName,
+        color: nextColor,
+        bg: nextBg,
+        isSystem: Boolean(sys),
+        hidden: Boolean(nextHidden),
+      },
+    });
+  });
+
+  router.add('DELETE', '/api/v1/m02/calendars/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
+    if (DEFAULT_SYSTEM_CALENDARS.some((c) => c.id === ctx.params.id)) {
+      return sendJson(ctx.res, 400, {
+        error: 'Vestavěný kalendář nelze smazat, můžete jej ale skrýt.',
+      });
+    }
+    const res = ctx.db
+      .prepare('DELETE FROM custom_calendars WHERE id = ? AND practice_id = ?')
+      .run(ctx.params.id, s.practiceId);
+    if (res.changes === 0) return sendJson(ctx.res, 404, { error: 'Kalendář nenalezen.' });
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
   router.add('GET', '/api/v1/m02/visit-requests', (ctx) => {
     const s = requireAuth(ctx);
     if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
@@ -175,7 +423,7 @@ export function registerM02Module(
       return sendJson(ctx.res, 400, { error: 'Klient, datum a důvod výjezdu jsou povinné.' });
     }
 
-    // Check unavailable dates unless urgent
+    // 1. Check unavailable dates FIRST (unavailability always overrides regular business hours)
     const blocked = ctx.db
       .prepare(
         `SELECT reason FROM unavailable_dates WHERE practice_id = ? AND ? BETWEEN start_date AND end_date`
@@ -185,6 +433,20 @@ export function registerM02Module(
       return sendJson(ctx.res, 409, {
         error: `V termínu ${b.preferredDate} je nastavena nedostupnost: ${blocked.reason}.`,
       });
+    }
+
+    // 2. Check weekly business hours (if configured and day is closed)
+    const dObj = new Date(`${b.preferredDate}T12:00:00Z`);
+    if (!Number.isNaN(dObj.getTime())) {
+      const dow = ((dObj.getUTCDay() + 6) % 7) + 1;
+      const bh = ctx.db
+        .prepare('SELECT is_open FROM business_hours WHERE practice_id = ? AND day_of_week = ?')
+        .get(s.practiceId, dow) as { is_open: number } | undefined;
+      if (bh && !bh.is_open && b.priority !== 'urgent') {
+        return sendJson(ctx.res, 409, {
+          error: `V termínu ${b.preferredDate} má praxe podle provozní doby zavřeno.`,
+        });
+      }
     }
 
     const id = `vreq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -314,20 +576,63 @@ export function registerM02Module(
   router.add('POST', '/api/v1/m02/optimize-route', async (ctx) => {
     const s = requireStaff(ctx);
     if (!s || !checkM02Enabled(s.practiceId, ctx.res)) return;
-    const b = (ctx.body ?? {}) as { offline?: boolean; date?: string; includePrivate?: boolean };
-    const clients = ctx.db
-      .prepare('SELECT id, display_name, gps_lat, gps_lng FROM clients WHERE practice_id = ? AND gps_lat IS NOT NULL AND gps_lng IS NOT NULL')
-      .all(s.practiceId) as Array<{ id: string; display_name: string; gps_lat: number; gps_lng: number }>;
+    const b = (ctx.body ?? {}) as {
+      offline?: boolean;
+      date?: string;
+      includePrivate?: boolean;
+      extraClientIds?: string[];
+      excludedClientIds?: string[];
+      waypoints?: Array<{ lat: number; lng: number }>;
+      departureHour?: number;
+    };
+    const allClients = ctx.db
+      .prepare('SELECT id, display_name, gps_lat, gps_lng, billing_address_json FROM clients WHERE practice_id = ? AND gps_lat IS NOT NULL AND gps_lng IS NOT NULL')
+      .all(s.practiceId) as Array<{
+      id: string;
+      display_name: string;
+      gps_lat: number;
+      gps_lng: number;
+      billing_address_json: string;
+    }>;
+
+    const excluded = new Set(b.excludedClientIds ?? []);
+    const activeClients = allClients.filter((c) => !excluded.has(c.id));
 
     const base = { lat: 49.7815, lng: 14.6869 }; // Benešov home base
-    const stops: RouteStopInput[] = clients.map((c) => ({
-      id: c.id,
-      label: c.display_name,
-      lat: c.gps_lat,
-      lng: c.gps_lng,
-      clientId: c.id,
-      stopType: 'client',
-    }));
+    const stops: RouteStopInput[] = activeClients.map((c) => {
+      let city = '';
+      try {
+        city = JSON.parse(c.billing_address_json)?.city ?? '';
+      } catch {
+        city = '';
+      }
+      return {
+        id: c.id,
+        label: c.display_name,
+        lat: c.gps_lat,
+        lng: c.gps_lng,
+        clientId: c.id,
+        address: city || undefined,
+        stopType: 'client',
+      };
+    });
+
+    if (Array.isArray(b.extraClientIds)) {
+      for (const extraId of b.extraClientIds) {
+        if (stops.some((st) => st.clientId === extraId)) continue;
+        const c = allClients.find((row) => row.id === extraId);
+        if (c && !excluded.has(c.id)) {
+          stops.push({
+            id: c.id,
+            label: c.display_name,
+            lat: c.gps_lat,
+            lng: c.gps_lng,
+            clientId: c.id,
+            stopType: 'client',
+          });
+        }
+      }
+    }
 
     if (b.includePrivate !== false) {
       const dateFilter = b.date?.trim();
@@ -371,9 +676,10 @@ export function registerM02Module(
       }
     }
 
+    const opts = { waypoints: b.waypoints, departureHour: b.departureHour };
     const result = b.offline
-      ? optimizeRouteOffline(base, stops)
-      : await optimizeRouteWithOsrm(base, stops);
+      ? optimizeRouteOffline(base, stops, opts)
+      : await optimizeRouteWithOsrm(base, stops, opts);
 
     sendJson(ctx.res, 200, result);
   });

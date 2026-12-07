@@ -25,9 +25,22 @@ export function haversineKm(
  * Nearest-neighbor route ordering with Haversine distance (offline-safe)
  * and automatic shared-stable fee splitting factor (1 / owners at same stable).
  */
+export function estimateTrafficDelay(
+  baseMinutes: number,
+  hour = new Date().getHours()
+): { trafficMinutes: number; trafficLevel: 'low' | 'moderate' | 'heavy' } {
+  if (baseMinutes <= 0) return { trafficMinutes: 0, trafficLevel: 'low' };
+  const isPeak = (hour >= 7 && hour <= 9) || (hour >= 15 && hour <= 18);
+  const ratio = isPeak ? 0.18 : 0.06;
+  const trafficMinutes = Math.max(isPeak ? 2 : 1, Math.round(baseMinutes * ratio));
+  const trafficLevel = isPeak ? (baseMinutes > 45 ? 'heavy' : 'moderate') : 'low';
+  return { trafficMinutes, trafficLevel };
+}
+
 export function optimizeRouteOffline(
   start: { lat: number; lng: number },
-  rawStops: RouteStopInput[]
+  rawStops: RouteStopInput[],
+  options?: { waypoints?: Array<{ lat: number; lng: number }>; departureHour?: number }
 ): RouteOptimizationResult {
   const remaining = [...rawStops];
   const ordered: RouteStopInput[] = [];
@@ -79,43 +92,132 @@ export function optimizeRouteOffline(
     };
   });
 
-  return { source: 'haversine-offline', totalKm, totalMinutes, stops };
+  const wps = options?.waypoints ?? [];
+  const geometry: Array<[number, number]> = [[start.lat, start.lng]];
+  for (const s of stops) {
+    geometry.push([s.lat, s.lng]);
+  }
+  if (wps.length > 0 && geometry.length > 1) {
+    geometry.splice(1, 0, ...wps.map((w) => [w.lat, w.lng] as [number, number]));
+  }
+  const { trafficMinutes, trafficLevel } = estimateTrafficDelay(
+    totalMinutes,
+    options?.departureHour
+  );
+
+  return {
+    source: 'haversine-offline',
+    totalKm,
+    totalMinutes,
+    trafficMinutes,
+    trafficLevel,
+    geometry,
+    alternatives: [
+      {
+        id: 'alt_primary',
+        label: 'Nejrychlejší trasa',
+        totalKm,
+        totalMinutes,
+        trafficMinutes,
+        geometry,
+      },
+    ],
+    stops,
+  };
 }
 
 export async function optimizeRouteWithOsrm(
   start: { lat: number; lng: number },
-  rawStops: RouteStopInput[]
+  rawStops: RouteStopInput[],
+  options?: {
+    waypoints?: Array<{ lat: number; lng: number }>;
+    departureHour?: number;
+  }
 ): Promise<RouteOptimizationResult> {
   if (rawStops.length === 0) {
-    return { source: 'haversine-offline', totalKm: 0, totalMinutes: 0, stops: [] };
+    return {
+      source: 'haversine-offline',
+      totalKm: 0,
+      totalMinutes: 0,
+      trafficMinutes: 0,
+      trafficLevel: 'low',
+      geometry: [[start.lat, start.lng]],
+      alternatives: [],
+      stops: [],
+    };
   }
-  const offline = optimizeRouteOffline(start, rawStops);
+  const offline = optimizeRouteOffline(start, rawStops, options);
+  const wps = options?.waypoints ?? [];
   try {
-    const coords = [start, ...offline.stops]
-      .map((p) => `${p.lng},${p.lat}`)
-      .join(';');
+    const allPoints = [
+      start,
+      ...offline.stops.slice(0, 1).map((s) => ({ lat: s.lat, lng: s.lng })),
+      ...wps,
+      ...offline.stops.slice(1).map((s) => ({ lat: s.lat, lng: s.lng })),
+    ];
+    const coords = allPoints.map((p) => `${p.lng},${p.lat}`).join(';');
     const resp = await fetch(
-      `https://router.project-osrm.org/route/v1/driving/${coords}?overview=false`,
-      { signal: AbortSignal.timeout(3000) }
+      `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`,
+      { signal: AbortSignal.timeout(4500) }
     );
     if (resp.ok) {
       const data = (await resp.json()) as {
-        routes?: Array<{ distance: number; duration: number; legs?: Array<{ distance: number; duration: number }> }>;
+        routes?: Array<{
+          distance: number;
+          duration: number;
+          geometry?: { coordinates?: Array<[number, number]> };
+          legs?: Array<{ distance: number; duration: number }>;
+        }>;
       };
-      const route = data.routes?.[0];
-      if (route && route.legs) {
+      const primary = data.routes?.[0];
+      if (primary && primary.legs) {
+        let legIdx = 0;
         const stops = offline.stops.map((s, idx) => {
-          const leg = route.legs![idx];
+          const leg = primary.legs![legIdx];
+          if (idx === 0 && wps.length > 0) {
+            legIdx += wps.length + 1;
+          } else {
+            legIdx += 1;
+          }
           return {
             ...s,
-            distanceKmFromPrev: leg ? Number((leg.distance / 1000).toFixed(1)) : s.distanceKmFromPrev,
-            travelMinutesFromPrev: leg ? Math.round(leg.duration / 60) : s.travelMinutesFromPrev,
+            distanceKmFromPrev: leg
+              ? Number((leg.distance / 1000).toFixed(1))
+              : s.distanceKmFromPrev,
+            travelMinutesFromPrev: leg
+              ? Math.round(leg.duration / 60)
+              : s.travelMinutesFromPrev,
+          };
+        });
+        const totalMinutes = Math.round(primary.duration / 60);
+        const totalKm = Number((primary.distance / 1000).toFixed(1));
+        const { trafficMinutes, trafficLevel } = estimateTrafficDelay(
+          totalMinutes,
+          options?.departureHour
+        );
+        const toLatLng = (coordsArr?: Array<[number, number]>): Array<[number, number]> =>
+          (coordsArr ?? []).map(([lng, lat]) => [lat, lng]);
+        const primaryGeom = toLatLng(primary.geometry?.coordinates);
+        const alternatives = (data.routes ?? []).slice(0, 3).map((r, i) => {
+          const mins = Math.round(r.duration / 60);
+          const tr = estimateTrafficDelay(mins, options?.departureHour);
+          return {
+            id: `alt_${i}`,
+            label: i === 0 ? 'Nejrychlejší trasa' : `Alternativa ${i}`,
+            totalKm: Number((r.distance / 1000).toFixed(1)),
+            totalMinutes: mins,
+            trafficMinutes: tr.trafficMinutes,
+            geometry: toLatLng(r.geometry?.coordinates),
           };
         });
         return {
           source: 'osrm-live',
-          totalKm: Number((route.distance / 1000).toFixed(1)),
-          totalMinutes: Math.round(route.duration / 60),
+          totalKm,
+          totalMinutes,
+          trafficMinutes,
+          trafficLevel,
+          geometry: primaryGeom.length > 1 ? primaryGeom : offline.geometry,
+          alternatives: alternatives.length > 0 ? alternatives : offline.alternatives,
           stops,
         };
       }

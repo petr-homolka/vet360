@@ -2653,9 +2653,10 @@ input[type='checkbox']:focus-visible {
 /* Google Calendar-grade Brevo Workspace (M02) */
 .vet-gcal-shell {
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-columns: 276px minmax(0, 1fr);
   gap: 24px;
-  align-items: start;
+  align-items: stretch;
+  min-height: calc(100vh - 210px);
 }
 
 .vet-gcal-sidebar {
@@ -2663,11 +2664,13 @@ input[type='checkbox']:focus-visible {
   top: 76px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
   background: var(--vet-surface);
   border: 1px solid var(--vet-border);
   border-radius: 16px;
-  padding: 20px;
+  padding: 18px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
 }
 
 .vet-gcal-mini {
@@ -2747,7 +2750,7 @@ input[type='checkbox']:focus-visible {
 .vet-gcal-layer-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 5px 6px;
   border-radius: 8px;
   cursor: pointer;
@@ -2758,6 +2761,32 @@ input[type='checkbox']:focus-visible {
 
 .vet-gcal-layer-row:hover {
   background: var(--vet-row-hover);
+}
+
+.vet-gcal-layer-menu-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--vet-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.4;
+  flex-shrink: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.vet-gcal-layer-row:hover .vet-gcal-layer-menu-btn,
+.vet-gcal-layer-menu-btn:focus-visible {
+  opacity: 1;
+}
+
+.vet-gcal-layer-menu-btn:hover {
+  background: #efeefc;
+  color: #6358de;
 }
 
 .vet-gcal-layer-dot {
@@ -2773,6 +2802,9 @@ input[type='checkbox']:focus-visible {
   border-radius: 16px;
   overflow: hidden;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 210px);
 }
 
 .vet-gcal-toolbar {
@@ -2830,6 +2862,8 @@ input[type='checkbox']:focus-visible {
 
 .vet-gcal-timegrid-wrap {
   overflow-x: auto;
+  overflow-y: auto;
+  flex: 1 1 auto;
 }
 
 .vet-gcal-head-row {
@@ -2958,6 +2992,24 @@ input[type='checkbox']:focus-visible {
 .vet-gcal-month-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto repeat(6, minmax(112px, 1fr));
+  flex: 1 1 auto;
+}
+
+.vet-gcal-agenda-wrap {
+  padding: 20px;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.vet-route-map-canvas {
+  width: 100%;
+  height: 460px;
+  border-radius: 14px;
+  border: 1px solid var(--vet-border);
+  overflow: hidden;
+  z-index: 1;
 }
 
 .vet-gcal-month-dow {

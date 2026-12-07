@@ -328,12 +328,27 @@ export type CalendarLayer =
   | 'mailorder'
   | 'hospitalization';
 
-export type CalendarEventKind = 'field_visit' | 'clinic' | 'private' | 'task' | 'alert';
+export type CalendarEventKind =
+  | 'field_visit'
+  | 'clinic'
+  | 'private'
+  | 'task'
+  | 'reminder'
+  | 'alert';
+
+export interface CustomCalendarDef {
+  id: string;
+  name: string;
+  color: string;
+  bg: string;
+  isSystem?: boolean;
+  hidden?: boolean;
+}
 
 export interface CalendarEvent {
   id: string;
   practiceId: string;
-  layer: CalendarLayer;
+  layer: CalendarLayer | string;
   title: string;
   description?: string;
   startAt: string;

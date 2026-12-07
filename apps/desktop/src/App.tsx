@@ -76,7 +76,7 @@ import { SettingsPage } from './SettingsPage.js';
 
 const MODULE_DESCRIPTIONS: Record<ModuleId, { name: string; desc: string }> = {
   M01: { name: 'Klinická dokumentace a návštěvy', desc: 'SOAP záznam, případy, dávkování a hlídání kontrol' },
-  M02: { name: 'Kalendáře, rezervace a trasy (OSRM)', desc: '8 vrstev kalendářů, blokace, schvalování a trasy' },
+  M02: { name: 'Kalendáře, rezervace a trasy', desc: 'Kalendáře praxe a zvířat, blokace, schvalování a trasy na mapě' },
   M03: { name: 'Sklad léčiv, šarže a Auto', desc: 'Hlavní sklad + auto, expirace, ochranné lhůty, léková kniha' },
   M04: { name: 'Účtenky, faktury, EET 2.0 a banka', desc: 'Doklady, SPAYD QR, EET 2.0, párování plateb' },
   M05: { name: 'Zásilkový výdej léčiv', desc: 'Expedice balíků, ÚSKVBL filtr výdeje, dopravci' },
