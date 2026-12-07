@@ -632,7 +632,14 @@ export const App: React.FC = () => {
           }}
         />
       )}
-      {tab === 'm03' && modules.M03 && <InventoryWorkspace api={api} patients={patients} />}
+      {tab === 'm03' && modules.M03 && (
+        <InventoryWorkspace
+          api={api}
+          patients={patients}
+          catalog={catalog}
+          onRefreshCore={loadData}
+        />
+      )}
       {tab === 'm04' && modules.M04 && (
         <BillingWorkspace
           api={api}
