@@ -3197,6 +3197,31 @@ input[type='checkbox']:focus-visible {
   }
 }
 
+/* Režim Kompaktní ([data-theme='stripe']): bez šedého kontejneru, karty na plnou šířku */
+[data-theme='stripe'] .vet-bento-canvas {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+[data-theme='stripe'] .vet-bento-canvas-editing {
+  background: transparent;
+  border: none;
+  outline: 1.5px dashed rgba(99, 88, 222, 0.38);
+  outline-offset: 8px;
+  border-radius: 12px;
+}
+
+[data-theme='stripe'] .vet-bento-grid {
+  gap: 14px;
+}
+
+[data-theme='stripe'] .vet-bento-card {
+  padding: 16px;
+  border-radius: 12px;
+}
+
 .vet-bento-card:hover {
   box-shadow: 0 2px 6px rgba(27, 27, 27, 0.05), 0 8px 20px rgba(27, 27, 27, 0.04);
 }
