@@ -672,6 +672,7 @@ export const App: React.FC = () => {
             patients={patients}
             calendarEvents={calendar}
             m01Enabled={Boolean(modules.M01)}
+            m02Enabled={Boolean(modules.M02)}
             m04Enabled={Boolean(modules.M04)}
             existingCities={Array.from(
               new Set(clients.map((c) => c.billingAddress.city).filter(Boolean))

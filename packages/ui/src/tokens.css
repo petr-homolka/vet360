@@ -2006,18 +2006,29 @@ input[type='checkbox']:focus-visible {
   background: var(--vet-iris-soft);
 }
 
-.vet-profile-avatar {
+.vet-species-icon-badge {
   width: 40px;
   height: 40px;
-  border-radius: 999px;
-  background: var(--vet-sidebar-bg);
-  border: 1.5px solid var(--vet-brand-green);
-  color: var(--vet-brand-green);
+  border-radius: 12px;
+  background: #f4f5f7;
+  border: 1px solid #e3e5e8;
+  color: #1b1b1b;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.vet-species-icon-badge-sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #f4f5f7;
+  border: 1px solid #e3e5e8;
+  color: #1b1b1b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -3105,33 +3116,63 @@ input[type='checkbox']:focus-visible {
 
 .vet-bento-grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
 }
 
-.vet-bento-span-narrow {
+.vet-bento-span-q1 {
+  grid-column: span 1;
+}
+
+.vet-bento-span-q2 {
+  grid-column: span 2;
+}
+
+.vet-bento-span-q3 {
+  grid-column: span 3;
+}
+
+.vet-bento-span-q4 {
   grid-column: span 4;
 }
 
-.vet-bento-span-half {
-  grid-column: span 6;
+@media (max-width: 1180px) {
+  .vet-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vet-bento-span-q1,
+  .vet-bento-span-q2 {
+    grid-column: span 1;
+  }
+  .vet-bento-span-q3,
+  .vet-bento-span-q4 {
+    grid-column: span 2;
+  }
 }
 
-.vet-bento-span-full {
-  grid-column: span 12;
-}
-
-@media (max-width: 960px) {
+@media (max-width: 720px) {
   .vet-bento-canvas {
     padding: 14px;
     border-radius: 16px;
   }
-  .vet-bento-span-narrow,
-  .vet-bento-span-half,
-  .vet-bento-span-full {
-    grid-column: span 12;
+  .vet-bento-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
+  .vet-bento-span-q1,
+  .vet-bento-span-q2,
+  .vet-bento-span-q3,
+  .vet-bento-span-q4 {
+    grid-column: span 1;
+  }
+}
+
+.vet-bento-placeholder {
+  border: 2px dashed rgba(99, 88, 222, 0.45);
+  background: rgba(239, 238, 252, 0.55);
+  border-radius: 16px;
+  pointer-events: none;
+  box-sizing: border-box;
 }
 
 .vet-bento-card {
@@ -3142,6 +3183,7 @@ input[type='checkbox']:focus-visible {
   box-shadow: 0 1px 2px rgba(27, 27, 27, 0.04), 0 4px 12px rgba(27, 27, 27, 0.03);
   transition: box-shadow 160ms ease, border-color 160ms ease;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 .vet-bento-card:hover {
@@ -3153,12 +3195,17 @@ input[type='checkbox']:focus-visible {
   border-color: #f3e2ba;
 }
 
-.vet-bento-card-dragging {
+.vet-bento-floating-overlay {
+  position: fixed;
+  left: 0;
+  top: 0;
+  margin: 0;
+  z-index: 80;
+  pointer-events: none;
   border-color: #6358de;
-  outline: 2px solid rgba(99, 88, 222, 0.28);
-  box-shadow: 0 14px 36px rgba(99, 88, 222, 0.18);
-  position: relative;
-  z-index: 20;
+  box-shadow: 0 22px 48px rgba(27, 27, 27, 0.16), 0 0 0 2px rgba(99, 88, 222, 0.35);
+  will-change: transform;
+  opacity: 0.98;
 }
 
 .vet-bento-card-header {
@@ -3193,8 +3240,15 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-bento-drag-handle:hover .vet-bento-drag-grip,
-.vet-bento-card-dragging .vet-bento-drag-grip {
+.vet-bento-floating-overlay .vet-bento-drag-grip {
   color: #6358de;
+}
+
+.vet-bento-card-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .vet-bento-card-title {
@@ -3203,12 +3257,28 @@ input[type='checkbox']:focus-visible {
   line-height: 24px;
   font-weight: 600;
   color: var(--vet-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vet-bento-kpi-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #efeefc;
+  color: #6358de;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
 }
 
 .vet-bento-header-controls {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -3224,7 +3294,7 @@ input[type='checkbox']:focus-visible {
 
 .vet-bento-size-btn {
   height: 24px;
-  padding: 0 7px;
+  padding: 0 6px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -3245,4 +3315,105 @@ input[type='checkbox']:focus-visible {
   background: #efeefc;
   color: #6358de;
   font-weight: 600;
+}
+
+.vet-bento-remove-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9ca3af;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.vet-bento-remove-btn:hover {
+  background: #f8f9fb;
+  border-color: #e3e5e8;
+  color: #1b1b1b;
+}
+
+.vet-bento-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+}
+
+.vet-bento-picker-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 340px;
+  max-width: 90vw;
+  background: #ffffff;
+  border: 1px solid #e3e3e3;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(27, 27, 27, 0.12);
+  padding: 12px;
+  z-index: 90;
+  display: grid;
+  gap: 6px;
+}
+
+.vet-bento-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--vet-border-subtle);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vet-text);
+}
+
+.vet-bento-picker-list {
+  display: grid;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.vet-bento-picker-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.vet-bento-picker-item:hover {
+  background: #f6f7f9;
+}
+
+.vet-bento-picker-item-active {
+  background: #efeefc;
+  border-color: #dbd9f7;
+}
+
+.vet-bento-kpi-value {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 700;
+  color: var(--vet-text);
+  letter-spacing: 0;
+}
+
+.vet-bento-kpi-sub {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--vet-text-muted);
+  margin-top: 4px;
 }

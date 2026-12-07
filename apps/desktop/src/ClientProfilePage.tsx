@@ -33,6 +33,7 @@ import {
   formatVisitStatus,
   ProfileBlockBoard,
   RichTextSlashEditor,
+  SpeciesIcon,
   Textarea,
   UnderlineTabs,
   type ProfileBlockDef,
@@ -79,11 +80,14 @@ export function resolveInvoiceStatus(
   return 'pending';
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'KL';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+export interface ClientVisitRequest {
+  id: string;
+  clientId: string;
+  patientId?: string;
+  preferredDate: string;
+  priority: 'acute' | 'normal';
+  reason: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'scheduled';
 }
 
 export const ClientProfilePage: React.FC<{
@@ -91,6 +95,7 @@ export const ClientProfilePage: React.FC<{
   patients: Patient[];
   calendarEvents: CalendarEvent[];
   m01Enabled: boolean;
+  m02Enabled?: boolean;
   m04Enabled: boolean;
   existingCities?: string[];
   api: ReturnType<typeof createApiClient>;
@@ -104,6 +109,7 @@ export const ClientProfilePage: React.FC<{
   patients,
   calendarEvents,
   m01Enabled,
+  m02Enabled = false,
   m04Enabled,
   existingCities = [],
   api,
@@ -139,6 +145,7 @@ export const ClientProfilePage: React.FC<{
 
   const [docs, setDocs] = useState<ClientBillingDoc[]>([]);
   const [visits, setVisits] = useState<PatientVisitRecord[]>([]);
+  const [visitRequests, setVisitRequests] = useState<ClientVisitRequest[]>([]);
   const [loadingRelated, setLoadingRelated] = useState(false);
 
   const [docStatusFilter, setDocStatusFilter] = useState<'all' | InvoicePaymentStatus>('all');
@@ -180,11 +187,19 @@ export const ClientProfilePage: React.FC<{
             )
             .catch(() => ({ visits: [] }))
         : Promise.resolve({ visits: [] }),
+      m02Enabled
+        ? api
+            .get<{ requests: ClientVisitRequest[] }>('/api/v1/m02/visit-requests')
+            .catch(() => ({ requests: [] }))
+        : Promise.resolve({ requests: [] }),
     ])
-      .then(([docRes, visitRes]) => {
+      .then(([docRes, visitRes, reqRes]) => {
         if (!cancelled) {
           setDocs(docRes.documents ?? []);
           setVisits(visitRes.visits ?? []);
+          setVisitRequests(
+            (reqRes.requests ?? []).filter((r) => r.clientId === client.id)
+          );
         }
       })
       .finally(() => {
@@ -193,7 +208,7 @@ export const ClientProfilePage: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [api, client.id, m01Enabled, m04Enabled]);
+  }, [api, client.id, m01Enabled, m02Enabled, m04Enabled]);
 
   const ownerPatients = useMemo(
     () => patients.filter((p) => p.clientId === client.id),
@@ -397,7 +412,6 @@ export const ClientProfilePage: React.FC<{
           >
             <ArrowLeft size={20} />
           </button>
-          <div className="vet-profile-avatar">{getInitials(client.displayName)}</div>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>
@@ -497,13 +511,66 @@ export const ClientProfilePage: React.FC<{
         />
       </div>
 
-      {/* TAB 1: Overview — Customizable 2-Column Tinted Bento Board */}
+      {/* TAB 1: Overview — Customizable 4-Column Quarter Bento Board */}
       {activeTab === 'overview' && (() => {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const upcomingClientEvents = clientEvents
+          .filter((e) => e.status !== 'cancelled' && e.startAt.slice(0, 10) >= todayIso)
+          .sort((a, b) => a.startAt.localeCompare(b.startAt));
+        const pendingRequests = visitRequests.filter((r) => r.status === 'pending');
+
+        const patientSummaries = ownerPatients.map((p) => {
+          const pVisits = visits
+            .filter((v) => v.patientId === p.id)
+            .sort((a, b) => b.visitDate.localeCompare(a.visitDate));
+          const lastVisit = pVisits[0];
+          const openVisit = pVisits.find((v) => v.status === 'open');
+          const pUpcomingEvents = upcomingClientEvents.filter(
+            (e) => e.patientId === p.id
+          );
+          const nextReviewRx = pVisits
+            .flatMap((v) => v.prescriptions ?? [])
+            .filter((rx) => rx.nextReviewDate && rx.nextReviewDate.slice(0, 10) >= todayIso)
+            .sort((a, b) => (a.nextReviewDate ?? '').localeCompare(b.nextReviewDate ?? ''))[0];
+          const pPendingReqs = pendingRequests.filter(
+            (r) => r.patientId === p.id || !r.patientId
+          );
+          const hasHighAlert = p.clinicalAlerts.some((a) => a.severity === 'high');
+          const hasAlerts = p.clinicalAlerts.length > 0;
+
+          let healthLabel = 'Zdravý';
+          let healthTone: 'success' | 'warning' | 'danger' = 'success';
+          if (openVisit || pPendingReqs.some((r) => r.priority === 'acute') || hasHighAlert) {
+            healthLabel = 'V léčbě';
+            healthTone = hasHighAlert ? 'danger' : 'warning';
+          } else if (hasAlerts) {
+            healthLabel = 'Upozornění';
+            healthTone = 'warning';
+          }
+
+          return {
+            patient: p,
+            lastVisit,
+            nextEvent: pUpcomingEvents[0],
+            nextReviewDate: nextReviewRx?.nextReviewDate,
+            nextReviewMed: nextReviewRx?.medicineName,
+            pendingReq: pPendingReqs[0],
+            healthLabel,
+            healthTone,
+          };
+        });
+
+        const healthyCount = patientSummaries.filter((s) => s.healthTone === 'success').length;
+        const attentionCount = patientSummaries.length - healthyCount;
+        const sortedVisits = [...visits].sort((a, b) => b.visitDate.localeCompare(a.visitDate));
+        const openVisitCount = visits.filter((v) => v.status === 'open').length;
+
         const overviewBlocks: ProfileBlockDef[] = [
           {
             id: 'billing',
             title: 'Útraty a fakturace',
-            defaultWidth: 'full',
+            defaultWidth: 'q4',
+            removable: false,
             headerAction: (
               <Button
                 type="button"
@@ -559,9 +626,139 @@ export const ClientProfilePage: React.FC<{
             ),
           },
           {
+            id: 'kpi_health',
+            title: 'Zdravotní přehled',
+            badge: 'KPI',
+            description: 'Poměr zdravých pacientů, léčených případů a žádostí majitele.',
+            defaultWidth: 'q1',
+            defaultHidden: true,
+            removable: true,
+            content: (
+              <div>
+                <div className="vet-bento-kpi-value tabular-nums">
+                  {ownerPatients.length === 0
+                    ? '0 pacientů'
+                    : `${healthyCount} / ${ownerPatients.length} zdravých`}
+                </div>
+                <div className="vet-bento-kpi-sub">
+                  {attentionCount > 0
+                    ? `${attentionCount} pacient v léčbě nebo s upozorněním`
+                    : 'Všichni pacienti jsou bez akutních potíží.'}
+                </div>
+                {pendingRequests.length > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <Badge tone="warning">
+                      Žádosti majitele: {pendingRequests.length}
+                    </Badge>
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            id: 'kpi_visits',
+            title: 'Počet návštěv',
+            badge: 'KPI',
+            description: 'Celkový počet ošetření a datum poslední návštěvy.',
+            defaultWidth: 'q1',
+            defaultHidden: true,
+            removable: true,
+            content: (
+              <div>
+                <div className="vet-bento-kpi-value tabular-nums">{visits.length}</div>
+                <div className="vet-bento-kpi-sub">
+                  {sortedVisits[0]
+                    ? `Poslední: ${formatDateCz(sortedVisits[0].visitDate)}${
+                        openVisitCount > 0 ? ` · ${openVisitCount} otevřené` : ''
+                      }`
+                    : 'Zatím bez evidované návštěvy'}
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'kpi_upcoming',
+            title: 'Nadcházející termíny',
+            badge: 'KPI',
+            description: 'Naplánované výjezdy, kontroly a vakcinace.',
+            defaultWidth: 'q1',
+            defaultHidden: true,
+            removable: true,
+            content: (
+              <div>
+                <div className="vet-bento-kpi-value tabular-nums">
+                  {upcomingClientEvents.length}
+                </div>
+                <div className="vet-bento-kpi-sub">
+                  {upcomingClientEvents[0]
+                    ? `${formatDateCz(upcomingClientEvents[0].startAt)} · ${applyCzechTypography(
+                        upcomingClientEvents[0].title
+                      )}`
+                    : 'Žádné naplánované budoucí události.'}
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'kpi_payment',
+            title: 'Platební bilance',
+            badge: 'KPI',
+            description: 'Částka k úhradě a případné doklady po splatnosti.',
+            defaultWidth: 'q1',
+            defaultHidden: true,
+            removable: true,
+            content: (
+              <div>
+                <div
+                  className="vet-bento-kpi-value tabular-nums"
+                  style={{
+                    color:
+                      financialSummary.overdueTotal > 0
+                        ? 'var(--vet-danger)'
+                        : financialSummary.pendingTotal > 0
+                          ? '#b45309'
+                          : 'var(--vet-forest)',
+                  }}
+                >
+                  {formatCzk(financialSummary.pendingTotal + financialSummary.overdueTotal)}
+                </div>
+                <div className="vet-bento-kpi-sub">
+                  {financialSummary.overdueCount > 0
+                    ? `${financialSummary.overdueCount} po splatnosti`
+                    : financialSummary.pendingCount > 0
+                      ? `${financialSummary.pendingCount} čeká na úhradu`
+                      : 'Všechny doklady jsou uhrazeny.'}
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'kpi_field_gps',
+            title: 'Výjezd a brána',
+            badge: 'KPI',
+            description: 'Místo výjezdu, GPS souřadnice a příjezdové instrukce.',
+            defaultWidth: 'q1',
+            defaultHidden: true,
+            removable: true,
+            content: (
+              <div>
+                <div className="vet-bento-kpi-value" style={{ fontSize: 18, lineHeight: '24px' }}>
+                  {client.fieldAddress?.city || client.billingAddress.city || 'Neuvedeno'}
+                </div>
+                <div className="vet-bento-kpi-sub">
+                  {client.arrivalNote
+                    ? applyCzechTypography(client.arrivalNote)
+                    : client.gpsLat !== undefined && client.gpsLng !== undefined
+                      ? `GPS: ${client.gpsLat.toFixed(4)}, ${client.gpsLng.toFixed(4)}`
+                      : 'Bez specifických pokynů k příjezdu.'}
+                </div>
+              </div>
+            ),
+          },
+          {
             id: 'about',
             title: 'O klientovi',
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             headerAction: (
               <Button
                 type="button"
@@ -834,7 +1031,8 @@ export const ClientProfilePage: React.FC<{
           {
             id: 'patients',
             title: `Pacienti klienta (${ownerPatients.length})`,
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
+            removable: false,
             headerAction: (
               <button
                 type="button"
@@ -863,44 +1061,104 @@ export const ClientProfilePage: React.FC<{
                   </div>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {ownerPatients.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className="vet-assoc-item"
-                      onClick={() => onOpenPatient(p)}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 6,
-                        }}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {patientSummaries.map(
+                    ({
+                      patient: p,
+                      lastVisit,
+                      nextEvent,
+                      nextReviewDate,
+                      nextReviewMed,
+                      pendingReq,
+                      healthLabel,
+                      healthTone,
+                    }) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="vet-assoc-item"
+                        onClick={() => onOpenPatient(p)}
+                        style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
                       >
-                        <strong style={{ fontSize: 14, color: 'var(--vet-iris)' }}>{p.name}</strong>
-                        {p.isFoodProducing && <Badge tone="warning">Potravinový</Badge>}
-                      </div>
-                      <span style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
-                        {p.speciesName}
-                        {p.breed ? ` · ${p.breed}` : ''}
-                      </span>
-                      <span
-                        className="tabular-nums"
-                        style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}
-                      >
-                        {p.uid}
-                      </span>
-                    </button>
-                  ))}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
+                          <div className="vet-species-icon-badge-sm" title={p.speciesName}>
+                            <SpeciesIcon patient={p} size={18} />
+                          </div>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 6,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <strong style={{ fontSize: 14.5, color: 'var(--vet-iris)' }}>
+                                {p.name}
+                              </strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <Badge tone={healthTone}>{healthLabel}</Badge>
+                                {p.isFoodProducing && <Badge tone="warning">Potravinový</Badge>}
+                              </div>
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                              {p.speciesName}
+                              {p.breed ? ` · ${p.breed}` : ''} ·{' '}
+                              <span className="tabular-nums">{p.uid}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {(nextEvent || nextReviewDate || pendingReq || lastVisit?.diagnosisText) && (
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 3,
+                              paddingLeft: 40,
+                              fontSize: 12.5,
+                              color: 'var(--vet-text-muted)',
+                              textAlign: 'left',
+                            }}
+                          >
+                            {nextEvent ? (
+                              <span style={{ color: '#4338ca', fontWeight: 500 }}>
+                                Další termín: {formatDateCz(nextEvent.startAt)} ·{' '}
+                                {applyCzechTypography(nextEvent.title)}
+                              </span>
+                            ) : nextReviewDate ? (
+                              <span style={{ color: '#4338ca', fontWeight: 500 }}>
+                                Plánovaná kontrola: {formatDateCz(nextReviewDate)}
+                                {nextReviewMed ? ` (${nextReviewMed})` : ''}
+                              </span>
+                            ) : null}
+
+                            {pendingReq && (
+                              <span style={{ color: '#b45309', fontWeight: 500 }}>
+                                Žádost majitele ({formatDateCz(pendingReq.preferredDate)}):{' '}
+                                {applyCzechTypography(pendingReq.reason)}
+                              </span>
+                            )}
+
+                            {lastVisit?.diagnosisText && (
+                              <span>
+                                Poslední návštěva ({formatDateCz(lastVisit.visitDate)}):{' '}
+                                {applyCzechTypography(lastVisit.diagnosisText)}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    )
+                  )}
                 </div>
               ),
           },
           {
             id: 'history',
             title: 'Nedávná historie',
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             headerAction: (
               <Button
                 type="button"
@@ -978,7 +1236,7 @@ export const ClientProfilePage: React.FC<{
           {
             id: 'notes',
             title: 'Poznámka ke klientovi',
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             headerAction: (
               <Button
                 type="button"
@@ -1028,7 +1286,7 @@ export const ClientProfilePage: React.FC<{
           {
             id: 'contacts',
             title: `Kontaktní osoby (${client.contactPersons?.length ?? 0})`,
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             headerAction: (
               <button
                 type="button"
@@ -1133,7 +1391,7 @@ export const ClientProfilePage: React.FC<{
                 {
                   id: 'unpaid',
                   title: `Otevřené doklady (${unpaidDocs.length})`,
-                  defaultWidth: 'half' as const,
+                  defaultWidth: 'q2' as const,
                   content: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {unpaidDocs.map((d) => (
