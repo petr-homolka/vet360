@@ -3487,3 +3487,124 @@ input[type='checkbox']:focus-visible {
   color: var(--vet-text-muted);
   margin-top: 4px;
 }
+
+/* ---------- Catalog two-row list (Brevo style) ---------- */
+.vet-catalog-list {
+  background: var(--vet-surface);
+  border: 1px solid var(--vet-border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.vet-catalog-row {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--vet-border-subtle);
+  transition: background-color 110ms ease;
+}
+
+.vet-catalog-row:last-child {
+  border-bottom: none;
+}
+
+.vet-catalog-row:hover {
+  background: #efeefc;
+}
+
+.vet-catalog-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.vet-catalog-row-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vet-catalog-row-name {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--vet-text);
+  letter-spacing: 0;
+}
+
+.vet-catalog-row-supplier {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--vet-text-muted);
+}
+
+.vet-catalog-row-supplier strong {
+  font-weight: 500;
+  color: var(--vet-text);
+}
+
+.vet-catalog-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vet-catalog-row-details {
+  display: grid;
+  grid-template-columns:
+    minmax(170px, 1.4fr)
+    68px
+    minmax(125px, 1fr)
+    minmax(135px, 1fr)
+    minmax(125px, 1fr)
+    minmax(160px, auto);
+  gap: 12px 20px;
+  align-items: start;
+}
+
+.vet-catalog-field-label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--vet-text-muted);
+  margin-bottom: 3px;
+}
+
+.vet-catalog-field-value {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--vet-text);
+}
+
+.vet-catalog-field-sub {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--vet-text-muted);
+  margin-top: 2px;
+}
+
+.vet-catalog-field-right {
+  text-align: right;
+  justify-self: end;
+}
+
+.vet-catalog-empty {
+  padding: 36px 24px;
+  text-align: center;
+  color: var(--vet-text-muted);
+  font-size: 15px;
+}
+
+@media (max-width: 960px) {
+  .vet-catalog-row-details {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .vet-catalog-field-right {
+    text-align: left;
+    justify-self: start;
+  }
+}
