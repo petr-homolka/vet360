@@ -251,6 +251,7 @@ export const BillingAlertsTab: React.FC<{
 
             <Field label="Klient" required>
               <Select
+                aria-label="Vybrat klienta"
                 value={clientId}
                 onChange={(e) => {
                   setClientId(e.target.value);
@@ -268,6 +269,7 @@ export const BillingAlertsTab: React.FC<{
 
             <Field label="Pacient (volitelné)">
               <Select
+                aria-label="Vybrat pacienta"
                 value={patientId}
                 onChange={(e) => setPatientId(e.target.value)}
                 clearable
@@ -315,6 +317,7 @@ export const BillingAlertsTab: React.FC<{
 
             <Field label="Přidat položku z ceníku">
               <Select
+                aria-label="Přidat položku z ceníku"
                 value={addCatalogId}
                 onChange={(e) => {
                   if (e.target.value) handleAddCatalogItem(e.target.value);

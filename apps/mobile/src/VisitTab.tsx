@@ -370,6 +370,7 @@ export const VisitTab: React.FC<{
       <div className="vet-app-surface">
         <Field label="Pacient" required>
           <Select
+            aria-label="Vybrat pacienta"
             value={patientId}
             onChange={(e) => setPatientId(e.target.value)}
             searchable
@@ -567,6 +568,7 @@ export const VisitTab: React.FC<{
 
                   <Field label="Šarže léčiva">
                     <Select
+                      aria-label="Šarže léčiva"
                       value={line.batchId}
                       onChange={(e) => updateMedLine(line.key, { batchId: e.target.value })}
                       searchable

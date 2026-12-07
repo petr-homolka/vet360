@@ -617,6 +617,7 @@ export const StockTab: React.FC<{
         <form id="mobile-dispense-form" onSubmit={submitDispense} className="vet-app-surface" style={{ gap: 14 }}>
           <Field label="Pacient" required>
             <Select
+              aria-label="Vybrat pacienta"
               value={dispensePatientId}
               onChange={(e) => setDispensePatientId(e.target.value)}
               searchable
@@ -668,6 +669,7 @@ export const StockTab: React.FC<{
         <form id="mobile-transfer-form" onSubmit={submitTransfer} className="vet-app-surface" style={{ gap: 14 }}>
           <Field label="Cílový sklad / auto" required>
             <Select
+              aria-label="Cílový sklad nebo auto"
               value={transferToLoc}
               onChange={(e) => setTransferToLoc(e.target.value)}
             >
