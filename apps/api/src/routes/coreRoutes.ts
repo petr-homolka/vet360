@@ -3,8 +3,17 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   buildPatientQrUrl,
   buildPatientUid,
+  computeSaleFromMarkup,
+  computeWeightedAvgPurchasePrice,
   DEFAULT_PRACTICE_SETTINGS,
   isValidSocialPlatform,
+  resolvePriceAtDate,
+  roundMoney,
+  type CatalogItem,
+  type CatalogItemType,
+  type CatalogPriceHistoryEntry,
+  type CatalogPriceKind,
+  type CatalogPricingMode,
   type Client,
   type ClientContactPerson,
   type ClinicalAlert,
@@ -40,6 +49,7 @@ import {
   type ApiRouter,
 } from '../router.js';
 import { buildStandaloneProhlizecHtml } from '../backupViewer.js';
+import { parseCatalogImportInput } from '../catalogImportParser.js';
 
 function safeJsonArray<T>(raw: unknown): T[] | undefined {
   if (!raw) return undefined;
@@ -1344,32 +1354,906 @@ export function registerCoreRoutes(router: ApiRouter): void {
     sendJson(ctx.res, 200, { patient: mapPatientRow(updated) });
   });
 
-  // Catalog + USKVBL search
+  // Catalog CRUD, Purchase/Sale Price History, Excel/PDF Import & USKVBL search
+  const VALID_CATALOG_TYPES = new Set<CatalogItemType>([
+    'VISIT_FEE',
+    'PROCEDURE',
+    'MEDICATION',
+    'MATERIAL',
+    'OTHER',
+  ]);
+  const VALID_VAT_RATES = new Set<number>([0, 12, 21]);
+
+  const mapCatalogPriceRow = (r: Record<string, unknown>): CatalogPriceHistoryEntry => ({
+    id: String(r.id),
+    practiceId: String(r.practice_id),
+    catalogItemId: String(r.catalog_item_id),
+    priceKind: (String(r.price_kind) === 'sale' ? 'sale' : 'purchase') as CatalogPriceKind,
+    effectiveDate: String(r.effective_date),
+    unitPriceNet: Number(r.unit_price_net),
+    quantity: r.quantity !== null && r.quantity !== undefined ? Number(r.quantity) : undefined,
+    supplierName: r.supplier_name ? String(r.supplier_name) : undefined,
+    documentRef: r.document_ref ? String(r.document_ref) : undefined,
+    batchNumber: r.batch_number ? String(r.batch_number) : undefined,
+    note: r.note ? String(r.note) : undefined,
+    createdAt: String(r.created_at),
+  });
+
+  const buildCatalogItems = (
+    db: DatabaseSync,
+    practiceId: string,
+    rawRows: Array<Record<string, unknown>>,
+    asOfDate: string
+  ): CatalogItem[] => {
+    const histRows = db
+      .prepare(
+        `SELECT * FROM catalog_price_history
+         WHERE practice_id = ?
+         ORDER BY effective_date DESC, created_at DESC`
+      )
+      .all(practiceId) as Array<Record<string, unknown>>;
+
+    const histByItem = new Map<string, CatalogPriceHistoryEntry[]>();
+    for (const hr of histRows) {
+      const entry = mapCatalogPriceRow(hr);
+      const arr = histByItem.get(entry.catalogItemId) ?? [];
+      arr.push(entry);
+      histByItem.set(entry.catalogItemId, arr);
+    }
+
+    return rawRows.map((r) => {
+      const id = String(r.id);
+      const unitPriceNet = Number(r.unit_price_net);
+      const purchasePriceNet =
+        r.purchase_price_net !== null && r.purchase_price_net !== undefined
+          ? Number(r.purchase_price_net)
+          : undefined;
+      const pricingMode = (
+        r.pricing_mode === 'markup_pct' ? 'markup_pct' : 'fixed'
+      ) as CatalogPricingMode;
+      const marginPct =
+        r.margin_pct !== null && r.margin_pct !== undefined ? Number(r.margin_pct) : undefined;
+      const history = histByItem.get(id) ?? [];
+
+      const effSaleEntry = resolvePriceAtDate(history, 'sale', asOfDate);
+      const effPurchEntry = resolvePriceAtDate(history, 'purchase', asOfDate);
+      const weightedAvgPurchaseNet =
+        computeWeightedAvgPurchasePrice(history, asOfDate) ?? purchasePriceNet;
+
+      return {
+        id,
+        practiceId: String(r.practice_id),
+        code: String(r.code),
+        name: String(r.name),
+        itemType: String(r.item_type) as CatalogItemType,
+        unit: String(r.unit),
+        unitPriceNet,
+        vatRate: (VALID_VAT_RATES.has(Number(r.vat_rate)) ? Number(r.vat_rate) : 21) as 0 | 12 | 21,
+        purchasePriceNet,
+        pricingMode,
+        marginPct,
+        supplierName: r.supplier_name ? String(r.supplier_name) : undefined,
+        notes: r.notes ? String(r.notes) : undefined,
+        effectiveSalePriceNet: effSaleEntry ? effSaleEntry.unitPriceNet : unitPriceNet,
+        effectivePurchasePriceNet: effPurchEntry
+          ? effPurchEntry.unitPriceNet
+          : purchasePriceNet,
+        weightedAvgPurchaseNet,
+        priceHistoryCount: history.length,
+        uskvblPreparationId: r.uskvbl_preparation_id ? String(r.uskvbl_preparation_id) : undefined,
+        uskvblRegistrationNumber: r.uskvbl_registration_number
+          ? String(r.uskvbl_registration_number)
+          : undefined,
+        issueClassName: r.issue_class_name ? String(r.issue_class_name) : undefined,
+        dispensingMode: r.dispensing_mode
+          ? (String(r.dispensing_mode) as CatalogItem['dispensingMode'])
+          : undefined,
+        activeSubstance: r.active_substance ? String(r.active_substance) : undefined,
+        atcVet: r.atc_vet ? String(r.atc_vet) : undefined,
+        isActive: Boolean(r.is_active),
+        updatedAt: String(r.updated_at),
+      };
+    });
+  };
+
+  const getSingleCatalogItem = (
+    db: DatabaseSync,
+    practiceId: string,
+    itemId: string,
+    asOfDate?: string
+  ): CatalogItem | null => {
+    const row = db
+      .prepare('SELECT * FROM catalog_items WHERE id = ? AND practice_id = ? AND is_active = 1')
+      .get(itemId, practiceId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const today = asOfDate || new Date().toISOString().slice(0, 10);
+    return buildCatalogItems(db, practiceId, [row], today)[0] ?? null;
+  };
+
+  const getPriceHistoryWithStats = (db: DatabaseSync, practiceId: string, itemId: string) => {
+    const histRows = db
+      .prepare(
+        `SELECT * FROM catalog_price_history
+         WHERE practice_id = ? AND catalog_item_id = ?
+         ORDER BY effective_date DESC, created_at DESC`
+      )
+      .all(practiceId, itemId) as Array<Record<string, unknown>>;
+    const history = histRows.map(mapCatalogPriceRow);
+    const purchases = history.filter((h) => h.priceKind === 'purchase');
+    const sales = history.filter((h) => h.priceKind === 'sale');
+    const purchNums = purchases.map((p) => p.unitPriceNet);
+    return {
+      history,
+      stats: {
+        latestPurchaseNet: purchases[0]?.unitPriceNet,
+        weightedAvgPurchaseNet: computeWeightedAvgPurchasePrice(history),
+        minPurchaseNet: purchNums.length > 0 ? Math.min(...purchNums) : undefined,
+        maxPurchaseNet: purchNums.length > 0 ? Math.max(...purchNums) : undefined,
+        latestSaleNet: sales[0]?.unitPriceNet,
+      },
+    };
+  };
+
+  const syncCatalogHeadFromHistory = (
+    db: DatabaseSync,
+    practiceId: string,
+    itemId: string,
+    nowIso: string
+  ) => {
+    const { stats } = getPriceHistoryWithStats(db, practiceId, itemId);
+    const row = db
+      .prepare('SELECT unit_price_net, purchase_price_net FROM catalog_items WHERE id = ? AND practice_id = ?')
+      .get(itemId, practiceId) as { unit_price_net: number; purchase_price_net: number | null } | undefined;
+    if (!row) return;
+    const nextPurchase =
+      stats.latestPurchaseNet !== undefined ? stats.latestPurchaseNet : row.purchase_price_net;
+    const nextSale = stats.latestSaleNet !== undefined ? stats.latestSaleNet : row.unit_price_net;
+    db
+      .prepare(
+        'UPDATE catalog_items SET purchase_price_net = ?, unit_price_net = ?, updated_at = ? WHERE id = ? AND practice_id = ?'
+      )
+      .run(nextPurchase ?? null, nextSale, nowIso, itemId, practiceId);
+  };
+
   router.add('GET', '/api/v1/catalog', (ctx) => {
     const s = requireStaff(ctx);
     if (!s) return;
+    const asOfParam = ctx.query.get('asOf')?.trim().slice(0, 10);
+    const asOfDate =
+      asOfParam && /^\d{4}-\d{2}-\d{2}$/.test(asOfParam)
+        ? asOfParam
+        : new Date().toISOString().slice(0, 10);
     const rows = ctx.db
       .prepare('SELECT * FROM catalog_items WHERE practice_id = ? AND is_active = 1 ORDER BY item_type, name')
       .all(s.practiceId) as Array<Record<string, unknown>>;
-    const items = rows.map((r) => ({
-      id: String(r.id),
-      practiceId: String(r.practice_id),
-      code: String(r.code),
-      name: String(r.name),
-      itemType: String(r.item_type),
-      unit: String(r.unit),
-      unitPriceNet: Number(r.unit_price_net),
-      vatRate: Number(r.vat_rate),
-      uskvblPreparationId: r.uskvbl_preparation_id ? String(r.uskvbl_preparation_id) : undefined,
-      uskvblRegistrationNumber: r.uskvbl_registration_number ? String(r.uskvbl_registration_number) : undefined,
-      issueClassName: r.issue_class_name ? String(r.issue_class_name) : undefined,
-      dispensingMode: r.dispensing_mode ? String(r.dispensing_mode) : undefined,
-      activeSubstance: r.active_substance ? String(r.active_substance) : undefined,
-      atcVet: r.atc_vet ? String(r.atc_vet) : undefined,
-      isActive: Boolean(r.is_active),
-      updatedAt: String(r.updated_at),
-    }));
-    sendJson(ctx.res, 200, { items });
+    const items = buildCatalogItems(ctx.db, s.practiceId, rows, asOfDate);
+    sendJson(ctx.res, 200, { items, asOfDate });
+  });
+
+  router.add('POST', '/api/v1/catalog/import/parse', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as {
+      fileName?: string;
+      contentBase64?: string;
+      rawText?: string;
+      defaultItemType?: CatalogItemType;
+    };
+    const rows = ctx.db
+      .prepare('SELECT * FROM catalog_items WHERE practice_id = ? AND is_active = 1')
+      .all(s.practiceId) as Array<Record<string, unknown>>;
+    const existingCatalog = buildCatalogItems(
+      ctx.db,
+      s.practiceId,
+      rows,
+      new Date().toISOString().slice(0, 10)
+    );
+    try {
+      const parsed = parseCatalogImportInput({
+        fileName: b.fileName,
+        contentBase64: b.contentBase64,
+        rawText: b.rawText,
+        defaultItemType:
+          b.defaultItemType && VALID_CATALOG_TYPES.has(b.defaultItemType)
+            ? b.defaultItemType
+            : 'MEDICATION',
+        existingCatalog,
+      });
+      sendJson(ctx.res, 200, parsed);
+    } catch (err) {
+      sendJson(ctx.res, 400, {
+        error: err instanceof Error ? err.message : 'Importní soubor se nepodařilo zpracovat.',
+      });
+    }
+  });
+
+  router.add('POST', '/api/v1/catalog/import/commit', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as {
+      effectiveDate?: string;
+      supplierName?: string;
+      documentRef?: string;
+      recalculateSalePrices?: boolean;
+      rows?: Array<{
+        matchedItemId?: string;
+        code?: string;
+        name: string;
+        itemType?: CatalogItemType;
+        quantity?: number;
+        unit?: string;
+        purchasePriceNet?: number;
+        salePriceNet?: number;
+        vatRate?: number;
+        marginPct?: number;
+        batchNumber?: string;
+        supplierName?: string;
+        effectiveDate?: string;
+      }>;
+    };
+    const rowsToImport = Array.isArray(b.rows) ? b.rows.filter((r) => r && r.name?.trim()) : [];
+    if (rowsToImport.length === 0) {
+      return sendJson(ctx.res, 400, { error: 'Vyberte alespoň jednu platnou položku k importu.' });
+    }
+
+    const defaultDate =
+      b.effectiveDate && /^\d{4}-\d{2}-\d{2}/.test(b.effectiveDate)
+        ? b.effectiveDate.slice(0, 10)
+        : new Date().toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    let createdCount = 0;
+    let updatedCount = 0;
+    let priceEntriesAdded = 0;
+
+    ctx.db.exec('BEGIN');
+    try {
+      const insertHist = ctx.db.prepare(
+        `INSERT INTO catalog_price_history
+         (id, practice_id, catalog_item_id, price_kind, effective_date, unit_price_net, quantity, supplier_name, document_ref, batch_number, note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      for (let idx = 0; idx < rowsToImport.length; idx++) {
+        const row = rowsToImport[idx];
+        const effDate = row.effectiveDate?.slice(0, 10) || defaultDate;
+        const supplier = row.supplierName?.trim() || b.supplierName?.trim() || null;
+        const docRef = b.documentRef?.trim() || null;
+        const purchaseNet =
+          row.purchasePriceNet !== undefined && Number.isFinite(Number(row.purchasePriceNet))
+            ? roundMoney(Number(row.purchasePriceNet))
+            : undefined;
+        const explicitSaleNet =
+          row.salePriceNet !== undefined && Number.isFinite(Number(row.salePriceNet))
+            ? roundMoney(Number(row.salePriceNet))
+            : undefined;
+
+        const existingRow = row.matchedItemId
+          ? (ctx.db
+              .prepare(
+                'SELECT * FROM catalog_items WHERE id = ? AND practice_id = ? AND is_active = 1'
+              )
+              .get(row.matchedItemId, s.practiceId) as Record<string, unknown> | undefined)
+          : undefined;
+
+        if (existingRow) {
+          const itemId = String(existingRow.id);
+          const itemMarginPct =
+            row.marginPct !== undefined && Number.isFinite(Number(row.marginPct))
+              ? Number(row.marginPct)
+              : existingRow.margin_pct !== null && existingRow.margin_pct !== undefined
+                ? Number(existingRow.margin_pct)
+                : undefined;
+
+          if (purchaseNet !== undefined) {
+            insertHist.run(
+              `cph_${Date.now()}_${idx}_p`,
+              s.practiceId,
+              itemId,
+              'purchase',
+              effDate,
+              purchaseNet,
+              row.quantity !== undefined && Number(row.quantity) > 0 ? Number(row.quantity) : null,
+              supplier,
+              docRef,
+              row.batchNumber?.trim() || null,
+              docRef ? `Import z ${docRef}` : 'Hromadný import nákupní ceny',
+              now
+            );
+            priceEntriesAdded++;
+          }
+
+          let nextSaleNet: number | undefined = explicitSaleNet;
+          if (
+            nextSaleNet === undefined &&
+            b.recalculateSalePrices &&
+            purchaseNet !== undefined &&
+            itemMarginPct !== undefined
+          ) {
+            nextSaleNet = computeSaleFromMarkup(purchaseNet, itemMarginPct);
+          }
+
+          if (nextSaleNet !== undefined) {
+            insertHist.run(
+              `cph_${Date.now()}_${idx}_s`,
+              s.practiceId,
+              itemId,
+              'sale',
+              effDate,
+              nextSaleNet,
+              null,
+              supplier,
+              docRef,
+              null,
+              b.recalculateSalePrices
+                ? `Přecenění (+${itemMarginPct ?? 0} % z nákupu)`
+                : 'Import prodejní ceny',
+              now
+            );
+            priceEntriesAdded++;
+          }
+
+          syncCatalogHeadFromHistory(ctx.db, s.practiceId, itemId, now);
+          if (supplier) {
+            ctx.db
+              .prepare('UPDATE catalog_items SET supplier_name = ?, updated_at = ? WHERE id = ?')
+              .run(supplier, now, itemId);
+          }
+          updatedCount++;
+        } else {
+          const itemId = `cat_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`;
+          const itemType: CatalogItemType =
+            row.itemType && VALID_CATALOG_TYPES.has(row.itemType) ? row.itemType : 'MEDICATION';
+          const vatRate = VALID_VAT_RATES.has(Number(row.vatRate))
+            ? Number(row.vatRate)
+            : itemType === 'MEDICATION'
+              ? 12
+              : 21;
+          const marginPct =
+            row.marginPct !== undefined && Number.isFinite(Number(row.marginPct))
+              ? Number(row.marginPct)
+              : b.recalculateSalePrices
+                ? 50
+                : undefined;
+          const pricingMode: CatalogPricingMode =
+            explicitSaleNet === undefined && purchaseNet !== undefined && marginPct !== undefined
+              ? 'markup_pct'
+              : 'fixed';
+          const saleNet =
+            explicitSaleNet !== undefined
+              ? explicitSaleNet
+              : purchaseNet !== undefined && marginPct !== undefined
+                ? computeSaleFromMarkup(purchaseNet, marginPct)
+                : purchaseNet ?? 0;
+          const code =
+            row.code?.trim() ||
+            `IMP-${String(Date.now()).slice(-4)}${String(idx + 1).padStart(2, '0')}`;
+
+          ctx.db
+            .prepare(
+              `INSERT INTO catalog_items
+               (id, practice_id, code, name, item_type, unit, unit_price_net, vat_rate, purchase_price_net, pricing_mode, margin_pct, supplier_name, is_active, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+            )
+            .run(
+              itemId,
+              s.practiceId,
+              code,
+              row.name.trim(),
+              itemType,
+              row.unit?.trim() || 'ks',
+              saleNet,
+              vatRate,
+              purchaseNet ?? null,
+              pricingMode,
+              marginPct ?? null,
+              supplier,
+              now
+            );
+
+          if (purchaseNet !== undefined) {
+            insertHist.run(
+              `cph_${Date.now()}_${idx}_p`,
+              s.practiceId,
+              itemId,
+              'purchase',
+              effDate,
+              purchaseNet,
+              row.quantity !== undefined && Number(row.quantity) > 0 ? Number(row.quantity) : null,
+              supplier,
+              docRef,
+              row.batchNumber?.trim() || null,
+              docRef ? `Import z ${docRef}` : 'Počáteční nákupní cena (import)',
+              now
+            );
+            priceEntriesAdded++;
+          }
+          insertHist.run(
+            `cph_${Date.now()}_${idx}_s`,
+            s.practiceId,
+            itemId,
+            'sale',
+            effDate,
+            saleNet,
+            null,
+            supplier,
+            docRef,
+            null,
+            'Počáteční prodejní cena (import)',
+            now
+          );
+          priceEntriesAdded++;
+          createdCount++;
+        }
+      }
+
+      ctx.db.exec('COMMIT');
+    } catch (err) {
+      ctx.db.exec('ROLLBACK');
+      throw err;
+    }
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'catalog_item',
+      entityId: 'import',
+      action: 'IMPORT_CATALOG_PRICES',
+      summary: `Import ceníku: ${createdCount} nových, ${updatedCount} aktualizovaných položek, ${priceEntriesAdded} cenových záznamů`,
+    });
+
+    sendJson(ctx.res, 200, { createdCount, updatedCount, priceEntriesAdded });
+  });
+
+  router.add('POST', '/api/v1/catalog', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as Partial<CatalogItem> & {
+      effectiveDate?: string;
+      documentRef?: string;
+    };
+    if (!b.name?.trim() || !b.code?.trim()) {
+      return sendJson(ctx.res, 400, { error: 'Kód a název položky jsou povinné.' });
+    }
+    const itemType: CatalogItemType =
+      b.itemType && VALID_CATALOG_TYPES.has(b.itemType) ? b.itemType : 'PROCEDURE';
+    const vatRate = VALID_VAT_RATES.has(Number(b.vatRate))
+      ? Number(b.vatRate)
+      : itemType === 'MEDICATION'
+        ? 12
+        : 21;
+    const pricingMode: CatalogPricingMode =
+      b.pricingMode === 'markup_pct' ? 'markup_pct' : 'fixed';
+    const purchasePriceNet =
+      b.purchasePriceNet !== undefined &&
+      b.purchasePriceNet !== null &&
+      Number.isFinite(Number(b.purchasePriceNet))
+        ? roundMoney(Number(b.purchasePriceNet))
+        : undefined;
+    const marginPct =
+      b.marginPct !== undefined &&
+      b.marginPct !== null &&
+      Number.isFinite(Number(b.marginPct))
+        ? Number(b.marginPct)
+        : undefined;
+
+    let unitPriceNet =
+      b.unitPriceNet !== undefined && Number.isFinite(Number(b.unitPriceNet))
+        ? roundMoney(Number(b.unitPriceNet))
+        : 0;
+    if (pricingMode === 'markup_pct' && purchasePriceNet !== undefined && marginPct !== undefined) {
+      unitPriceNet = computeSaleFromMarkup(purchasePriceNet, marginPct);
+    }
+
+    const id = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+    const effDate = b.effectiveDate?.slice(0, 10) || now.slice(0, 10);
+
+    ctx.db
+      .prepare(
+        `INSERT INTO catalog_items
+         (id, practice_id, code, name, item_type, unit, unit_price_net, vat_rate,
+          purchase_price_net, pricing_mode, margin_pct, supplier_name, notes,
+          uskvbl_preparation_id, uskvbl_registration_number, issue_class_name,
+          dispensing_mode, active_substance, atc_vet, is_active, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+      )
+      .run(
+        id,
+        s.practiceId,
+        b.code.trim(),
+        b.name.trim(),
+        itemType,
+        b.unit?.trim() || 'ks',
+        unitPriceNet,
+        vatRate,
+        purchasePriceNet ?? null,
+        pricingMode,
+        marginPct ?? null,
+        cleanOptStr(b.supplierName),
+        cleanOptStr(b.notes),
+        cleanOptStr(b.uskvblPreparationId),
+        cleanOptStr(b.uskvblRegistrationNumber),
+        cleanOptStr(b.issueClassName),
+        cleanOptStr(b.dispensingMode),
+        cleanOptStr(b.activeSubstance),
+        cleanOptStr(b.atcVet),
+        now
+      );
+
+    const insertHist = ctx.db.prepare(
+      `INSERT INTO catalog_price_history
+       (id, practice_id, catalog_item_id, price_kind, effective_date, unit_price_net, quantity, supplier_name, document_ref, batch_number, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?)`
+    );
+    if (purchasePriceNet !== undefined) {
+      insertHist.run(
+        `cph_${Date.now()}_p`,
+        s.practiceId,
+        id,
+        'purchase',
+        effDate,
+        purchasePriceNet,
+        cleanOptStr(b.supplierName),
+        cleanOptStr(b.documentRef),
+        'Počáteční nákupní cena',
+        now
+      );
+    }
+    insertHist.run(
+      `cph_${Date.now()}_s`,
+      s.practiceId,
+      id,
+      'sale',
+      effDate,
+      unitPriceNet,
+      cleanOptStr(b.supplierName),
+      cleanOptStr(b.documentRef),
+      'Počáteční prodejní cena',
+      now
+    );
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'catalog_item',
+      entityId: id,
+      action: 'CREATE_CATALOG_ITEM',
+      summary: `Vložena položka ceníku ${b.code.trim()} – ${b.name.trim()}`,
+    });
+
+    sendJson(ctx.res, 201, { item: getSingleCatalogItem(ctx.db, s.practiceId, id, effDate) });
+  });
+
+  router.add('PATCH', '/api/v1/catalog/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const existing = ctx.db
+      .prepare('SELECT * FROM catalog_items WHERE id = ? AND practice_id = ? AND is_active = 1')
+      .get(ctx.params.id, s.practiceId) as Record<string, unknown> | undefined;
+    if (!existing) {
+      return sendJson(ctx.res, 404, { error: 'Položka ceníku nebyla nalezena.' });
+    }
+    const b = (ctx.body ?? {}) as Partial<CatalogItem> & {
+      effectiveDate?: string;
+      documentRef?: string;
+      note?: string;
+    };
+
+    const nextCode = b.code?.trim() || String(existing.code);
+    const nextName = b.name?.trim() || String(existing.name);
+    const nextType: CatalogItemType =
+      b.itemType && VALID_CATALOG_TYPES.has(b.itemType)
+        ? b.itemType
+        : (String(existing.item_type) as CatalogItemType);
+    const nextUnit = b.unit?.trim() || String(existing.unit);
+    const nextVat = VALID_VAT_RATES.has(Number(b.vatRate))
+      ? Number(b.vatRate)
+      : Number(existing.vat_rate);
+    const nextPricingMode: CatalogPricingMode =
+      b.pricingMode === 'markup_pct' || b.pricingMode === 'fixed'
+        ? b.pricingMode
+        : existing.pricing_mode === 'markup_pct'
+          ? 'markup_pct'
+          : 'fixed';
+
+    const prevPurchase =
+      existing.purchase_price_net !== null && existing.purchase_price_net !== undefined
+        ? Number(existing.purchase_price_net)
+        : undefined;
+    const nextPurchase =
+      b.purchasePriceNet === null
+        ? undefined
+        : b.purchasePriceNet !== undefined && Number.isFinite(Number(b.purchasePriceNet))
+          ? roundMoney(Number(b.purchasePriceNet))
+          : prevPurchase;
+
+    const prevMargin =
+      existing.margin_pct !== null && existing.margin_pct !== undefined
+        ? Number(existing.margin_pct)
+        : undefined;
+    const nextMargin =
+      b.marginPct === null
+        ? undefined
+        : b.marginPct !== undefined && Number.isFinite(Number(b.marginPct))
+          ? Number(b.marginPct)
+          : prevMargin;
+
+    const prevSale = Number(existing.unit_price_net);
+    let nextSale =
+      b.unitPriceNet !== undefined && Number.isFinite(Number(b.unitPriceNet))
+        ? roundMoney(Number(b.unitPriceNet))
+        : prevSale;
+
+    if (
+      nextPricingMode === 'markup_pct' &&
+      nextPurchase !== undefined &&
+      nextMargin !== undefined &&
+      (b.pricingMode !== undefined ||
+        b.purchasePriceNet !== undefined ||
+        b.marginPct !== undefined ||
+        b.unitPriceNet === undefined)
+    ) {
+      nextSale = computeSaleFromMarkup(nextPurchase, nextMargin);
+    }
+
+    const nextSupplier = cleanOptStr(b.supplierName, existing.supplier_name);
+    const nextNotes = cleanOptStr(b.notes, existing.notes);
+    const now = new Date().toISOString();
+    const effDate = b.effectiveDate?.slice(0, 10) || now.slice(0, 10);
+
+    ctx.db
+      .prepare(
+        `UPDATE catalog_items
+         SET code = ?, name = ?, item_type = ?, unit = ?, unit_price_net = ?, vat_rate = ?,
+             purchase_price_net = ?, pricing_mode = ?, margin_pct = ?, supplier_name = ?, notes = ?,
+             uskvbl_preparation_id = ?, uskvbl_registration_number = ?, issue_class_name = ?,
+             dispensing_mode = ?, active_substance = ?, atc_vet = ?, updated_at = ?
+         WHERE id = ? AND practice_id = ?`
+      )
+      .run(
+        nextCode,
+        nextName,
+        nextType,
+        nextUnit,
+        nextSale,
+        nextVat,
+        nextPurchase ?? null,
+        nextPricingMode,
+        nextMargin ?? null,
+        nextSupplier,
+        nextNotes,
+        cleanOptStr(b.uskvblPreparationId, existing.uskvbl_preparation_id),
+        cleanOptStr(b.uskvblRegistrationNumber, existing.uskvbl_registration_number),
+        cleanOptStr(b.issueClassName, existing.issue_class_name),
+        cleanOptStr(b.dispensingMode, existing.dispensing_mode),
+        cleanOptStr(b.activeSubstance, existing.active_substance),
+        cleanOptStr(b.atcVet, existing.atc_vet),
+        now,
+        ctx.params.id,
+        s.practiceId
+      );
+
+    const insertHist = ctx.db.prepare(
+      `INSERT INTO catalog_price_history
+       (id, practice_id, catalog_item_id, price_kind, effective_date, unit_price_net, quantity, supplier_name, document_ref, batch_number, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?)`
+    );
+    if (nextPurchase !== undefined && nextPurchase !== prevPurchase) {
+      insertHist.run(
+        `cph_${Date.now()}_p`,
+        s.practiceId,
+        ctx.params.id,
+        'purchase',
+        effDate,
+        nextPurchase,
+        nextSupplier,
+        cleanOptStr(b.documentRef),
+        cleanOptStr(b.note) ?? 'Aktualizace nákupní ceny',
+        now
+      );
+    }
+    if (nextSale !== prevSale) {
+      insertHist.run(
+        `cph_${Date.now()}_s`,
+        s.practiceId,
+        ctx.params.id,
+        'sale',
+        effDate,
+        nextSale,
+        nextSupplier,
+        cleanOptStr(b.documentRef),
+        cleanOptStr(b.note) ?? 'Aktualizace prodejní ceny',
+        now
+      );
+    }
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'catalog_item',
+      entityId: ctx.params.id,
+      action: 'UPDATE_CATALOG_ITEM',
+      summary: `Upravena položka ceníku ${nextCode} – ${nextName}`,
+    });
+
+    sendJson(ctx.res, 200, { item: getSingleCatalogItem(ctx.db, s.practiceId, ctx.params.id) });
+  });
+
+  router.add('DELETE', '/api/v1/catalog/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const existing = ctx.db
+      .prepare('SELECT id, code, name FROM catalog_items WHERE id = ? AND practice_id = ? AND is_active = 1')
+      .get(ctx.params.id, s.practiceId) as { id: string; code: string; name: string } | undefined;
+    if (!existing) {
+      return sendJson(ctx.res, 404, { error: 'Položka ceníku nebyla nalezena.' });
+    }
+    const now = new Date().toISOString();
+    ctx.db
+      .prepare('UPDATE catalog_items SET is_active = 0, updated_at = ? WHERE id = ? AND practice_id = ?')
+      .run(now, ctx.params.id, s.practiceId);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'catalog_item',
+      entityId: ctx.params.id,
+      action: 'DELETE_CATALOG_ITEM',
+      summary: `Smazána položka ceníku ${existing.code} – ${existing.name}`,
+    });
+
+    sendJson(ctx.res, 200, { deleted: true, id: ctx.params.id });
+  });
+
+  router.add('GET', '/api/v1/catalog/:id/prices', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const item = getSingleCatalogItem(ctx.db, s.practiceId, ctx.params.id);
+    if (!item) {
+      return sendJson(ctx.res, 404, { error: 'Položka ceníku nebyla nalezena.' });
+    }
+    const { history, stats } = getPriceHistoryWithStats(ctx.db, s.practiceId, ctx.params.id);
+    sendJson(ctx.res, 200, { item, history, stats });
+  });
+
+  router.add('POST', '/api/v1/catalog/:id/prices', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const itemRow = ctx.db
+      .prepare('SELECT * FROM catalog_items WHERE id = ? AND practice_id = ? AND is_active = 1')
+      .get(ctx.params.id, s.practiceId) as Record<string, unknown> | undefined;
+    if (!itemRow) {
+      return sendJson(ctx.res, 404, { error: 'Položka ceníku nebyla nalezena.' });
+    }
+    const b = (ctx.body ?? {}) as {
+      priceKind?: CatalogPriceKind;
+      effectiveDate?: string;
+      unitPriceNet?: number;
+      quantity?: number;
+      supplierName?: string;
+      documentRef?: string;
+      batchNumber?: string;
+      note?: string;
+      recalculateSalePrice?: boolean;
+    };
+    const unitPriceNet = Number(b.unitPriceNet);
+    if (!Number.isFinite(unitPriceNet) || unitPriceNet < 0) {
+      return sendJson(ctx.res, 400, { error: 'Zadejte platnou jednotkovou cenu bez DPH.' });
+    }
+
+    const priceKind: CatalogPriceKind = b.priceKind === 'sale' ? 'sale' : 'purchase';
+    const now = new Date().toISOString();
+    const effDate = b.effectiveDate?.slice(0, 10) || now.slice(0, 10);
+    const entryId = `cph_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const supplier = cleanOptStr(b.supplierName, itemRow.supplier_name);
+    const qty =
+      b.quantity !== undefined && b.quantity !== null && Number.isFinite(Number(b.quantity)) && Number(b.quantity) > 0
+        ? Number(b.quantity)
+        : null;
+
+    ctx.db
+      .prepare(
+        `INSERT INTO catalog_price_history
+         (id, practice_id, catalog_item_id, price_kind, effective_date, unit_price_net, quantity, supplier_name, document_ref, batch_number, note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        entryId,
+        s.practiceId,
+        ctx.params.id,
+        priceKind,
+        effDate,
+        roundMoney(unitPriceNet),
+        qty,
+        supplier,
+        cleanOptStr(b.documentRef),
+        cleanOptStr(b.batchNumber),
+        cleanOptStr(b.note),
+        now
+      );
+
+    const marginPct =
+      itemRow.margin_pct !== null && itemRow.margin_pct !== undefined
+        ? Number(itemRow.margin_pct)
+        : undefined;
+    const shouldRecalc =
+      priceKind === 'purchase' &&
+      marginPct !== undefined &&
+      (b.recalculateSalePrice ?? itemRow.pricing_mode === 'markup_pct');
+
+    if (shouldRecalc && marginPct !== undefined) {
+      const recalcSale = computeSaleFromMarkup(roundMoney(unitPriceNet), marginPct);
+      ctx.db
+        .prepare(
+          `INSERT INTO catalog_price_history
+           (id, practice_id, catalog_item_id, price_kind, effective_date, unit_price_net, quantity, supplier_name, document_ref, batch_number, note, created_at)
+           VALUES (?, ?, ?, 'sale', ?, ?, NULL, ?, ?, NULL, ?, ?)`
+        )
+        .run(
+          `cph_${Date.now()}_s_${Math.random().toString(36).slice(2, 5)}`,
+          s.practiceId,
+          ctx.params.id,
+          effDate,
+          recalcSale,
+          supplier,
+          cleanOptStr(b.documentRef),
+          `Automatický přepočet (+${marginPct} % z nákupu)`,
+          now
+        );
+    }
+
+    syncCatalogHeadFromHistory(ctx.db, s.practiceId, ctx.params.id, now);
+    if (supplier) {
+      ctx.db
+        .prepare('UPDATE catalog_items SET supplier_name = ?, updated_at = ? WHERE id = ?')
+        .run(supplier, now, ctx.params.id);
+    }
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'catalog_item',
+      entityId: ctx.params.id,
+      action: 'ADD_CATALOG_PRICE',
+      summary: `${priceKind === 'purchase' ? 'Nákupní' : 'Prodejní'} cena ${roundMoney(unitPriceNet)} Kč k ${effDate}`,
+    });
+
+    const { history, stats } = getPriceHistoryWithStats(ctx.db, s.practiceId, ctx.params.id);
+    const entry = history.find((h) => h.id === entryId);
+    sendJson(ctx.res, 201, {
+      entry,
+      item: getSingleCatalogItem(ctx.db, s.practiceId, ctx.params.id),
+      history,
+      stats,
+    });
+  });
+
+  router.add('DELETE', '/api/v1/catalog/:id/prices/:priceId', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const item = getSingleCatalogItem(ctx.db, s.practiceId, ctx.params.id);
+    if (!item) {
+      return sendJson(ctx.res, 404, { error: 'Položka ceníku nebyla nalezena.' });
+    }
+    const delRes = ctx.db
+      .prepare('DELETE FROM catalog_price_history WHERE id = ? AND catalog_item_id = ? AND practice_id = ?')
+      .run(ctx.params.priceId, ctx.params.id, s.practiceId);
+    if (delRes.changes === 0) {
+      return sendJson(ctx.res, 404, { error: 'Cenový záznam nebyl nalezen.' });
+    }
+    syncCatalogHeadFromHistory(ctx.db, s.practiceId, ctx.params.id, new Date().toISOString());
+    const { history, stats } = getPriceHistoryWithStats(ctx.db, s.practiceId, ctx.params.id);
+    sendJson(ctx.res, 200, {
+      deleted: true,
+      item: getSingleCatalogItem(ctx.db, s.practiceId, ctx.params.id),
+      history,
+      stats,
+    });
   });
 
   router.add('GET', '/api/v1/uskvbl/search', (ctx) => {

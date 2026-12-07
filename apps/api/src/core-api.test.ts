@@ -1,8 +1,62 @@
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createVet360App } from './app.js';
+
+function buildMinimalXlsx(files: Record<string, string>): Buffer {
+  const localParts: Buffer[] = [];
+  const centralParts: Buffer[] = [];
+  let offset = 0;
+
+  for (const [name, content] of Object.entries(files)) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const rawBuf = Buffer.from(content, 'utf8');
+    const compBuf = zlib.deflateRawSync(rawBuf);
+
+    const lfh = Buffer.alloc(30);
+    lfh.writeUInt32LE(0x04034b50, 0);
+    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(8, 8); // Deflate
+    lfh.writeUInt32LE(compBuf.length, 18);
+    lfh.writeUInt32LE(rawBuf.length, 22);
+    lfh.writeUInt16LE(nameBuf.length, 26);
+
+    localParts.push(lfh, nameBuf, compBuf);
+
+    const cdh = Buffer.alloc(46);
+    cdh.writeUInt32LE(0x02014b50, 0);
+    cdh.writeUInt16LE(20, 4);
+    cdh.writeUInt16LE(20, 6);
+    cdh.writeUInt16LE(8, 10);
+    cdh.writeUInt32LE(compBuf.length, 20);
+    cdh.writeUInt32LE(rawBuf.length, 24);
+    cdh.writeUInt16LE(nameBuf.length, 28);
+    cdh.writeUInt32LE(offset, 42);
+
+    centralParts.push(cdh, nameBuf);
+    offset += 30 + nameBuf.length + compBuf.length;
+  }
+
+  const cdBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  const count = Object.keys(files).length;
+  eocd.writeUInt16LE(count, 8);
+  eocd.writeUInt16LE(count, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
+
+function buildMinimalFlatePdf(streamCommands: string): Buffer {
+  const compressed = zlib.deflateSync(Buffer.from(streamCommands, 'utf8'));
+  const head = Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Length ${compressed.length} /Filter /FlateDecode >>\nstream\n`, 'latin1');
+  const tail = Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1');
+  return Buffer.concat([head, compressed, tail]);
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const usvkblDir = path.resolve(__dirname, '..', '..', '..', 'data', 'usvkbl-vetmeds');
@@ -430,5 +484,154 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     const afterRevoke = await jsonReq(baseUrl, 'GET', '/api/v1/settings', token);
     const revokedItem = afterRevoke.data.apiKeys.find((k: any) => k.id === keyId);
     expect(revokedItem.status).toBe('revoked');
+  });
+
+  it('supports catalog CRUD, markup pricing from purchase cost, multi-date history as-of lookup, and soft delete', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+
+    // 1. Seeded catalog should contain all sections including OTHER + Buscopan multi-date history
+    const listFeb = await jsonReq(baseUrl, 'GET', '/api/v1/catalog?asOf=2026-03-01', token);
+    expect(listFeb.status).toBe(200);
+    const busFeb = listFeb.data.items.find((i: any) => i.id === 'cat_med1');
+    expect(busFeb.effectivePurchasePriceNet).toBe(22);
+    expect(busFeb.effectiveSalePriceNet).toBe(36);
+
+    const listNov = await jsonReq(baseUrl, 'GET', '/api/v1/catalog?asOf=2026-11-01', token);
+    const busNov = listNov.data.items.find((i: any) => i.id === 'cat_med1');
+    expect(busNov.effectivePurchasePriceNet).toBe(26);
+    expect(busNov.effectiveSalePriceNet).toBe(42);
+    // Weighted avg: (50*22 + 40*24.5 + 60*26) / 150 = 3640 / 150 = 24.27
+    expect(busNov.weightedAvgPurchaseNet).toBe(24.27);
+    expect(listNov.data.items.some((i: any) => i.itemType === 'OTHER')).toBe(true);
+
+    // 2. Create MEDICATION calculated from purchase price + markup %
+    const createdMed = await jsonReq(baseUrl, 'POST', '/api/v1/catalog', token, {
+      code: 'MED-NEW1',
+      name: 'Amoxiclav 250 mg inj.',
+      itemType: 'MEDICATION',
+      unit: 'ml',
+      purchasePriceNet: 40,
+      pricingMode: 'markup_pct',
+      marginPct: 50,
+      vatRate: 12,
+      supplierName: 'Cymedica CZ',
+      effectiveDate: '2026-04-01',
+    });
+    expect(createdMed.status).toBe(201);
+    expect(createdMed.data.item.unitPriceNet).toBe(60);
+    const medId = createdMed.data.item.id as string;
+
+    // 3. Add a newer purchase price and verify auto-recalculation of sale price + weighted average
+    const addHist = await jsonReq(baseUrl, 'POST', `/api/v1/catalog/${medId}/prices`, token, {
+      priceKind: 'purchase',
+      effectiveDate: '2026-09-01',
+      unitPriceNet: 50,
+      quantity: 10,
+      documentRef: 'DL-TEST-99',
+      recalculateSalePrice: true,
+    });
+    expect(addHist.status).toBe(201);
+    expect(addHist.data.item.purchasePriceNet).toBe(50);
+    expect(addHist.data.item.unitPriceNet).toBe(75);
+    expect(addHist.data.history.length).toBeGreaterThanOrEqual(4);
+
+    // As-of May 2026 still resolves original purchase price 40 & sale price 60
+    const asOfMay = await jsonReq(baseUrl, 'GET', '/api/v1/catalog?asOf=2026-05-01', token);
+    const mayMed = asOfMay.data.items.find((i: any) => i.id === medId);
+    expect(mayMed.effectivePurchasePriceNet).toBe(40);
+    expect(mayMed.effectiveSalePriceNet).toBe(60);
+
+    // 4. Create OTHER item and soft-delete
+    const createdOth = await jsonReq(baseUrl, 'POST', '/api/v1/catalog', token, {
+      code: 'OST-DEL',
+      name: 'Testovací položka ke smazání',
+      itemType: 'OTHER',
+      unit: 'ks',
+      unitPriceNet: 120,
+      vatRate: 21,
+    });
+    expect(createdOth.status).toBe(201);
+    const delRes = await jsonReq(baseUrl, 'DELETE', `/api/v1/catalog/${createdOth.data.item.id}`, token);
+    expect(delRes.status).toBe(200);
+    expect(delRes.data.deleted).toBe(true);
+
+    const afterDel = await jsonReq(baseUrl, 'GET', '/api/v1/catalog', token);
+    expect(afterDel.data.items.some((i: any) => i.id === createdOth.data.item.id)).toBe(false);
+  });
+
+  it('parses and commits catalog price imports from CSV, XLSX (ZIP+XML), and PDF delivery notes', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+
+    // A. XLSX parse test (real compressed OOXML ZIP)
+    const xlsxBuf = buildMinimalXlsx({
+      'xl/sharedStrings.xml':
+        '<sst><si><t>Kód</t></si><si><t>Název</t></si><si><t>Množství</t></si><si><t>Jednotka</t></si><si><t>Nákupní cena</t></si><si><t>MED-BUS</t></si><si><t>Buscopan compositum inj.</t></si><si><t>Nový lék Excel</t></si><si><t>ml</t></si></sst>',
+      'xl/worksheets/sheet1.xml':
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c></row><row r="2"><c r="A2" t="s"><v>5</v></c><c r="B2" t="s"><v>6</v></c><c r="C2"><v>25</v></c><c r="D2" t="s"><v>8</v></c><c r="E2"><v>28.5</v></c></row><row r="3"><c r="B3" t="s"><v>7</v></c><c r="C3"><v>10</v></c><c r="D3" t="s"><v>8</v></c><c r="E3"><v>45</v></c></row></sheetData></worksheet>',
+    });
+    const xlsxParse = await jsonReq(baseUrl, 'POST', '/api/v1/catalog/import/parse', token, {
+      fileName: 'cenik_cymedica.xlsx',
+      contentBase64: xlsxBuf.toString('base64'),
+      defaultItemType: 'MEDICATION',
+    });
+    expect(xlsxParse.status).toBe(200);
+    expect(xlsxParse.data.format).toBe('xlsx');
+    expect(xlsxParse.data.rows).toHaveLength(2);
+    expect(xlsxParse.data.rows[0].matchedItemId).toBe('cat_med1');
+    expect(xlsxParse.data.rows[0].purchasePriceNet).toBe(28.5);
+    expect(xlsxParse.data.rows[1].matchConfidence).toBe('new');
+
+    // B. FlateDecode PDF delivery note parse + commit
+    const pdfBuf = buildMinimalFlatePdf(
+      'BT (Dodaci list c. DL-2026-PDF1) Tj T* (Dodavatel: Cymedica CZ) Tj T* (Datum: 01.12.2026) Tj T* (Buscopan compositum inj.   20 ml   29,40 Kc   12%) Tj ET'
+    );
+    const pdfParse = await jsonReq(baseUrl, 'POST', '/api/v1/catalog/import/parse', token, {
+      fileName: 'dodaci_list.pdf',
+      contentBase64: pdfBuf.toString('base64'),
+      defaultItemType: 'MEDICATION',
+    });
+    expect(pdfParse.status).toBe(200);
+    expect(pdfParse.data.format).toBe('pdf');
+    expect(pdfParse.data.detectedDocumentRef).toBe('DL-2026-PDF1');
+    expect(pdfParse.data.detectedDate).toBe('2026-12-01');
+    expect(pdfParse.data.rows).toHaveLength(1);
+    expect(pdfParse.data.rows[0].matchedItemId).toBe('cat_med1');
+    expect(pdfParse.data.rows[0].purchasePriceNet).toBe(29.4);
+
+    // Commit parsed PDF + CSV new item
+    const commitRes = await jsonReq(baseUrl, 'POST', '/api/v1/catalog/import/commit', token, {
+      effectiveDate: '2026-12-01',
+      supplierName: 'Cymedica CZ',
+      documentRef: 'DL-2026-PDF1',
+      recalculateSalePrices: true,
+      rows: [
+        ...pdfParse.data.rows,
+        {
+          code: 'MAT-IMP1',
+          name: 'Sterilní rukavice vel. M',
+          itemType: 'MATERIAL',
+          quantity: 100,
+          unit: 'ks',
+          purchasePriceNet: 4.5,
+          vatRate: 21,
+          marginPct: 100,
+        },
+      ],
+    });
+    expect(commitRes.status).toBe(200);
+    expect(commitRes.data.updatedCount).toBe(1);
+    expect(commitRes.data.createdCount).toBe(1);
+
+    const busAfter = await jsonReq(baseUrl, 'GET', '/api/v1/catalog/cat_med1/prices', token);
+    expect(busAfter.status).toBe(200);
+    expect(busAfter.data.stats.latestPurchaseNet).toBe(29.4);
   });
 });

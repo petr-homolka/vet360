@@ -6,8 +6,13 @@ import {
   buildPatientUid,
   calculateDocumentTotals,
   calculateWithdrawalDates,
+  computeMarginMetrics,
+  computeSaleFromMarkup,
+  computeWeightedAvgPurchasePrice,
   findSpeciesByCode,
   getSpeciesByCategory,
+  resolvePriceAtDate,
+  type CatalogPriceHistoryEntry,
 } from './index.js';
 
 describe('shared-domain core helpers', () => {
@@ -128,5 +133,63 @@ describe('shared-domain core helpers', () => {
     expect(findSpeciesByCode('KRA')?.category).toBe('LIVESTOCK');
     expect(findSpeciesByCode('KRA')?.defaultFoodProducing).toBe(true);
     expect((findSpeciesByCode('PES')?.commonBreeds?.length ?? 0)).toBeGreaterThan(5);
+  });
+
+  it('computes markup sale price, P&L margin, as-of date lookup, and weighted-average purchase cost', () => {
+    expect(computeSaleFromMarkup(25, 68)).toBe(42);
+    expect(computeMarginMetrics(42, 25)).toEqual({
+      profitNet: 17,
+      markupPct: 68,
+      marginPct: 40.48,
+    });
+
+    const history: CatalogPriceHistoryEntry[] = [
+      {
+        id: 'ph_1',
+        practiceId: 'prac_jana',
+        catalogItemId: 'cat_med1',
+        priceKind: 'purchase',
+        effectiveDate: '2026-01-10',
+        unitPriceNet: 20,
+        quantity: 10,
+        createdAt: '2026-01-10T10:00:00Z',
+      },
+      {
+        id: 'ph_2',
+        practiceId: 'prac_jana',
+        catalogItemId: 'cat_med1',
+        priceKind: 'purchase',
+        effectiveDate: '2026-06-15',
+        unitPriceNet: 25,
+        quantity: 20,
+        createdAt: '2026-06-15T10:00:00Z',
+      },
+      {
+        id: 'ph_3',
+        practiceId: 'prac_jana',
+        catalogItemId: 'cat_med1',
+        priceKind: 'sale',
+        effectiveDate: '2026-01-10',
+        unitPriceNet: 35,
+        createdAt: '2026-01-10T10:00:00Z',
+      },
+      {
+        id: 'ph_4',
+        practiceId: 'prac_jana',
+        catalogItemId: 'cat_med1',
+        priceKind: 'sale',
+        effectiveDate: '2026-06-15',
+        unitPriceNet: 42,
+        createdAt: '2026-06-15T10:00:00Z',
+      },
+    ];
+
+    expect(resolvePriceAtDate(history, 'purchase', '2026-03-01')?.unitPriceNet).toBe(20);
+    expect(resolvePriceAtDate(history, 'purchase', '2026-06-15')?.unitPriceNet).toBe(25);
+    expect(resolvePriceAtDate(history, 'sale', '2026-03-01')?.unitPriceNet).toBe(35);
+    expect(resolvePriceAtDate(history, 'sale', '2026-12-01')?.unitPriceNet).toBe(42);
+    // (10*20 + 20*25) / 30 = 700 / 30 = 23.33
+    expect(computeWeightedAvgPurchasePrice(history, '2026-12-01')).toBe(23.33);
+    expect(computeWeightedAvgPurchasePrice(history, '2026-03-01')).toBe(20);
   });
 });
