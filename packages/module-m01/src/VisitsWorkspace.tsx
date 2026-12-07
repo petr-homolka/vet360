@@ -54,8 +54,9 @@ export const VisitsWorkspace: React.FC<{
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedVisit, setSelectedVisit] = useState<ClinicalVisit | null>(null);
 
-  const [patientId, setPatientId] = useState(patients[0]?.id ?? '');
+  const [patientId, setPatientId] = useState('');
   const [caseId, setCaseId] = useState('');
+  const [visitFormError, setVisitFormError] = useState<string | null>(null);
   const [status, setStatus] = useState<VisitStatus>('completed');
   const [isSurgery, setIsSurgery] = useState(false);
   const [anesthesiaNote, setAnesthesiaNote] = useState('');
@@ -97,11 +98,10 @@ export const VisitsWorkspace: React.FC<{
   }, [loadAll]);
 
   useEffect(() => {
-    if (!patientId && patients[0]) setPatientId(patients[0].id);
-  }, [patientId, patients]);
-
-  useEffect(() => {
     if (openNewTrigger && openNewTrigger > 0) {
+      setPatientId('');
+      setCaseId('');
+      setVisitFormError(null);
       setDrawerOpen(true);
     }
   }, [openNewTrigger]);
@@ -241,6 +241,11 @@ export const VisitsWorkspace: React.FC<{
 
   const handleCreateVisit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!patientId) {
+      setVisitFormError('Nejprve vyberte pacienta.');
+      return;
+    }
+    setVisitFormError(null);
     const prescriptions =
       hasMedication && rxMedicine.trim()
         ? [
@@ -289,6 +294,9 @@ export const VisitsWorkspace: React.FC<{
     setRxDurUnit('dní');
     setRxReviewDate('');
     setPrefilledBySpecies(null);
+    setPatientId('');
+    setCaseId('');
+    setVisitFormError(null);
     setDrawerOpen(false);
     await loadAll();
   };
@@ -311,7 +319,14 @@ export const VisitsWorkspace: React.FC<{
         count={visits.length}
         subtitle="Záznamy vyšetření, medikace, pokyny pro majitele a hlídání kontrol."
         actions={
-          <Button onClick={() => setDrawerOpen(true)}>
+          <Button
+            onClick={() => {
+              setPatientId('');
+              setCaseId('');
+              setVisitFormError(null);
+              setDrawerOpen(true);
+            }}
+          >
             <Plus size={16} /> Nová návštěva
           </Button>
         }
@@ -468,15 +483,35 @@ export const VisitsWorkspace: React.FC<{
           onSubmit={handleCreateVisit}
           style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
         >
+          {visitFormError && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 12,
+                background: '#ffecee',
+                color: '#b51d37',
+                fontSize: 14,
+                fontWeight: 500,
+              }}
+            >
+              {visitFormError}
+            </div>
+          )}
+
           <Field label="Pacient" required>
             <Select
               searchable
+              clearable
               searchPlaceholder="Hledat jméno, UID nebo druh…"
               createActionLabel="Přidat pacienta"
               onCreateAction={onCreatePatient}
               value={patientId}
-              onChange={(e) => setPatientId(e.target.value)}
+              onChange={(e) => {
+                setPatientId(e.target.value);
+                if (visitFormError) setVisitFormError(null);
+              }}
             >
+              <option value="">Vyberte pacienta…</option>
               {patients.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} · {p.speciesName} ({p.uid})

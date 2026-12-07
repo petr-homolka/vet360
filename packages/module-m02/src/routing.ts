@@ -103,10 +103,20 @@ export function optimizeRouteOffline(
     };
   });
 
+  const returnKm =
+    stops.length > 0 ? Number((haversineKm(prev, start) * 1.25).toFixed(1)) : 0;
+  const returnMinutes =
+    returnKm < 0.2 ? 0 : Math.max(3, Math.round((returnKm / 52) * 60));
+  totalKm = Number((totalKm + returnKm).toFixed(1));
+  totalMinutes += returnMinutes;
+
   const wps = options?.waypoints ?? [];
   const geometry: Array<[number, number]> = [[start.lat, start.lng]];
   for (const s of stops) {
     geometry.push([s.lat, s.lng]);
+  }
+  if (stops.length > 0) {
+    geometry.push([start.lat, start.lng]);
   }
   if (wps.length > 0 && geometry.length > 1) {
     geometry.splice(1, 0, ...wps.map((w) => [w.lat, w.lng] as [number, number]));
@@ -120,15 +130,19 @@ export function optimizeRouteOffline(
     source: 'haversine-offline',
     totalKm,
     totalMinutes,
+    returnKm,
+    returnMinutes,
     trafficMinutes,
     trafficLevel,
     geometry,
     alternatives: [
       {
         id: 'alt_primary',
-        label: 'Nejrychlejší trasa',
+        label: 'Nejrychlejší okruh',
         totalKm,
         totalMinutes,
+        returnKm,
+        returnMinutes,
         trafficMinutes,
         geometry,
       },
@@ -151,6 +165,8 @@ export async function optimizeRouteWithOsrm(
       source: 'haversine-offline',
       totalKm: 0,
       totalMinutes: 0,
+      returnKm: 0,
+      returnMinutes: 0,
       trafficMinutes: 0,
       trafficLevel: 'low',
       geometry: [[start.lat, start.lng]],
@@ -166,6 +182,7 @@ export async function optimizeRouteWithOsrm(
       ...offline.stops.slice(0, 1).map((s) => ({ lat: s.lat, lng: s.lng })),
       ...wps,
       ...offline.stops.slice(1).map((s) => ({ lat: s.lat, lng: s.lng })),
+      start,
     ];
     const coords = allPoints.map((p) => `${p.lng},${p.lat}`).join(';');
     const resp = await fetch(
@@ -201,6 +218,13 @@ export async function optimizeRouteWithOsrm(
               : s.travelMinutesFromPrev,
           };
         });
+        const returnLeg = primary.legs[legIdx] ?? primary.legs[primary.legs.length - 1];
+        const returnKm = returnLeg
+          ? Number((returnLeg.distance / 1000).toFixed(1))
+          : offline.returnKm ?? 0;
+        const returnMinutes = returnLeg
+          ? Math.round(returnLeg.duration / 60)
+          : offline.returnMinutes ?? 0;
         const totalMinutes = Math.round(primary.duration / 60);
         const totalKm = Number((primary.distance / 1000).toFixed(1));
         const { trafficMinutes, trafficLevel } = estimateTrafficDelay(
@@ -213,11 +237,14 @@ export async function optimizeRouteWithOsrm(
         const alternatives = (data.routes ?? []).slice(0, 3).map((r, i) => {
           const mins = Math.round(r.duration / 60);
           const tr = estimateTrafficDelay(mins, options?.departureHour);
+          const altRet = r.legs?.[legIdx] ?? r.legs?.[r.legs.length - 1];
           return {
             id: `alt_${i}`,
-            label: i === 0 ? 'Nejrychlejší trasa' : `Alternativa ${i}`,
+            label: i === 0 ? 'Nejrychlejší okruh' : `Alternativa ${i}`,
             totalKm: Number((r.distance / 1000).toFixed(1)),
             totalMinutes: mins,
+            returnKm: altRet ? Number((altRet.distance / 1000).toFixed(1)) : returnKm,
+            returnMinutes: altRet ? Math.round(altRet.duration / 60) : returnMinutes,
             trafficMinutes: tr.trafficMinutes,
             geometry: toLatLng(r.geometry?.coordinates),
           };
@@ -226,6 +253,8 @@ export async function optimizeRouteWithOsrm(
           source: 'osrm-live',
           totalKm,
           totalMinutes,
+          returnKm,
+          returnMinutes,
           trafficMinutes,
           trafficLevel,
           geometry: primaryGeom.length > 1 ? primaryGeom : offline.geometry,

@@ -19,6 +19,12 @@ describe('module-m02 route optimization, shared stable fees, and ICS export/impo
     expect(result.stops[1].sharedFeeFactor).toBe(0.5);
     expect(result.stops[2].sharedFeeFactor).toBe(1);
     expect(result.totalKm).toBeGreaterThan(0);
+    expect(result.returnKm).toBeGreaterThan(0);
+    expect(result.returnMinutes).toBeGreaterThan(0);
+    const stopsSum = result.stops.reduce((acc, s) => acc + s.distanceKmFromPrev, 0);
+    expect(result.totalKm).toBe(Number((stopsSum + (result.returnKm ?? 0)).toFixed(1)));
+    expect(result.geometry?.[0]).toEqual([49.7815, 14.6869]);
+    expect(result.geometry?.[result.geometry.length - 1]).toEqual([49.7815, 14.6869]);
   });
 
   it('exports valid iCalendar (.ics) feed, masks private events when requested, and parses ICS back', () => {

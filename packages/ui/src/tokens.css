@@ -921,12 +921,33 @@ input[type='checkbox']:focus-visible {
   transition: background-color 110ms ease;
 }
 
-.vet-table tbody tr:hover td {
-  background: var(--vet-row-hover);
+.vet-table tbody tr:hover td,
+.vet-table tbody tr:hover td.vet-table-sticky-0,
+.vet-table tbody tr:hover td.vet-table-sticky-1 {
+  background: #efeefc;
 }
 
-.vet-table tbody tr.vet-row-selected td {
-  background: var(--vet-iris-soft);
+[data-theme='stripe'] .vet-table tbody tr:hover td,
+[data-theme='stripe'] .vet-table tbody tr:hover td.vet-table-sticky-0,
+[data-theme='stripe'] .vet-table tbody tr:hover td.vet-table-sticky-1 {
+  background: #eceafe;
+}
+
+.vet-table tbody tr.vet-row-selected td,
+.vet-table tbody tr.vet-row-selected:hover td {
+  background: #e2dffb;
+}
+
+.vet-route-stop-row {
+  transition: background-color 110ms ease;
+}
+
+.vet-route-stop-row:hover {
+  background: #efeefc !important;
+}
+
+[data-theme='stripe'] .vet-route-stop-row:hover {
+  background: #eceafe !important;
 }
 
 .vet-table-check-col {

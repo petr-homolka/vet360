@@ -16,6 +16,7 @@ export const RouteMap: React.FC<{
   onRemoveWaypoint: (index: number) => void;
   onAddClientStop: (clientId: string) => void;
   onRemoveClientStop: (clientId: string) => void;
+  focusedStop?: { id: string; lat: number; lng: number; nonce: number } | null;
 }> = ({
   homeBase,
   route,
@@ -29,11 +30,13 @@ export const RouteMap: React.FC<{
   onRemoveWaypoint,
   onAddClientStop,
   onRemoveClientStop,
+  focusedStop,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [L, setL] = useState<typeof Leaflet | null>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const layerRef = useRef<Leaflet.LayerGroup | null>(null);
+  const markersByStopIdRef = useRef<Map<string, Leaflet.Marker>>(new Map());
   const fittedRef = useRef(false);
 
   // Lazy-load Leaflet strictly in browser runtime (keeps Node/Vitest SSR-safe)
@@ -77,6 +80,7 @@ export const RouteMap: React.FC<{
     const group = layerRef.current;
     if (!L || !map || !group) return;
     group.clearLayers();
+    markersByStopIdRef.current.clear();
 
     const boundsPoints: Leaflet.LatLngExpression[] = [[homeBase.lat, homeBase.lng]];
     const alts = route?.alternatives ?? [];
@@ -164,6 +168,7 @@ export const RouteMap: React.FC<{
         iconAnchor: [14, 14],
       });
       const marker = L.marker([stop.lat, stop.lng], { icon: pin }).addTo(group);
+      markersByStopIdRef.current.set(stop.id, marker);
 
       const clientPatients = stop.clientId
         ? Array.isArray(stop.scheduledPatientIds)
@@ -257,6 +262,21 @@ export const RouteMap: React.FC<{
     selectedAltId,
     waypoints,
   ]);
+
+  useEffect(() => {
+    if (!focusedStop || !mapRef.current) return;
+    const map = mapRef.current;
+    containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    map.flyTo([focusedStop.lat, focusedStop.lng], Math.max(map.getZoom(), 13), {
+      duration: 0.6,
+    });
+    const marker = markersByStopIdRef.current.get(focusedStop.id);
+    if (marker) {
+      window.setTimeout(() => {
+        marker.openPopup();
+      }, 250);
+    }
+  }, [focusedStop]);
 
   return (
     <div
