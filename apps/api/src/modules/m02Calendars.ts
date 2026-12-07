@@ -584,7 +584,11 @@ export function registerM02Module(
       excludedClientIds?: string[];
       waypoints?: Array<{ lat: number; lng: number }>;
       departureHour?: number;
+      defaultVisitMinutes?: number;
     };
+    const defaultVisitMin = Math.max(5, Math.min(480, Number(b.defaultVisitMinutes) || 30));
+    const dateFilter = b.date?.trim();
+
     const allClients = ctx.db
       .prepare('SELECT id, display_name, gps_lat, gps_lng, billing_address_json FROM clients WHERE practice_id = ? AND gps_lat IS NOT NULL AND gps_lng IS NOT NULL')
       .all(s.practiceId) as Array<{
@@ -594,6 +598,88 @@ export function registerM02Module(
       gps_lng: number;
       billing_address_json: string;
     }>;
+
+    const allPatients = ctx.db
+      .prepare('SELECT id, name, client_id FROM patients WHERE practice_id = ?')
+      .all(s.practiceId) as Array<{ id: string; name: string; client_id: string }>;
+
+    const patientToClient = new Map(allPatients.map((p) => [p.id, p.client_id]));
+    const patientsByClient = new Map<string, Array<{ id: string; name: string }>>();
+    for (const p of allPatients) {
+      const list = patientsByClient.get(p.client_id) ?? [];
+      list.push(p);
+      patientsByClient.set(p.client_id, list);
+    }
+
+    const normText = (str: string) =>
+      str
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+
+    const visitEvents = (
+      dateFilter
+        ? ctx.db
+            .prepare(
+              `SELECT id, title, client_id, patient_id, start_at, end_at, layer, event_kind
+               FROM calendar_events
+               WHERE practice_id = ? AND COALESCE(is_private, 0) = 0 AND substr(start_at, 1, 10) = ?`
+            )
+            .all(s.practiceId, dateFilter)
+        : ctx.db
+            .prepare(
+              `SELECT id, title, client_id, patient_id, start_at, end_at, layer, event_kind
+               FROM calendar_events
+               WHERE practice_id = ? AND COALESCE(is_private, 0) = 0`
+            )
+            .all(s.practiceId)
+    ) as Array<{
+      id: string;
+      title: string;
+      client_id: string | null;
+      patient_id: string | null;
+      start_at: string;
+      end_at: string;
+      layer: string;
+      event_kind: string | null;
+    }>;
+
+    const clientVisitMeta = new Map<string, { durationMin: number; patientIds: string[] }>();
+    for (const ev of visitEvents) {
+      const isVisit =
+        ev.event_kind === 'field_visit' ||
+        ev.event_kind === 'clinic' ||
+        ev.layer === 'vet_work' ||
+        ev.layer === 'client_portal' ||
+        ev.layer === 'patient_timeline';
+      if (!isVisit) continue;
+
+      const cid = ev.client_id ?? (ev.patient_id ? patientToClient.get(ev.patient_id) : undefined);
+      if (!cid) continue;
+
+      const prev = clientVisitMeta.get(cid) ?? { durationMin: 0, patientIds: [] };
+      const msDiff = new Date(ev.end_at).getTime() - new Date(ev.start_at).getTime();
+      if (Number.isFinite(msDiff) && msDiff > 0) {
+        prev.durationMin += Math.max(15, Math.round(msDiff / 60000));
+      } else {
+        prev.durationMin += defaultVisitMin;
+      }
+
+      if (ev.patient_id && !prev.patientIds.includes(ev.patient_id)) {
+        prev.patientIds.push(ev.patient_id);
+      }
+      const titleNorm = normText(ev.title ?? '');
+      for (const cp of patientsByClient.get(cid) ?? []) {
+        if (prev.patientIds.includes(cp.id)) continue;
+        const pNorm = normText(cp.name).trim();
+        if (pNorm.length < 2) continue;
+        const escaped = pNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`).test(titleNorm)) {
+          prev.patientIds.push(cp.id);
+        }
+      }
+      clientVisitMeta.set(cid, prev);
+    }
 
     const excluded = new Set(b.excludedClientIds ?? []);
     const activeClients = allClients.filter((c) => !excluded.has(c.id));
@@ -606,6 +692,7 @@ export function registerM02Module(
       } catch {
         city = '';
       }
+      const meta = clientVisitMeta.get(c.id);
       return {
         id: c.id,
         label: c.display_name,
@@ -614,6 +701,8 @@ export function registerM02Module(
         clientId: c.id,
         address: city || undefined,
         stopType: 'client',
+        visitDurationMinutes: meta && meta.durationMin > 0 ? meta.durationMin : defaultVisitMin,
+        scheduledPatientIds: meta?.patientIds ?? [],
       };
     });
 
@@ -622,6 +711,7 @@ export function registerM02Module(
         if (stops.some((st) => st.clientId === extraId)) continue;
         const c = allClients.find((row) => row.id === extraId);
         if (c && !excluded.has(c.id)) {
+          const meta = clientVisitMeta.get(c.id);
           stops.push({
             id: c.id,
             label: c.display_name,
@@ -629,18 +719,19 @@ export function registerM02Module(
             lng: c.gps_lng,
             clientId: c.id,
             stopType: 'client',
+            visitDurationMinutes: meta && meta.durationMin > 0 ? meta.durationMin : defaultVisitMin,
+            scheduledPatientIds: meta?.patientIds ?? [],
           });
         }
       }
     }
 
     if (b.includePrivate !== false) {
-      const dateFilter = b.date?.trim();
       const privateRows = (
         dateFilter
           ? ctx.db
               .prepare(
-                `SELECT id, title, address, gps_lat, gps_lng, start_at FROM calendar_events
+                `SELECT id, title, address, gps_lat, gps_lng, start_at, end_at FROM calendar_events
                  WHERE practice_id = ? AND COALESCE(include_in_route, 0) = 1
                    AND gps_lat IS NOT NULL AND gps_lng IS NOT NULL
                    AND substr(start_at, 1, 10) = ?`
@@ -648,7 +739,7 @@ export function registerM02Module(
               .all(s.practiceId, dateFilter)
           : ctx.db
               .prepare(
-                `SELECT id, title, address, gps_lat, gps_lng, start_at FROM calendar_events
+                `SELECT id, title, address, gps_lat, gps_lng, start_at, end_at FROM calendar_events
                  WHERE practice_id = ? AND COALESCE(include_in_route, 0) = 1
                    AND gps_lat IS NOT NULL AND gps_lng IS NOT NULL`
               )
@@ -660,9 +751,12 @@ export function registerM02Module(
         gps_lat: number;
         gps_lng: number;
         start_at: string;
+        end_at: string;
       }>;
 
       for (const pe of privateRows) {
+        const msDiff = new Date(pe.end_at).getTime() - new Date(pe.start_at).getTime();
+        const durMin = Number.isFinite(msDiff) && msDiff > 0 ? Math.max(15, Math.round(msDiff / 60000)) : defaultVisitMin;
         stops.push({
           id: `priv_${pe.id}`,
           eventId: pe.id,
@@ -672,6 +766,8 @@ export function registerM02Module(
           stopType: 'private',
           address: pe.address ?? undefined,
           scheduledTime: pe.start_at.slice(11, 16),
+          visitDurationMinutes: durMin,
+          scheduledPatientIds: [],
         });
       }
     }

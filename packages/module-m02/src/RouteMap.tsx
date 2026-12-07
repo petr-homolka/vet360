@@ -166,7 +166,11 @@ export const RouteMap: React.FC<{
       const marker = L.marker([stop.lat, stop.lng], { icon: pin }).addTo(group);
 
       const clientPatients = stop.clientId
-        ? patients.filter((p) => p.clientId === stop.clientId)
+        ? Array.isArray(stop.scheduledPatientIds)
+          ? patients.filter(
+              (p) => p.clientId === stop.clientId && stop.scheduledPatientIds!.includes(p.id)
+            )
+          : patients.filter((p) => p.clientId === stop.clientId)
         : [];
       const wrap = document.createElement('div');
       wrap.style.fontFamily = 'Inter, sans-serif';
@@ -174,10 +178,10 @@ export const RouteMap: React.FC<{
       wrap.innerHTML = `
         <div style="font-weight:700;margin-bottom:4px;">${stop.order}. ${stop.label}</div>
         ${stop.address ? `<div style="color:#696969;margin-bottom:4px;">${stop.address}</div>` : ''}
-        <div style="color:#696969;margin-bottom:6px;">${stop.distanceKmFromPrev} km · ${stop.travelMinutesFromPrev} min jízdy</div>
+        <div style="color:#696969;margin-bottom:6px;">${stop.distanceKmFromPrev} km · ${stop.travelMinutesFromPrev} min jízdy${stop.visitDurationMinutes ? ` · ${stop.visitDurationMinutes} min návštěva` : ''}</div>
         ${
           clientPatients.length > 0
-            ? `<div style="margin-bottom:8px;"><strong>Zvířata:</strong> ${clientPatients
+            ? `<div style="margin-bottom:8px;"><strong>Naplánovaná zvířata:</strong> ${clientPatients
                 .map((p) => `${p.name} (${p.speciesName})`)
                 .join(', ')}</div>`
             : ''
