@@ -157,6 +157,20 @@ export const InventoryWorkspace: React.FC<{
   const [ledger, setLedger] = useState<MedicationLedgerEntry[]>([]);
 
   const [activeTab, setActiveTab] = useState<InventoryTab>('MEDICATION');
+  const [viewMode, setViewMode] = useState<'normal' | 'detailed'>(() => {
+    if (typeof window !== 'undefined' && window.localStorage.getItem('vet360.m03.viewMode') === 'detailed') {
+      return 'detailed';
+    }
+    return 'normal';
+  });
+  const handleSetViewMode = (mode: 'normal' | 'detailed') => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem('vet360.m03.viewMode', mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [filterLocation, setFilterLocation] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<StockStatusFilter>('ALL');
   const [movementTypeFilter, setMovementTypeFilter] = useState<'ALL' | StockMovement['movementType']>('ALL');
@@ -905,73 +919,75 @@ export const InventoryWorkspace: React.FC<{
 
       {(activeTab === 'MEDICATION' || activeTab === 'MATERIAL' || activeTab === 'OTHER') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-          <div className="vet-stock-kpi-bar">
-            <div className="vet-stock-kpi-group">
-              <div className="vet-stock-kpi-item">
-                <span className="vet-stock-kpi-label">Hodnota zásob (bez DPH)</span>
-                <span className="vet-stock-kpi-val tabular-nums">
-                  {formatCzk(tabStats.totalValueNet)}
-                </span>
+          {viewMode === 'detailed' && (
+            <div className="vet-stock-kpi-bar">
+              <div className="vet-stock-kpi-group">
+                <div className="vet-stock-kpi-item">
+                  <span className="vet-stock-kpi-label">Hodnota zásob (bez DPH)</span>
+                  <span className="vet-stock-kpi-val tabular-nums">
+                    {formatCzk(tabStats.totalValueNet)}
+                  </span>
+                </div>
+
+                <div className="vet-stock-kpi-divider" />
+
+                <button
+                  type="button"
+                  className="vet-stock-kpi-btn"
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === 'EXPIRED' ? 'ALL' : 'EXPIRED'))
+                  }
+                  title="Kliknutím zobrazíte pouze prošlé šarže"
+                >
+                  <span className="vet-stock-kpi-label">Prošlé / končí expirace</span>
+                  <span
+                    className="vet-stock-kpi-val tabular-nums"
+                    style={{
+                      color:
+                        tabStats.expiredCount > 0
+                          ? '#cf1a3b'
+                          : tabStats.expiringSoonCount > 0
+                            ? '#b45309'
+                            : 'var(--vet-text-muted)',
+                    }}
+                  >
+                    {formatPluralCz(
+                      tabStats.expiredCount + tabStats.expiringSoonCount,
+                      'šarže',
+                      'šarže',
+                      'šarží'
+                    )}
+                  </span>
+                </button>
+
+                <div className="vet-stock-kpi-divider" />
+
+                <button
+                  type="button"
+                  className="vet-stock-kpi-btn"
+                  onClick={() => setStatusFilter((prev) => (prev === 'LOW' ? 'ALL' : 'LOW'))}
+                  title="Kliknutím zobrazíte pouze šarže pod minimálním stavem"
+                >
+                  <span className="vet-stock-kpi-label">Pod minimem</span>
+                  <span
+                    className="vet-stock-kpi-val tabular-nums"
+                    style={{
+                      color: tabStats.lowCount > 0 ? '#b45309' : 'var(--vet-text-muted)',
+                    }}
+                  >
+                    {formatPluralCz(tabStats.lowCount, 'šarže', 'šarže', 'šarží')}
+                  </span>
+                </button>
               </div>
 
-              <div className="vet-stock-kpi-divider" />
-
-              <button
-                type="button"
-                className="vet-stock-kpi-btn"
-                onClick={() =>
-                  setStatusFilter((prev) => (prev === 'EXPIRED' ? 'ALL' : 'EXPIRED'))
-                }
-                title="Kliknutím zobrazíte pouze prošlé šarže"
-              >
-                <span className="vet-stock-kpi-label">Prošlé / končí expirace</span>
-                <span
-                  className="vet-stock-kpi-val tabular-nums"
-                  style={{
-                    color:
-                      tabStats.expiredCount > 0
-                        ? '#cf1a3b'
-                        : tabStats.expiringSoonCount > 0
-                          ? '#b45309'
-                          : 'var(--vet-text-muted)',
-                  }}
-                >
-                  {formatPluralCz(
-                    tabStats.expiredCount + tabStats.expiringSoonCount,
-                    'šarže',
-                    'šarže',
-                    'šarží'
-                  )}
-                </span>
-              </button>
-
-              <div className="vet-stock-kpi-divider" />
-
-              <button
-                type="button"
-                className="vet-stock-kpi-btn"
-                onClick={() => setStatusFilter((prev) => (prev === 'LOW' ? 'ALL' : 'LOW'))}
-                title="Kliknutím zobrazíte pouze šarže pod minimálním stavem"
-              >
-                <span className="vet-stock-kpi-label">Pod minimem</span>
-                <span
-                  className="vet-stock-kpi-val tabular-nums"
-                  style={{
-                    color: tabStats.lowCount > 0 ? '#b45309' : 'var(--vet-text-muted)',
-                  }}
-                >
-                  {formatPluralCz(tabStats.lowCount, 'šarže', 'šarže', 'šarží')}
-                </span>
-              </button>
+              <Button size="sm" variant="secondary" onClick={handleExportStockCsv}>
+                <Download size={14} /> Export CSV
+              </Button>
             </div>
-
-            <Button size="sm" variant="secondary" onClick={handleExportStockCsv}>
-              <Download size={14} /> Export CSV
-            </Button>
-          </div>
+          )}
 
           <div className="vet-stock-filter-row">
-            <div className="vet-search-wrap" style={{ flex: 1, minWidth: 240, maxWidth: 440 }}>
+            <div className="vet-search-wrap" style={{ flex: 1, minWidth: 220, maxWidth: 400 }}>
               <span className="vet-search-icon">
                 <Search size={16} strokeWidth={1.75} />
               </span>
@@ -983,14 +999,14 @@ export const InventoryWorkspace: React.FC<{
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={
                   activeTab === 'MEDICATION'
-                    ? 'Hledat název, šarži, složení, druh zvířete nebo dodavatele…'
-                    : 'Hledat název, šarži, dodavatele nebo doklad…'
+                    ? 'Hledat název, šarži, složení, druh zvířete…'
+                    : 'Hledat název, šarži, dodavatele…'
                 }
               />
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <div style={{ width: 210 }}>
+              <div style={{ width: 205 }}>
                 <Select
                   aria-label="Filtrovat podle lokace skladu"
                   value={filterLocation}
@@ -1005,7 +1021,7 @@ export const InventoryWorkspace: React.FC<{
                 </Select>
               </div>
 
-              <div style={{ width: 185 }}>
+              <div style={{ width: 175 }}>
                 <Select
                   aria-label="Filtrovat podle stavu šarže"
                   value={statusFilter}
@@ -1021,6 +1037,25 @@ export const InventoryWorkspace: React.FC<{
                 </Select>
               </div>
 
+              <div className="vet-view-switcher" role="group" aria-label="Režim zobrazení skladu">
+                <button
+                  type="button"
+                  className={`vet-view-switcher-btn ${viewMode === 'normal' ? 'vet-view-switcher-btn-active' : ''}`}
+                  onClick={() => handleSetViewMode('normal')}
+                  aria-pressed={viewMode === 'normal'}
+                >
+                  Normální
+                </button>
+                <button
+                  type="button"
+                  className={`vet-view-switcher-btn ${viewMode === 'detailed' ? 'vet-view-switcher-btn-active' : ''}`}
+                  onClick={() => handleSetViewMode('detailed')}
+                  aria-pressed={viewMode === 'detailed'}
+                >
+                  Podrobné
+                </button>
+              </div>
+
               <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', fontWeight: 500 }}>
                 {formatPluralCz(visibleBatches.length, 'šarže', 'šarže', 'šarží')}
               </span>
@@ -1028,6 +1063,16 @@ export const InventoryWorkspace: React.FC<{
           </div>
 
           <div className="vet-catalog-list">
+            {viewMode === 'normal' && visibleBatches.length > 0 && (
+              <div className="vet-stock-normal-header vet-stock-normal-row">
+                <div>Položka</div>
+                <div>Kde je (sklad)</div>
+                <div>Skladem</div>
+                <div>Stav / Expirace</div>
+                <div style={{ textAlign: 'right' }}>Akce</div>
+              </div>
+            )}
+
             {visibleBatches.length === 0 ? (
               <div className="vet-catalog-empty">
                 V této kategorii zatím nejsou žádné odpovídající šarže. Přijměte novou šarži nebo naimportujte dodací list.
@@ -1044,12 +1089,168 @@ export const InventoryWorkspace: React.FC<{
                     ? roundMoney(b.stockQty * b.purchasePriceNet)
                     : undefined;
                 const cat = b.itemCategory ?? 'MEDICATION';
+                const isOpenedActive = Boolean(b.openedAt && b.stockQty > 0);
+                const rowAccentClass =
+                  isExpired && b.stockQty > 0
+                    ? ' vet-catalog-row-expired'
+                    : isOpenedActive
+                      ? ' vet-catalog-row-opened'
+                      : '';
+
+                const openedBadge = isOpenedActive ? (
+                  <span
+                    className={`vet-stock-opened-badge${isExpired ? ' vet-stock-opened-badge-expired' : ''}`}
+                  >
+                    <span className="vet-stock-opened-dot" aria-hidden="true" />
+                    {openedExp
+                      ? `Otevřeno · do ${formatDateCz(openedExp)}`
+                      : `Otevřeno ${formatDateCz(b.openedAt!)}`}
+                  </span>
+                ) : null;
+
+                const rowActions = (
+                  <div className="vet-catalog-row-actions">
+                    {confirmDeleteId === b.id ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => void handleDeleteBatch(b)}
+                        >
+                          Smazat
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="tertiary"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Zrušit
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        {isExpired && b.stockQty > 0 && (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => openDispenseOrWriteOffDrawer(b, 'write_off')}
+                          >
+                            Odepsat / zlikvidovat
+                          </Button>
+                        )}
+                        {b.stockQty > 0 && !isExpired && locations.length > 1 && (
+                          <Button
+                            size="sm"
+                            variant="tertiary"
+                            onClick={() => openTransferDrawer(b)}
+                          >
+                            <ArrowLeftRight size={13} /> Převodka
+                          </Button>
+                        )}
+                        {b.stockQty > 0 && !isExpired && (
+                          <Button
+                            size="sm"
+                            variant="tertiary"
+                            onClick={() =>
+                              openDispenseOrWriteOffDrawer(
+                                b,
+                                cat === 'MEDICATION' ? 'dispense' : 'write_off'
+                              )
+                            }
+                          >
+                            {cat === 'MEDICATION' ? (
+                              <>
+                                <Syringe size={13} /> Výdej
+                              </>
+                            ) : (
+                              <>
+                                <MinusCircle size={13} /> Odpis
+                              </>
+                            )}
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          className="vet-rt-tool-btn"
+                          title={`Upravit šarži ${b.batchNumber}`}
+                          aria-label={`Upravit ${b.medicationName}`}
+                          onClick={() => openEditBatchDrawer(b)}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="vet-rt-tool-btn"
+                          title={`Smazat šarži ${b.batchNumber}`}
+                          aria-label={`Smazat ${b.medicationName}`}
+                          onClick={() => setConfirmDeleteId(b.id)}
+                          style={{ color: '#cf1a3b' }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                );
+
+                if (viewMode === 'normal') {
+                  return (
+                    <div key={b.id} className={`vet-catalog-row${rowAccentClass}`}>
+                      <div className="vet-stock-normal-row">
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, fontSize: 15.5, color: 'var(--vet-text)' }}>
+                            {b.medicationName}
+                          </div>
+                          {openedBadge && <div>{openedBadge}</div>}
+                        </div>
+
+                        <div>
+                          <Badge tone="neutral">{locMap.get(b.locationId) ?? b.locationId}</Badge>
+                        </div>
+
+                        <div>
+                          <div
+                            className="tabular-nums"
+                            style={{
+                              fontWeight: 600,
+                              fontSize: 15,
+                              color: isLow ? '#b45309' : 'var(--vet-text)',
+                            }}
+                          >
+                            {formatUnitQtyCz(b.stockQty, b.unit)}
+                          </div>
+                          {isLow && (
+                            <div style={{ fontSize: 12, color: '#b45309' }}>Pod minimem</div>
+                          )}
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+                          <Badge tone={isExpired ? 'danger' : isExpiringSoon ? 'warning' : 'success'}>
+                            {isExpired
+                              ? `Prošlé · ${formatDateCz(effectiveExp)}`
+                              : isExpiringSoon
+                                ? `Končí za ${daysLeft} d`
+                                : `Do ${formatDateCz(b.expirationDate)}`}
+                          </Badge>
+                          {!b.openedAt && cat === 'MEDICATION' && !isExpired && b.stockQty > 0 && (
+                            <button
+                              type="button"
+                              className="vet-stock-inline-action"
+                              onClick={() => void handleOpenVialToday(b)}
+                            >
+                              + Otevřít lahvičku
+                            </button>
+                          )}
+                        </div>
+
+                        <div style={{ justifySelf: 'end' }}>{rowActions}</div>
+                      </div>
+                    </div>
+                  );
+                }
 
                 return (
-                  <div
-                    key={b.id}
-                    className={`vet-catalog-row${isExpired && b.stockQty > 0 ? ' vet-catalog-row-expired' : ''}`}
-                  >
+                  <div key={b.id} className={`vet-catalog-row${rowAccentClass}`}>
                     <div className="vet-catalog-row-top">
                       <div className="vet-catalog-row-title-group">
                         <span className="vet-catalog-row-name">{b.medicationName}</span>
@@ -1060,90 +1261,10 @@ export const InventoryWorkspace: React.FC<{
                         )}
                         <Badge tone="neutral">{locMap.get(b.locationId) ?? b.locationId}</Badge>
                         {isLow && <Badge tone="warning">Pod minimem</Badge>}
+                        {openedBadge}
                       </div>
 
-                      <div className="vet-catalog-row-actions">
-                        {confirmDeleteId === b.id ? (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => void handleDeleteBatch(b)}
-                            >
-                              Smazat
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="tertiary"
-                              onClick={() => setConfirmDeleteId(null)}
-                            >
-                              Zrušit
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            {isExpired && b.stockQty > 0 && (
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                onClick={() => openDispenseOrWriteOffDrawer(b, 'write_off')}
-                              >
-                                Odepsat / zlikvidovat
-                              </Button>
-                            )}
-                            {b.stockQty > 0 && !isExpired && locations.length > 1 && (
-                              <Button
-                                size="sm"
-                                variant="tertiary"
-                                onClick={() => openTransferDrawer(b)}
-                              >
-                                <ArrowLeftRight size={13} /> Převodka
-                              </Button>
-                            )}
-                            {b.stockQty > 0 && !isExpired && (
-                              <Button
-                                size="sm"
-                                variant="tertiary"
-                                onClick={() =>
-                                  openDispenseOrWriteOffDrawer(
-                                    b,
-                                    cat === 'MEDICATION' ? 'dispense' : 'write_off'
-                                  )
-                                }
-                              >
-                                {cat === 'MEDICATION' ? (
-                                  <>
-                                    <Syringe size={13} /> Výdej
-                                  </>
-                                ) : (
-                                  <>
-                                    <MinusCircle size={13} /> Odpis
-                                  </>
-                                )}
-                              </Button>
-                            )}
-                            <button
-                              type="button"
-                              className="vet-rt-tool-btn"
-                              title={`Upravit šarži ${b.batchNumber}`}
-                              aria-label={`Upravit ${b.medicationName}`}
-                              onClick={() => openEditBatchDrawer(b)}
-                            >
-                              <Pencil size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              className="vet-rt-tool-btn"
-                              title={`Smazat šarži ${b.batchNumber}`}
-                              aria-label={`Smazat ${b.medicationName}`}
-                              onClick={() => setConfirmDeleteId(b.id)}
-                              style={{ color: '#cf1a3b' }}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </>
-                        )}
-                      </div>
+                      {rowActions}
                     </div>
 
                     <div className="vet-stock-row-details">
