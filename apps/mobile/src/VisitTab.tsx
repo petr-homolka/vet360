@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Camera,
   CheckCircle2,
+  ImagePlus,
   Plus,
   Receipt,
   Syringe,
@@ -26,7 +28,13 @@ import {
   Textarea,
 } from '@vet360/ui';
 import { getBatchStatus, sortBatchesVanFirst, todayIso } from './helpers.js';
-import type { MobileAdviceTemplate, MobileBatch, QuickBillPrefill } from './types.js';
+import { compressImageFileToDataUrl } from './photoUtils.js';
+import type {
+  DraftPhotoAttachment,
+  MobileAdviceTemplate,
+  MobileBatch,
+  QuickBillPrefill,
+} from './types.js';
 
 interface DraftMedicationLine {
   key: string;
@@ -64,6 +72,11 @@ export const VisitTab: React.FC<{
       quantity?: number;
     }>;
   }) => Promise<{ queued: boolean; visitId?: string; visitNumber?: string }>;
+  onUploadVisitPhotos?: (
+    patientId: string,
+    visitId: string | undefined,
+    photos: DraftPhotoAttachment[]
+  ) => Promise<void>;
   onProceedToBilling: (prefill: QuickBillPrefill) => void;
 }> = ({
   patients,
@@ -74,6 +87,7 @@ export const VisitTab: React.FC<{
   adviceTemplates,
   prefillPatientId,
   onSaveVisit,
+  onUploadVisitPhotos,
   onProceedToBilling,
 }) => {
   const [patientId, setPatientId] = useState(prefillPatientId ?? patients[0]?.id ?? '');
@@ -84,6 +98,9 @@ export const VisitTab: React.FC<{
   const [clientInstructions, setClientInstructions] = useState('');
   const [privateNotes, setPrivateNotes] = useState('');
   const [medLines, setMedLines] = useState<DraftMedicationLine[]>([]);
+  const [photoAttachments, setPhotoAttachments] = useState<DraftPhotoAttachment[]>([]);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedResult, setSavedResult] = useState<{
@@ -168,8 +185,28 @@ export const VisitTab: React.FC<{
     setClientInstructions('');
     setPrivateNotes('');
     setMedLines([]);
+    setPhotoAttachments([]);
     setSavedResult(null);
     setError(null);
+  };
+
+  const handleAttachPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      setPhotoAttachments((prev) => [
+        ...prev,
+        {
+          key: `att_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          dataUrl,
+          caption: 'Fotografie z návštěvy',
+        },
+      ]);
+    } catch {
+      setError('Fotografii se nepodařilo zpracovat.');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -209,6 +246,11 @@ export const VisitTab: React.FC<{
         locationId: defaultVanLocationId,
         prescriptions,
       });
+
+      if (photoAttachments.length > 0 && onUploadVisitPhotos) {
+        await onUploadVisitPhotos(patientId, res.visitId, photoAttachments);
+        setPhotoAttachments([]);
+      }
 
       const billItems: LineItemInput[] = [];
       const defaultVisitFee = catalog.find((c) => c.itemType === 'VISIT_FEE' && c.isActive);
@@ -569,13 +611,111 @@ export const VisitTab: React.FC<{
         )}
       </div>
 
+      {/* Photo Documentation Attachments for Visit */}
+      <div className="vet-app-surface" style={{ gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            <Camera size={16} color="#6358de" />
+            <strong style={{ fontSize: 15 }}>Fotodokumentace ({photoAttachments.length})</strong>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="vet-mobile-chip"
+              style={{ background: '#efeefc', color: '#4539c4', fontWeight: 600, boxShadow: 'none' }}
+              onClick={() => cameraInputRef.current?.click()}
+            >
+              <Camera size={14} />
+              Vyfotit
+            </button>
+            <button
+              type="button"
+              className="vet-mobile-chip"
+              style={{ background: '#f4f5f7', boxShadow: 'none' }}
+              onClick={() => galleryInputRef.current?.click()}
+            >
+              <ImagePlus size={14} />
+              Galerie
+            </button>
+          </div>
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            style={{ display: 'none' }}
+            onChange={handleAttachPhoto}
+          />
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={handleAttachPhoto}
+          />
+        </div>
+
+        {photoAttachments.length === 0 ? (
+          <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+            Přiložte fotku rány, kožního nálezu nebo RTG přímo z telefonu.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {photoAttachments.map((att) => (
+              <div
+                key={att.key}
+                style={{
+                  background: '#f4f5f7',
+                  borderRadius: 14,
+                  padding: 10,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <img
+                  src={att.dataUrl}
+                  alt={att.caption}
+                  style={{ width: 64, height: 52, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
+                />
+                <Input
+                  value={att.caption}
+                  onChange={(e) =>
+                    setPhotoAttachments((prev) =>
+                      prev.map((x) => (x.key === att.key ? { ...x, caption: e.target.value } : x))
+                    )
+                  }
+                  placeholder="Popis fotky…"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPhotoAttachments((prev) => prev.filter((x) => x.key !== att.key))
+                  }
+                  aria-label="Odebrat fotku"
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#b51d37',
+                    cursor: 'pointer',
+                    padding: 4,
+                  }}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {error && (
         <div className="vet-badge vet-badge-danger" style={{ borderRadius: 12, padding: '10px 14px', whiteSpace: 'normal' }}>
           {error}
         </div>
       )}
 
-      <Button type="submit" disabled={saving} style={{ minHeight: 48 }}>
+      <Button type="submit" disabled={saving} style={{ minHeight: 48, borderRadius: 16 }}>
         {saving ? 'Ukládám návštěvu…' : 'Uložit návštěvu'}
       </Button>
     </form>

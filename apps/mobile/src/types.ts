@@ -158,6 +158,35 @@ export interface QuickBillPrefill {
   items?: LineItemInput[];
 }
 
+export interface MobilePatientPhoto {
+  id: string;
+  practiceId: string;
+  patientId: string;
+  visitId?: string;
+  caption: string;
+  dataUrl: string;
+  takenAt: string;
+}
+
+export interface DraftPhotoAttachment {
+  key: string;
+  dataUrl: string;
+  caption: string;
+}
+
+export interface AresLookupResponse {
+  source: string;
+  ico: string;
+  displayName: string;
+  dic?: string;
+  address: {
+    street: string;
+    city: string;
+    zip: string;
+    country: string;
+  };
+}
+
 export type QueuedMobileAction =
   | {
       kind: 'calendar_note';

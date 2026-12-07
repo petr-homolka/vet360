@@ -15,11 +15,14 @@ import type {
   CalendarEvent,
   CatalogItem,
   Client,
+  ClientType,
   LineItemInput,
   Location,
   Patient,
+  PatientCategory,
   Practice,
   PracticeModuleFlags,
+  SpeciesTaxonomyEntry,
   User,
   UskvblSpcDetail,
 } from '@vet360/shared-domain';
@@ -41,16 +44,21 @@ import {
 import { BillingAlertsTab } from './BillingAlertsTab.js';
 import { getBatchStatus, todayIso } from './helpers.js';
 import { PatientsTab } from './PatientsTab.js';
+import { QuickCreateSheet } from './QuickCreateSheets.js';
+import { ScannerSheet } from './ScannerSheet.js';
 import { StockTab } from './StockTab.js';
 import { TodayTab } from './TodayTab.js';
 import type {
+  AresLookupResponse,
   BillingSubTab,
+  DraftPhotoAttachment,
   MobileAdviceTemplate,
   MobileBatch,
   MobileCacheSnapshot,
   MobileDocument,
   MobileLedgerEntry,
   MobileOverdueReview,
+  MobilePatientPhoto,
   MobileTabId,
   MobileVisit,
   QuickBillPrefill,
@@ -74,6 +82,12 @@ export const App: React.FC = () => {
   );
   const [billPrefill, setBillPrefill] = useState<QuickBillPrefill | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [quickCreateMode, setQuickCreateMode] = useState<'patient' | 'client'>('patient');
+  const [quickCreateChipCode, setQuickCreateChipCode] = useState<string | undefined>(undefined);
+  const [externalOpenPatientId, setExternalOpenPatientId] = useState<string | undefined>(undefined);
+  const [externalStockSearch, setExternalStockSearch] = useState<string | undefined>(undefined);
   const [syncing, setSyncing] = useState(false);
 
   const [clients, setClients] = useState<Client[]>([]);
@@ -509,6 +523,159 @@ export const App: React.FC = () => {
     return res.document;
   };
 
+  const handleLoadPhotos = useCallback(
+    async (patientId: string): Promise<MobilePatientPhoto[]> => {
+      if (!modules.M01) return [];
+      const res = await api.get<{ photos: MobilePatientPhoto[] }>(
+        `/api/v1/m01/patients/${encodeURIComponent(patientId)}/photos`
+      );
+      return res.photos ?? [];
+    },
+    [api, modules.M01]
+  );
+
+  const handleUploadPhoto = useCallback(
+    async (
+      patientId: string,
+      input: { caption: string; dataUrl: string; visitId?: string }
+    ): Promise<MobilePatientPhoto | null> => {
+      const path = `/api/v1/m01/patients/${encodeURIComponent(patientId)}/photos`;
+      if (online) {
+        const res = await api.post<{ photo: MobilePatientPhoto }>(path, input);
+        return res.photo;
+      }
+      await outbox.enqueue({ method: 'POST', path, body: input });
+      const q = await outbox.list();
+      setPendingCount(q.length);
+      return null;
+    },
+    [api, online, outbox]
+  );
+
+  const handleDeletePhoto = useCallback(
+    async (photoId: string): Promise<void> => {
+      await api.del(`/api/v1/m01/photos/${encodeURIComponent(photoId)}`);
+    },
+    [api]
+  );
+
+  const handleUploadVisitPhotos = useCallback(
+    async (patientId: string, visitId: string | undefined, photos: DraftPhotoAttachment[]) => {
+      for (const photo of photos) {
+        await handleUploadPhoto(patientId, {
+          caption: photo.caption.trim() || 'Fotografie z návštěvy',
+          dataUrl: photo.dataUrl,
+          visitId,
+        });
+      }
+    },
+    [handleUploadPhoto]
+  );
+
+  const handleLookupAres = useCallback(
+    async (ico: string): Promise<AresLookupResponse> => {
+      return api.get<AresLookupResponse>(`/api/v1/ares/${encodeURIComponent(ico)}`);
+    },
+    [api]
+  );
+
+  const handleSearchSpecies = useCallback(
+    async (category: PatientCategory, q: string): Promise<SpeciesTaxonomyEntry[]> => {
+      const params = new URLSearchParams({ category, q, limit: '25', includeOnline: q.trim().length >= 3 ? '1' : '0' });
+      const res = await api.get<{ items: SpeciesTaxonomyEntry[] }>(`/api/v1/taxonomy/species?${params}`);
+      return res.items ?? [];
+    },
+    [api]
+  );
+
+  const handleSearchBreeds = useCallback(
+    async (speciesCode: string, q: string): Promise<string[]> => {
+      const params = new URLSearchParams({ speciesCode, q, limit: '30' });
+      const res = await api.get<{ items: string[] }>(`/api/v1/taxonomy/breeds?${params}`);
+      return res.items ?? [];
+    },
+    [api]
+  );
+
+  const handleCreateClient = useCallback(
+    async (payload: {
+      type: ClientType;
+      displayName: string;
+      ico?: string;
+      dic?: string;
+      phone: string;
+      email?: string;
+      street: string;
+      city: string;
+      zip: string;
+      arrivalNote?: string;
+      gpsLat?: number;
+      gpsLng?: number;
+    }): Promise<Client> => {
+      const res = await api.post<{ client: Client }>('/api/v1/clients', {
+        type: payload.type,
+        displayName: payload.displayName,
+        ico: payload.ico,
+        dic: payload.dic,
+        phone: payload.phone,
+        email: payload.email,
+        billingAddress: {
+          street: payload.street,
+          city: payload.city,
+          zip: payload.zip,
+          country: 'CZ',
+        },
+        arrivalNote: payload.arrivalNote,
+        gpsLat: payload.gpsLat,
+        gpsLng: payload.gpsLng,
+      });
+      await loadAll();
+      return res.client;
+    },
+    [api, loadAll]
+  );
+
+  const handleCreatePatient = useCallback(
+    async (payload: {
+      clientId: string;
+      name: string;
+      category: PatientCategory;
+      speciesCode: string;
+      speciesName: string;
+      latinName?: string;
+      breed?: string;
+      sex: Patient['sex'];
+      isFoodProducing: boolean;
+      isGroup: boolean;
+      animalCount: number;
+      chipOrId?: string;
+      alertLabel?: string;
+    }): Promise<Patient> => {
+      const res = await api.post<{ patient: Patient }>('/api/v1/patients', {
+        clientId: payload.clientId,
+        name: payload.name,
+        category: payload.category,
+        speciesCode: payload.speciesCode,
+        speciesName: payload.speciesName,
+        latinName: payload.latinName,
+        breed: payload.breed,
+        sex: payload.sex,
+        isFoodProducing: payload.isFoodProducing,
+        isGroup: payload.isGroup,
+        animalCount: payload.animalCount,
+        externalIds: payload.chipOrId
+          ? [{ type: 'CHIP', value: payload.chipOrId }]
+          : [],
+        clinicalAlerts: payload.alertLabel
+          ? [{ id: `al_${Date.now()}`, severity: 'medium', label: payload.alertLabel }]
+          : [],
+      });
+      await loadAll();
+      return res.patient;
+    },
+    [api, loadAll]
+  );
+
   return (
     <DictationProvider aiEnabled={Boolean(modules.M11)} onAiPolish={handleAiPolish}>
       <MobileShell
@@ -542,6 +709,7 @@ export const App: React.FC = () => {
               setBillingSubTab('alerts');
               setTab('billing');
             }}
+            onOpenScanner={() => setScannerOpen(true)}
             onOpenAccount={() => setAccountOpen(true)}
           />
         )}
@@ -552,6 +720,17 @@ export const App: React.FC = () => {
             clients={clients}
             visits={visits}
             ledger={ledger}
+            externalOpenPatientId={externalOpenPatientId}
+            onClearExternalOpenPatient={() => setExternalOpenPatientId(undefined)}
+            onOpenScanner={() => setScannerOpen(true)}
+            onOpenQuickCreate={() => {
+              setQuickCreateMode('patient');
+              setQuickCreateChipCode(undefined);
+              setQuickCreateOpen(true);
+            }}
+            onLoadPhotos={handleLoadPhotos}
+            onUploadPhoto={handleUploadPhoto}
+            onDeletePhoto={handleDeletePhoto}
             onStartVisit={(pId) => handleStartVisit(pId)}
             onDispenseForPatient={(pId) => {
               setPrefillDispensePatientId(pId);
@@ -575,6 +754,7 @@ export const App: React.FC = () => {
             adviceTemplates={adviceTemplates}
             prefillPatientId={prefillVisitPatientId}
             onSaveVisit={handleSaveVisit}
+            onUploadVisitPhotos={handleUploadVisitPhotos}
             onProceedToBilling={(prefill) => {
               setBillPrefill(prefill);
               setBillingSubTab('checkout');
@@ -589,6 +769,9 @@ export const App: React.FC = () => {
             locations={locations}
             patients={patients}
             prefillDispensePatientId={prefillDispensePatientId}
+            externalSearch={externalStockSearch}
+            onClearExternalSearch={() => setExternalStockSearch(undefined)}
+            onOpenScanner={() => setScannerOpen(true)}
             onOpenBatch={handleOpenBatch}
             onDispenseBatch={handleDispenseBatch}
             onTransferBatch={handleTransferBatch}
@@ -710,6 +893,46 @@ export const App: React.FC = () => {
           </Button>
         </div>
       </SlideoutDrawer>
+
+      {/* Camera QR & Barcode Scanner Sheet */}
+      <ScannerSheet
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        patients={patients}
+        batches={batches}
+        locations={locations}
+        onFoundPatient={(patient) => {
+          setExternalOpenPatientId(patient.id);
+          setTab('patients');
+        }}
+        onFoundBatch={(batch) => {
+          setExternalStockSearch(batch.batchNumber);
+          setTab('stock');
+        }}
+        onCreatePatientWithCode={(code) => {
+          setQuickCreateMode('patient');
+          setQuickCreateChipCode(code);
+          setQuickCreateOpen(true);
+        }}
+      />
+
+      {/* Quick Field Client & Patient Registration Sheet */}
+      <QuickCreateSheet
+        open={quickCreateOpen}
+        initialMode={quickCreateMode}
+        prefillChipCode={quickCreateChipCode}
+        clients={clients}
+        onClose={() => setQuickCreateOpen(false)}
+        onLookupAres={handleLookupAres}
+        onSearchSpecies={handleSearchSpecies}
+        onSearchBreeds={handleSearchBreeds}
+        onCreateClient={handleCreateClient}
+        onCreatePatient={handleCreatePatient}
+        onCreatedPatient={(created) => {
+          setExternalOpenPatientId(created.id);
+          setTab('patients');
+        }}
+      />
     </DictationProvider>
   );
 };

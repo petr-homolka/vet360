@@ -9,6 +9,7 @@ import {
   Navigation,
   Phone,
   Plus,
+  ScanLine,
   SlidersHorizontal,
   Stethoscope,
 } from 'lucide-react';
@@ -60,6 +61,7 @@ export const TodayTab: React.FC<{
   onCreateNote: (input: { clientId?: string; title: string; description?: string }) => Promise<void>;
   onOpenStock: () => void;
   onOpenAlerts: () => void;
+  onOpenScanner: () => void;
   onOpenAccount: () => void;
 }> = ({
   calendar,
@@ -73,6 +75,7 @@ export const TodayTab: React.FC<{
   onCreateNote,
   onOpenStock,
   onOpenAlerts,
+  onOpenScanner,
   onOpenAccount,
 }) => {
   const [filter, setFilter] = useState<'scheduled' | 'completed' | 'all'>('scheduled');
@@ -164,6 +167,15 @@ export const TodayTab: React.FC<{
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="vet-app-icon-btn"
+            aria-label="Naskenovat QR nebo kód"
+            title="Naskenovat QR nebo kód"
+            onClick={onOpenScanner}
+          >
+            <ScanLine size={18} strokeWidth={2} />
+          </button>
           <button
             type="button"
             className="vet-app-icon-btn"

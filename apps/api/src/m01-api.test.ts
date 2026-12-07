@@ -84,4 +84,52 @@ describe('M01 Visits API & strict module independence', () => {
     const coreStillWorks = await jsonReq(baseUrl, 'GET', '/api/v1/patients', vetToken);
     expect(coreStillWorks.status).toBe(200);
   });
+
+  it('uploads, lists, enforces client scope, and deletes patient photos', async () => {
+    const vet = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const vetToken = vet.data.token as string;
+    await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', vetToken, { M01: true });
+
+    const client = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'klient@vet360.cz',
+      password: 'vet360-demo',
+    });
+
+    const bad = await jsonReq(baseUrl, 'POST', '/api/v1/m01/patients/pat_3/photos', vetToken, {
+      caption: 'Chybný soubor',
+      dataUrl: 'https://example.com/not-data-url.jpg',
+    });
+    expect(bad.status).toBe(400);
+
+    const samplePng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const uploaded = await jsonReq(baseUrl, 'POST', '/api/v1/m01/patients/pat_3/photos', vetToken, {
+      caption: 'Rána po sutuře',
+      dataUrl: samplePng,
+    });
+    expect(uploaded.status).toBe(201);
+    const photoId = uploaded.data.photo.id as string;
+
+    const listVet = await jsonReq(baseUrl, 'GET', '/api/v1/m01/patients/pat_3/photos', vetToken);
+    expect(listVet.status).toBe(200);
+    expect(listVet.data.photos.some((p: any) => p.id === photoId)).toBe(true);
+
+    // client_portal owns cli_1 (pat_1), must NOT see pat_3 (owned by cli_2)
+    const forbidden = await jsonReq(
+      baseUrl,
+      'GET',
+      '/api/v1/m01/patients/pat_3/photos',
+      client.data.token
+    );
+    expect(forbidden.status).toBe(403);
+
+    const del = await jsonReq(baseUrl, 'DELETE', `/api/v1/m01/photos/${photoId}`, vetToken);
+    expect(del.status).toBe(200);
+
+    const listAfter = await jsonReq(baseUrl, 'GET', '/api/v1/m01/patients/pat_3/photos', vetToken);
+    expect(listAfter.data.photos.some((p: any) => p.id === photoId)).toBe(false);
+  });
 });

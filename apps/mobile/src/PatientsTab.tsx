@@ -1,16 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   ChevronRight,
+  ImagePlus,
   Mail,
   MapPin,
   MessageCircle,
   Navigation,
   Phone,
+  Plus,
   Receipt,
+  ScanLine,
   Search,
   Stethoscope,
   Syringe,
+  Trash2,
 } from 'lucide-react';
 import {
   CATEGORY_SHORT_LABELS,
@@ -21,6 +26,7 @@ import {
 import {
   Badge,
   Button,
+  Field,
   Input,
   PatientQrCard,
   SlideoutDrawer,
@@ -30,12 +36,14 @@ import {
   buildMapsUrl,
   formatClientAddress,
   formatCzDate,
+  formatCzDateTime,
   getClientPrimaryEmail,
   getClientPrimaryPhone,
   getClientWhatsAppHref,
   todayIso,
 } from './helpers.js';
-import type { MobileLedgerEntry, MobileVisit } from './types.js';
+import { compressImageFileToDataUrl } from './photoUtils.js';
+import type { MobileLedgerEntry, MobilePatientPhoto, MobileVisit } from './types.js';
 
 const CATEGORIES: Array<'ALL' | PatientCategory> = [
   'ALL',
@@ -51,6 +59,16 @@ export const PatientsTab: React.FC<{
   clients: Client[];
   visits: MobileVisit[];
   ledger: MobileLedgerEntry[];
+  externalOpenPatientId?: string;
+  onClearExternalOpenPatient?: () => void;
+  onOpenScanner: () => void;
+  onOpenQuickCreate: () => void;
+  onLoadPhotos: (patientId: string) => Promise<MobilePatientPhoto[]>;
+  onUploadPhoto: (
+    patientId: string,
+    input: { caption: string; dataUrl: string }
+  ) => Promise<MobilePatientPhoto | null>;
+  onDeletePhoto: (photoId: string) => Promise<void>;
   onStartVisit: (patientId: string, clientId: string) => void;
   onDispenseForPatient: (patientId: string) => void;
   onBillPatient: (clientId: string, patientId: string) => void;
@@ -59,6 +77,13 @@ export const PatientsTab: React.FC<{
   clients,
   visits,
   ledger,
+  externalOpenPatientId,
+  onClearExternalOpenPatient,
+  onOpenScanner,
+  onOpenQuickCreate,
+  onLoadPhotos,
+  onUploadPhoto,
+  onDeletePhoto,
   onStartVisit,
   onDispenseForPatient,
   onBillPatient,
@@ -67,8 +92,103 @@ export const PatientsTab: React.FC<{
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | PatientCategory>('ALL');
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
 
+  // Patient photo documentation state
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const [photos, setPhotos] = useState<MobilePatientPhoto[]>([]);
+  const [photosLoading, setPhotosLoading] = useState(false);
+  const [pendingDataUrl, setPendingDataUrl] = useState<string | null>(null);
+  const [pendingCaption, setPendingCaption] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [viewerPhoto, setViewerPhoto] = useState<MobilePatientPhoto | null>(null);
+
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const today = todayIso();
+
+  useEffect(() => {
+    if (!externalOpenPatientId) return;
+    const target = patients.find((p) => p.id === externalOpenPatientId);
+    if (target) {
+      setSelectedPatient(target);
+      onClearExternalOpenPatient?.();
+    }
+  }, [externalOpenPatientId, onClearExternalOpenPatient, patients]);
+
+  const fetchPatientPhotos = useCallback(
+    async (patId: string) => {
+      setPhotosLoading(true);
+      setPhotoError(null);
+      try {
+        const list = await onLoadPhotos(patId);
+        setPhotos(list);
+      } catch {
+        setPhotos([]);
+      } finally {
+        setPhotosLoading(false);
+      }
+    },
+    [onLoadPhotos]
+  );
+
+  useEffect(() => {
+    setPendingDataUrl(null);
+    setPendingCaption('');
+    setViewerPhoto(null);
+    if (!selectedPatient) {
+      setPhotos([]);
+      return;
+    }
+    void fetchPatientPhotos(selectedPatient.id);
+  }, [fetchPatientPhotos, selectedPatient]);
+
+  const handlePickedPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoError(null);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      setPendingDataUrl(dataUrl);
+      setPendingCaption('');
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Fotografii se nepodařilo načíst.');
+    }
+  };
+
+  const handleSavePhoto = async () => {
+    if (!selectedPatient || !pendingDataUrl) return;
+    setPhotoBusy(true);
+    setPhotoError(null);
+    try {
+      const saved = await onUploadPhoto(selectedPatient.id, {
+        caption: pendingCaption.trim() || 'Terénní fotografie',
+        dataUrl: pendingDataUrl,
+      });
+      setPendingDataUrl(null);
+      setPendingCaption('');
+      if (saved) {
+        setPhotos((prev) => [saved, ...prev]);
+      } else {
+        await fetchPatientPhotos(selectedPatient.id);
+      }
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Uložení fotografie se nezdařilo.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemovePhoto = async (photoId: string) => {
+    setPhotoBusy(true);
+    try {
+      await onDeletePhoto(photoId);
+      setPhotos((prev) => prev.filter((p) => p.id !== photoId));
+      setViewerPhoto(null);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -112,11 +232,32 @@ export const PatientsTab: React.FC<{
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Native Large Title */}
+      {/* Native Large Title + Scanner & Quick Create */}
       <div className="vet-app-screen-header">
         <div>
           <div className="vet-app-eyebrow">{patients.length} v kartotéce</div>
           <h1 className="vet-app-large-title">Pacienti</h1>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="vet-app-icon-btn"
+            aria-label="Naskenovat QR nebo čip"
+            title="Naskenovat QR nebo čip"
+            onClick={onOpenScanner}
+          >
+            <ScanLine size={18} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="vet-app-icon-btn"
+            aria-label="Nový pacient nebo klient"
+            title="Nový pacient nebo klient"
+            onClick={onOpenQuickCreate}
+          >
+            <Plus size={19} strokeWidth={2.1} />
+          </button>
         </div>
       </div>
 
@@ -396,6 +537,152 @@ export const PatientsTab: React.FC<{
               </div>
             )}
 
+            {/* Photo Documentation Section */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <strong style={{ fontSize: 15 }}>Fotodokumentace ({photos.length})</strong>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="vet-mobile-chip"
+                    style={{ background: '#efeefc', color: '#4539c4', fontWeight: 600, boxShadow: 'none' }}
+                    onClick={() => cameraInputRef.current?.click()}
+                  >
+                    <Camera size={14} />
+                    Vyfotit
+                  </button>
+                  <button
+                    type="button"
+                    className="vet-mobile-chip"
+                    style={{ background: '#f4f5f7', boxShadow: 'none' }}
+                    onClick={() => galleryInputRef.current?.click()}
+                  >
+                    <ImagePlus size={14} />
+                    Z galerie
+                  </button>
+                </div>
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  style={{ display: 'none' }}
+                  onChange={handlePickedPhoto}
+                />
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={handlePickedPhoto}
+                />
+              </div>
+
+              {pendingDataUrl && (
+                <div
+                  style={{
+                    background: '#f4f5f7',
+                    borderRadius: 16,
+                    padding: 12,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <img
+                    src={pendingDataUrl}
+                    alt="Náhled nové fotografie"
+                    style={{
+                      width: '100%',
+                      maxHeight: 200,
+                      objectFit: 'cover',
+                      borderRadius: 12,
+                    }}
+                  />
+                  <Field label="Popis fotografie">
+                    <Input
+                      value={pendingCaption}
+                      onChange={(e) => setPendingCaption(e.target.value)}
+                      placeholder="Např. Rána před suturou, kopyto PZ…"
+                    />
+                  </Field>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button
+                      size="sm"
+                      disabled={photoBusy}
+                      style={{ flex: 1, borderRadius: 12 }}
+                      onClick={handleSavePhoto}
+                    >
+                      {photoBusy ? 'Ukládám…' : 'Uložit fotku'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setPendingDataUrl(null)}
+                    >
+                      Zrušit
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {photoError && <Badge tone="danger">{photoError}</Badge>}
+
+              {photosLoading ? (
+                <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>Načítám fotografie…</div>
+              ) : photos.length === 0 ? (
+                <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                  Zatím bez pořízených fotografií.
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                  {photos.map((photo) => (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      onClick={() => setViewerPhoto(photo)}
+                      style={{
+                        position: 'relative',
+                        border: 'none',
+                        padding: 0,
+                        borderRadius: 14,
+                        overflow: 'hidden',
+                        aspectRatio: '4 / 3',
+                        background: '#e5e7eb',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <img
+                        src={photo.dataUrl}
+                        alt={photo.caption}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                      <span
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          padding: '5px 8px',
+                          background: 'linear-gradient(transparent, rgba(27,27,27,0.78))',
+                          color: '#ffffff',
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          textAlign: 'left',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {photo.caption}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {activeLedger.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <strong style={{ fontSize: 15 }}>Léková kniha a ochranné lhůty</strong>
@@ -490,6 +777,42 @@ export const PatientsTab: React.FC<{
 
             <PatientQrCard patient={selectedPatient} ownerName={activeClient?.displayName} frameless />
           </div>
+        )}
+      </SlideoutDrawer>
+
+      {/* Fullscreen Photo Detail Sheet */}
+      <SlideoutDrawer
+        open={Boolean(viewerPhoto)}
+        onClose={() => setViewerPhoto(null)}
+        title={viewerPhoto?.caption ?? 'Fotografie'}
+        subtitle={viewerPhoto ? formatCzDateTime(viewerPhoto.takenAt) : undefined}
+        width={430}
+        footer={
+          viewerPhoto && (
+            <Button
+              variant="danger"
+              disabled={photoBusy}
+              style={{ width: '100%', borderRadius: 14 }}
+              onClick={() => handleRemovePhoto(viewerPhoto.id)}
+            >
+              <Trash2 size={16} />
+              Smazat fotografii
+            </Button>
+          )
+        }
+      >
+        {viewerPhoto && (
+          <img
+            src={viewerPhoto.dataUrl}
+            alt={viewerPhoto.caption}
+            style={{
+              width: '100%',
+              borderRadius: 16,
+              maxHeight: '58dvh',
+              objectFit: 'contain',
+              background: '#14171a',
+            }}
+          />
         )}
       </SlideoutDrawer>
     </div>
