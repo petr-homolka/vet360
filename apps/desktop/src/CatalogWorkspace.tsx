@@ -715,7 +715,6 @@ export const CatalogWorkspace: React.FC<{
     <div>
       <PageHeader
         title="Ceníky"
-        subtitle="Rozdělený ceník výkonů, léčiv, materiálu a ostatních položek s historií nákupních cen pro výsledovky a importem z Excelu či PDF."
         actions={
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Button variant="secondary" onClick={openImportDrawer}>
