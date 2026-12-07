@@ -250,16 +250,32 @@ describe('M02 Calendars, availability blocking, visit requests, and route optimi
     const delUnav = await jsonReq(baseUrl, 'DELETE', `/api/v1/m02/unavailable/${unav.data.id}`, vetToken);
     expect(delUnav.status).toBe(200);
 
-    // Route exclusions & traffic estimation + geometry
+    // Route exclusions & traffic estimation + geometry + visit duration & scheduled patients
     const routeFiltered = await jsonReq(baseUrl, 'POST', '/api/v1/m02/optimize-route', vetToken, {
       offline: true,
       excludedClientIds: ['cli_1', 'cli_2'],
       waypoints: [{ lat: 49.8, lng: 14.7 }],
       departureHour: 8,
+      defaultVisitMinutes: 25,
     });
     expect(routeFiltered.status).toBe(200);
     expect(routeFiltered.data.stops.length).toBe(3);
     expect(routeFiltered.data.trafficMinutes).toBeGreaterThan(0);
     expect(Array.isArray(routeFiltered.data.geometry)).toBe(true);
+    for (const st of routeFiltered.data.stops) {
+      expect(typeof st.visitDurationMinutes).toBe('number');
+      expect(st.visitDurationMinutes).toBeGreaterThan(0);
+      expect(Array.isArray(st.scheduledPatientIds)).toBe(true);
+    }
+
+    const routeScheduled = await jsonReq(baseUrl, 'POST', '/api/v1/m02/optimize-route', vetToken, {
+      offline: true,
+      departureHour: 8,
+    });
+    expect(routeScheduled.status).toBe(200);
+    const evaStop = routeScheduled.data.stops.find((st: any) => st.clientId === 'cli_1');
+    expect(evaStop).toBeDefined();
+    expect(evaStop.visitDurationMinutes).toBe(45);
+    expect(evaStop.scheduledPatientIds).toEqual(['pat_1', 'pat_2']);
   });
 });

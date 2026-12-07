@@ -41,6 +41,8 @@ export interface RouteStopInput {
   eventId?: string;
   address?: string;
   scheduledTime?: string;
+  visitDurationMinutes?: number;
+  scheduledPatientIds?: string[];
 }
 
 export interface OptimizedRouteStop extends RouteStopInput {

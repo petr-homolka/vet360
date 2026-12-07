@@ -52,6 +52,7 @@ import {
 import { RouteMap } from './RouteMap.js';
 import type {
   BusinessHours,
+  OptimizedRouteStop,
   RouteOptimizationResult,
   UnavailableDate,
   VisitRequest,
@@ -209,6 +210,31 @@ export const CalendarRoutesWorkspace: React.FC<{
   const [extraClientIds, setExtraClientIds] = useState<string[]>([]);
   const [excludedClientIds, setExcludedClientIds] = useState<string[]>([]);
   const [waypoints, setWaypoints] = useState<Array<{ lat: number; lng: number }>>([]);
+  const [departureTime, setDepartureTime] = useState<string>('08:00');
+  const [defaultVisitMin, setDefaultVisitMin] = useState<number>(() => {
+    if (typeof window === 'undefined') return 30;
+    const saved = Number(window.localStorage.getItem('vet360:route-default-visit-min'));
+    return Number.isFinite(saved) && saved >= 5 ? saved : 30;
+  });
+  const [speciesDisplayMode, setSpeciesDisplayMode] = useState<'names' | 'icons'>(() => {
+    if (typeof window === 'undefined') return 'names';
+    return window.localStorage.getItem('vet360:route-species-display') === 'icons'
+      ? 'icons'
+      : 'names';
+  });
+  const [stopDurationOverrides, setStopDurationOverrides] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('vet360:route-default-visit-min', String(defaultVisitMin));
+    }
+  }, [defaultVisitMin]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('vet360:route-species-display', speciesDisplayMode);
+    }
+  }, [speciesDisplayMode]);
 
   const [subTab, setSubTab] = useState<'calendar' | 'requests' | 'route' | 'google' | 'unavailable'>(
     'calendar'
@@ -311,13 +337,15 @@ export const CalendarRoutesWorkspace: React.FC<{
   const computeRoute = useCallback(async () => {
     setRouteLoading(true);
     try {
+      const depHr = Number(departureTime.slice(0, 2));
       const res = await api.post<RouteOptimizationResult>('/api/v1/m02/optimize-route', {
         includePrivate: routeIncludePrivate,
         date: routeDateFilter || undefined,
         extraClientIds,
         excludedClientIds,
         waypoints,
-        departureHour: new Date().getHours(),
+        departureHour: Number.isFinite(depHr) ? depHr : 8,
+        defaultVisitMinutes: defaultVisitMin,
       });
       setRoute(res);
       if (res.alternatives && res.alternatives.length > 0) {
@@ -326,7 +354,16 @@ export const CalendarRoutesWorkspace: React.FC<{
     } finally {
       setRouteLoading(false);
     }
-  }, [api, excludedClientIds, extraClientIds, routeDateFilter, routeIncludePrivate, waypoints]);
+  }, [
+    api,
+    defaultVisitMin,
+    departureTime,
+    excludedClientIds,
+    extraClientIds,
+    routeDateFilter,
+    routeIncludePrivate,
+    waypoints,
+  ]);
 
   useEffect(() => {
     if (subTab === 'route') {
@@ -1029,6 +1066,107 @@ export const CalendarRoutesWorkspace: React.FC<{
   };
 
   const activeAltObj = route?.alternatives?.find((a) => a.id === selectedAltId) ?? route?.alternatives?.[0];
+
+  const getVisitedPatientsForStop = useCallback(
+    (stop: OptimizedRouteStop): Patient[] => {
+      if (stop.stopType === 'private' || !stop.clientId) return [];
+      const visited: Patient[] = [];
+      const seen = new Set<string>();
+
+      // Prefer backend-resolved scheduledPatientIds merged with matching calendar events
+      if (Array.isArray(stop.scheduledPatientIds)) {
+        for (const pid of stop.scheduledPatientIds) {
+          const p = patientMap.get(pid);
+          if (p && !seen.has(p.id)) {
+            visited.push(p);
+            seen.add(p.id);
+          }
+        }
+      }
+
+      for (const ev of calendar) {
+        if (ev.isPrivate || ev.layer === 'personal') continue;
+        if (routeDateFilter && ev.startAt.slice(0, 10) !== routeDateFilter) continue;
+        const isVisit =
+          ev.eventKind === 'field_visit' ||
+          ev.eventKind === 'clinic' ||
+          ev.layer === 'vet_work' ||
+          ev.layer === 'client_portal' ||
+          ev.layer === 'patient_timeline';
+        if (!isVisit) continue;
+
+        const directMatch = ev.clientId === stop.clientId;
+        const resolved = resolveEventPatients(ev);
+        const belongsToClient = directMatch || resolved.some((p) => p.clientId === stop.clientId);
+        if (!belongsToClient) continue;
+
+        for (const p of resolved) {
+          if (p.clientId === stop.clientId && !seen.has(p.id)) {
+            visited.push(p);
+            seen.add(p.id);
+          }
+        }
+      }
+
+      return visited;
+    },
+    [calendar, patientMap, resolveEventPatients, routeDateFilter]
+  );
+
+  const routeSchedule = useMemo(() => {
+    const rawStops = route?.stops ?? [];
+    const [hh, mm] = departureTime.split(':').map((x) => Number(x));
+    const depStartMin =
+      Number.isFinite(hh) && Number.isFinite(mm) ? hh * 60 + mm : 8 * 60;
+    const fmtMin = (totalMin: number) => {
+      const m = ((Math.round(totalMin) % 1440) + 1440) % 1440;
+      const hPart = String(Math.floor(m / 60)).padStart(2, '0');
+      const mPart = String(m % 60).padStart(2, '0');
+      return `${hPart}:${mPart}`;
+    };
+
+    let cursorMin = depStartMin;
+    let totalDriveMin = 0;
+    let totalVisitMin = 0;
+
+    const rows = rawStops.map((stop) => {
+      const arrivalMin = cursorMin + stop.travelMinutesFromPrev;
+      const override = stopDurationOverrides[stop.id];
+      const durationMin = Math.max(
+        5,
+        Math.round(
+          override !== undefined ? override : stop.visitDurationMinutes ?? defaultVisitMin
+        )
+      );
+      const departureMin = arrivalMin + durationMin;
+      cursorMin = departureMin;
+      totalDriveMin += stop.travelMinutesFromPrev;
+      totalVisitMin += durationMin;
+      return {
+        ...stop,
+        arrivalTime: fmtMin(arrivalMin),
+        departureTime: fmtMin(departureMin),
+        durationMin,
+      };
+    });
+
+    const totalFieldMin = Math.max(0, cursorMin - depStartMin);
+    const fmtDur = (mins: number) => {
+      if (mins < 60) return `${mins} min`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return m > 0 ? `${h} h ${m} min` : `${h} h`;
+    };
+
+    return {
+      rows,
+      totalDriveMin,
+      totalVisitMin,
+      totalFieldMin,
+      totalFieldLabel: fmtDur(totalFieldMin),
+      endTime: fmtMin(cursorMin),
+    };
+  }, [defaultVisitMin, departureTime, route, stopDurationOverrides]);
 
   return (
     <div>
@@ -1733,6 +1871,66 @@ export const CalendarRoutesWorkspace: React.FC<{
                     Vymazat průjezdní body ({waypoints.length})
                   </Button>
                 )}
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 14.5,
+                    color: 'var(--vet-text)',
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>Odjezd</span>
+                  <input
+                    type="time"
+                    value={departureTime}
+                    onChange={(e) => setDepartureTime(e.target.value || '08:00')}
+                    style={{
+                      height: 36,
+                      padding: '4px 10px',
+                      borderRadius: 12,
+                      border: '1px solid var(--vet-border)',
+                      background: 'var(--vet-surface)',
+                      color: 'var(--vet-text)',
+                      fontFamily: 'inherit',
+                      fontSize: 15,
+                    }}
+                  />
+                </label>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 14.5,
+                    color: 'var(--vet-text)',
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>Výchozí návštěva</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={240}
+                    step={5}
+                    value={defaultVisitMin}
+                    onChange={(e) =>
+                      setDefaultVisitMin(Math.max(5, Math.min(240, Number(e.target.value) || 30)))
+                    }
+                    style={{
+                      width: 68,
+                      height: 36,
+                      padding: '4px 8px',
+                      borderRadius: 12,
+                      border: '1px solid var(--vet-border)',
+                      background: 'var(--vet-surface)',
+                      color: 'var(--vet-text)',
+                      fontFamily: 'inherit',
+                      fontSize: 15,
+                      textAlign: 'right',
+                    }}
+                  />
+                  <span style={{ color: 'var(--vet-text-muted)' }}>min</span>
+                </label>
               </div>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1742,9 +1940,14 @@ export const CalendarRoutesWorkspace: React.FC<{
                     <Badge tone="info">
                       {route.source === 'osrm-live' ? 'Silniční síť' : 'Offline odhad'}
                     </Badge>
+                    <Badge tone="neutral">
+                      Jízda: {routeSchedule.totalDriveMin} min ({activeAltObj?.totalKm ?? route.totalKm} km)
+                    </Badge>
+                    <Badge tone="neutral">
+                      Návštěvy: {routeSchedule.totalVisitMin} min
+                    </Badge>
                     <Badge tone="success">
-                      {(activeAltObj?.totalKm ?? route.totalKm)} km ·{' '}
-                      {(activeAltObj?.totalMinutes ?? route.totalMinutes)} min
+                      Celkem v terénu: {routeSchedule.totalFieldLabel} · konec {routeSchedule.endTime}
                     </Badge>
                     {(activeAltObj?.trafficMinutes ?? route.trafficMinutes ?? 0) > 0 && (
                       <Badge tone={route.trafficLevel === 'heavy' ? 'danger' : 'warning'}>
@@ -1810,10 +2013,67 @@ export const CalendarRoutesWorkspace: React.FC<{
               }}
             />
 
-            {route && route.stops.length > 0 && (
+            {route && routeSchedule.rows.length > 0 && (
               <div style={{ marginTop: 20 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                    marginBottom: 12,
+                  }}
+                >
+                  <div style={{ fontSize: 16, fontWeight: 600 }}>
+                    Pořadí zastávek a časový rozvrh ({routeSchedule.rows.length})
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Zobrazení druhu zvířat v tabulce trasy"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: 4,
+                      borderRadius: 12,
+                      border: '1px solid var(--vet-border)',
+                      background: 'var(--vet-surface)',
+                    }}
+                  >
+                    {(
+                      [
+                        ['names', 'Názvy druhů'],
+                        ['icons', 'Ikony'],
+                      ] as const
+                    ).map(([modeKey, modeLabel]) => {
+                      const active = speciesDisplayMode === modeKey;
+                      return (
+                        <button
+                          key={modeKey}
+                          type="button"
+                          onClick={() => setSpeciesDisplayMode(modeKey)}
+                          aria-pressed={active}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: active ? '#efeefc' : 'transparent',
+                            color: active ? '#6358de' : 'var(--vet-text)',
+                            fontFamily: 'inherit',
+                            fontSize: 14,
+                            fontWeight: active ? 600 : 500,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {modeLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <DataTable
-                  rows={route.stops}
+                  rows={routeSchedule.rows}
                   rowKey={(s) => s.id}
                   columns={[
                     {
@@ -1833,18 +2093,73 @@ export const CalendarRoutesWorkspace: React.FC<{
                         ),
                     },
                     {
+                      key: 'eta',
+                      header: 'Čas',
+                      render: (s) => (
+                        <div>
+                          <strong style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                            {s.arrivalTime} – {s.departureTime}
+                          </strong>
+                          {s.travelMinutesFromPrev > 0 && (
+                            <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+                              +{s.travelMinutesFromPrev} min jízda
+                            </div>
+                          )}
+                        </div>
+                      ),
+                    },
+                    {
                       key: 'lbl',
                       header: 'Zastávka',
                       render: (s) => {
-                        const cPats = s.clientId
-                          ? patients.filter((p) => p.clientId === s.clientId)
-                          : [];
+                        const visitedPatients = getVisitedPatientsForStop(s);
                         return (
                           <div>
                             <strong>{s.label}</strong>
-                            {cPats.length > 0 && (
-                              <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                                {cPats.map((p) => `${p.name} (${shortSpecies(p.speciesName)})`).join(', ')}
+                            {visitedPatients.length > 0 && speciesDisplayMode === 'names' && (
+                              <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                                {visitedPatients
+                                  .map((p) => `${p.name} (${shortSpecies(p.speciesName)})`)
+                                  .join(', ')}
+                              </div>
+                            )}
+                            {visitedPatients.length > 0 && speciesDisplayMode === 'icons' && (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  gap: '4px 12px',
+                                  alignItems: 'center',
+                                  marginTop: 2,
+                                }}
+                              >
+                                {visitedPatients.map((p) => (
+                                  <span
+                                    key={p.id}
+                                    title={`${p.name} — ${p.speciesName}`}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                      fontSize: 14.5,
+                                      color: 'var(--vet-text-muted)',
+                                    }}
+                                  >
+                                    <span
+                                      style={{ fontSize: 22, lineHeight: 1 }}
+                                      role="img"
+                                      aria-label={p.speciesName}
+                                    >
+                                      {getSpeciesIcon(p)}
+                                    </span>
+                                    <span>{p.name}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {visitedPatients.length === 0 && s.stopType !== 'private' && (
+                              <div style={{ fontSize: 13.5, color: 'var(--vet-text-subtle)' }}>
+                                Bez pacienta v kalendáři
                               </div>
                             )}
                           </div>
@@ -1860,11 +2175,37 @@ export const CalendarRoutesWorkspace: React.FC<{
                       ),
                     },
                     {
-                      key: 'min',
-                      header: 'Doba jízdy',
+                      key: 'visitDur',
+                      header: 'Návštěva',
                       numeric: true,
                       render: (s) => (
-                        <span style={{ whiteSpace: 'nowrap' }}>{s.travelMinutesFromPrev} min</span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <input
+                            type="number"
+                            min={5}
+                            max={480}
+                            step={5}
+                            value={s.durationMin}
+                            aria-label={`Délka návštěvy ${s.label}`}
+                            onChange={(e) => {
+                              const next = Math.max(5, Math.min(480, Number(e.target.value) || 5));
+                              setStopDurationOverrides((prev) => ({ ...prev, [s.id]: next }));
+                            }}
+                            style={{
+                              width: 66,
+                              height: 34,
+                              padding: '4px 8px',
+                              borderRadius: 10,
+                              border: '1px solid var(--vet-border)',
+                              background: 'var(--vet-surface)',
+                              color: 'var(--vet-text)',
+                              fontFamily: 'inherit',
+                              fontSize: 15,
+                              textAlign: 'right',
+                            }}
+                          />
+                          <span style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>min</span>
+                        </div>
                       ),
                     },
                     {
