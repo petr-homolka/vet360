@@ -26,7 +26,6 @@ import {
   QrCodeSvg,
   Select,
   SlideoutDrawer,
-  UnderlineTabs,
 } from '@vet360/ui';
 import { formatCzDate, getBatchStatus, todayIso } from './helpers.js';
 import type {
@@ -210,23 +209,44 @@ export const BillingAlertsTab: React.FC<{
   const activeQrClient = activeQrDoc ? clientMap.get(activeQrDoc.clientId) : undefined;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <UnderlineTabs
-        activeId={subTab}
-        onChange={(id) => onSubTabChange(id as BillingSubTab)}
-        tabs={[
-          { id: 'checkout', label: 'Pokladna & QR', count: documents.length },
-          { id: 'alerts', label: 'Hlídání', count: totalAlerts },
-        ]}
-      />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Native Large Title */}
+      <div className="vet-app-screen-header">
+        <div>
+          <div className="vet-app-eyebrow">Doklady, QR platby a hlídání</div>
+          <h1 className="vet-app-large-title">Pokladna</h1>
+        </div>
+      </div>
+
+      {/* iOS Segmented Switcher */}
+      <div className="vet-app-segmented" role="tablist" aria-label="Sekce pokladny">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'checkout'}
+          className={`vet-app-segmented-btn ${subTab === 'checkout' ? 'vet-app-segmented-btn-active' : ''}`}
+          onClick={() => onSubTabChange('checkout')}
+        >
+          Pokladna & QR ({documents.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'alerts'}
+          className={`vet-app-segmented-btn ${subTab === 'alerts' ? 'vet-app-segmented-btn-active' : ''}`}
+          onClick={() => onSubTabChange('alerts')}
+        >
+          Hlídání ({totalAlerts})
+        </button>
+      </div>
 
       {subTab === 'checkout' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Quick Mobile Checkout Card */}
-          <form onSubmit={handleCreateDoc} className="vet-mobile-card" style={{ gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Quick Mobile Checkout Surface */}
+          <form onSubmit={handleCreateDoc} className="vet-app-surface" style={{ gap: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Receipt size={17} color="#0b996f" />
-              <strong style={{ fontSize: 16 }}>Rychlý doklad v terénu</strong>
+              <Receipt size={18} color="#0b996f" />
+              <strong style={{ fontSize: 16.5 }}>Rychlý doklad v terénu</strong>
             </div>
 
             <Field label="Klient" required>
@@ -262,17 +282,17 @@ export const BillingAlertsTab: React.FC<{
               </Select>
             </Field>
 
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="vet-app-segmented">
               <button
                 type="button"
-                className={`vet-mobile-chip ${docType === 'receipt' ? 'vet-mobile-chip-active' : ''}`}
+                className={`vet-app-segmented-btn ${docType === 'receipt' ? 'vet-app-segmented-btn-active' : ''}`}
                 onClick={() => setDocType('receipt')}
               >
                 Účtenka
               </button>
               <button
                 type="button"
-                className={`vet-mobile-chip ${docType === 'invoice' ? 'vet-mobile-chip-active' : ''}`}
+                className={`vet-app-segmented-btn ${docType === 'invoice' ? 'vet-app-segmented-btn-active' : ''}`}
                 onClick={() => setDocType('invoice')}
               >
                 Faktura
@@ -285,6 +305,7 @@ export const BillingAlertsTab: React.FC<{
                   key={pm}
                   type="button"
                   className={`vet-mobile-chip ${paymentMethod === pm ? 'vet-mobile-chip-active' : ''}`}
+                  style={paymentMethod === pm ? undefined : { background: '#f4f5f7', boxShadow: 'none' }}
                   onClick={() => setPaymentMethod(pm)}
                 >
                   {PAYMENT_LABELS[pm]}
@@ -325,10 +346,9 @@ export const BillingAlertsTab: React.FC<{
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 8,
-                      padding: '8px 10px',
-                      background: '#fafafa',
-                      borderRadius: 10,
-                      border: '1px solid var(--vet-border-subtle)',
+                      padding: '10px 12px',
+                      background: '#f4f5f7',
+                      borderRadius: 14,
                     }}
                   >
                     <div style={{ minWidth: 0, flex: 1 }}>
@@ -346,8 +366,8 @@ export const BillingAlertsTab: React.FC<{
                         style={{
                           width: 30,
                           height: 30,
-                          borderRadius: 8,
-                          border: '1px solid var(--vet-border)',
+                          borderRadius: 9,
+                          border: 'none',
                           background: '#ffffff',
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -367,8 +387,8 @@ export const BillingAlertsTab: React.FC<{
                         style={{
                           width: 30,
                           height: 30,
-                          borderRadius: 8,
-                          border: '1px solid var(--vet-border)',
+                          borderRadius: 9,
+                          border: 'none',
                           background: '#ffffff',
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -385,7 +405,7 @@ export const BillingAlertsTab: React.FC<{
                         style={{
                           width: 30,
                           height: 30,
-                          borderRadius: 8,
+                          borderRadius: 9,
                           border: 'none',
                           background: 'transparent',
                           color: '#b51d37',
@@ -406,12 +426,12 @@ export const BillingAlertsTab: React.FC<{
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'baseline',
-                    paddingTop: 6,
-                    borderTop: '1px solid var(--vet-border-subtle)',
+                    paddingTop: 8,
+                    borderTop: '1px solid #f0f0f0',
                   }}
                 >
                   <span style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>Celkem k úhradě</span>
-                  <strong className="tabular-nums" style={{ fontSize: 20, color: 'var(--vet-text)' }}>
+                  <strong className="tabular-nums" style={{ fontSize: 22, color: 'var(--vet-text)' }}>
                     {formatCzk(totals.totalGross)}
                   </strong>
                 </div>
@@ -424,71 +444,88 @@ export const BillingAlertsTab: React.FC<{
               </div>
             )}
 
-            <Button type="submit" disabled={creating || items.length === 0} style={{ minHeight: 46 }}>
+            <Button type="submit" disabled={creating || items.length === 0} style={{ minHeight: 48, borderRadius: 16 }}>
               <QrCode size={16} />
               {creating ? 'Vystavuji doklad…' : 'Vystavit doklad a zobrazit QR'}
             </Button>
           </form>
 
-          {/* Recent Documents */}
+          {/* Grouped Inset List of Recent Documents */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <strong style={{ fontSize: 15 }}>Poslední doklady ({documents.length})</strong>
-            {documents.map((doc) => {
-              const owner = clientMap.get(doc.clientId);
-              const isPaid = Boolean(doc.paidAt) || doc.bankMatchStatus === 'matched';
-              return (
-                <div key={doc.id} className="vet-mobile-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                    <div>
-                      <strong className="tabular-nums" style={{ fontSize: 15 }}>
-                        {doc.docNumber}
-                      </strong>
-                      <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                        {owner?.displayName ?? 'Klient'} · {formatCzDate(doc.issuedAt)}
+            <strong style={{ fontSize: 15, paddingLeft: 4 }}>Poslední doklady ({documents.length})</strong>
+            <div className="vet-app-list-group">
+              {documents.map((doc) => {
+                const owner = clientMap.get(doc.clientId);
+                const isPaid = Boolean(doc.paidAt) || doc.bankMatchStatus === 'matched';
+                return (
+                  <div
+                    key={doc.id}
+                    className="vet-app-list-row"
+                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10, cursor: 'default' }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <div>
+                        <strong className="tabular-nums" style={{ fontSize: 15.5 }}>
+                          {doc.docNumber}
+                        </strong>
+                        <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                          {owner?.displayName ?? 'Klient'} · {formatCzDate(doc.issuedAt)}
+                        </div>
                       </div>
-                    </div>
-                    <strong className="tabular-nums" style={{ fontSize: 16 }}>
-                      {formatCzk(doc.totalGross)}
-                    </strong>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <Badge tone={isPaid ? 'success' : 'warning'}>
-                        {isPaid ? 'Uhrazeno' : 'Čeká na úhradu'}
-                      </Badge>
-                      <Badge tone="neutral">{PAYMENT_LABELS[doc.paymentMethod] ?? doc.paymentMethod}</Badge>
+                      <strong className="tabular-nums" style={{ fontSize: 17 }}>
+                        {formatCzk(doc.totalGross)}
+                      </strong>
                     </div>
 
-                    <button
-                      type="button"
-                      className="vet-mobile-chip vet-mobile-chip-active"
-                      onClick={() => setActiveQrDoc(doc)}
-                    >
-                      <QrCode size={14} />
-                      QR platba
-                    </button>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <Badge tone={isPaid ? 'success' : 'warning'}>
+                          {isPaid ? 'Uhrazeno' : 'Čeká na úhradu'}
+                        </Badge>
+                        <Badge tone="neutral">{PAYMENT_LABELS[doc.paymentMethod] ?? doc.paymentMethod}</Badge>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="vet-mobile-chip"
+                        style={{
+                          background: '#efeefc',
+                          color: '#4539c4',
+                          fontWeight: 600,
+                          boxShadow: 'none',
+                        }}
+                        onClick={() => setActiveQrDoc(doc)}
+                      >
+                        <QrCode size={14} />
+                        QR platba
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       ) : (
         /* Alerts / Hlídání Sub-Tab */
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {totalAlerts === 0 && openedBatches.length === 0 ? (
-            <div className="vet-mobile-card" style={{ alignItems: 'center', textAlign: 'center', padding: 20 }}>
-              <CheckCircle2 size={24} color="#0b996f" />
+            <div className="vet-app-surface" style={{ alignItems: 'center', textAlign: 'center', padding: 24 }}>
+              <CheckCircle2 size={26} color="#0b996f" />
               <strong>Všechny lhůty i šarže jsou v pořádku</strong>
             </div>
           ) : null}
 
           {openedBatches.length > 0 && (
-            <div className="vet-mobile-card">
+            <div className="vet-app-surface">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: 15 }}>Otevřená balení ({openedBatches.length})</strong>
-                <button type="button" className="vet-mobile-chip" onClick={onJumpToStock}>
+                <strong style={{ fontSize: 15.5 }}>Otevřená balení ({openedBatches.length})</strong>
+                <button
+                  type="button"
+                  className="vet-mobile-chip"
+                  style={{ background: '#f4f5f7', boxShadow: 'none' }}
+                  onClick={onJumpToStock}
+                >
                   Otevřít Auto
                 </button>
               </div>
@@ -502,8 +539,8 @@ export const BillingAlertsTab: React.FC<{
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       gap: 8,
-                      paddingTop: 6,
-                      borderTop: '1px solid var(--vet-border-subtle)',
+                      paddingTop: 8,
+                      borderTop: '1px solid #f0f0f0',
                     }}
                   >
                     <div>
@@ -531,12 +568,17 @@ export const BillingAlertsTab: React.FC<{
           )}
 
           {expiredOrExpiring.length > 0 && (
-            <div className="vet-mobile-card" style={{ borderColor: '#fecdd3' }}>
+            <div className="vet-app-surface">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: 15, color: '#9f1239' }}>
+                <strong style={{ fontSize: 15.5, color: '#9f1239' }}>
                   Expirace šarží ({expiredOrExpiring.length})
                 </strong>
-                <button type="button" className="vet-mobile-chip" onClick={onJumpToStock}>
+                <button
+                  type="button"
+                  className="vet-mobile-chip"
+                  style={{ background: '#f4f5f7', boxShadow: 'none' }}
+                  onClick={onJumpToStock}
+                >
                   Řešit ve skladu
                 </button>
               </div>
@@ -550,8 +592,8 @@ export const BillingAlertsTab: React.FC<{
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       gap: 8,
-                      paddingTop: 6,
-                      borderTop: '1px solid var(--vet-border-subtle)',
+                      paddingTop: 8,
+                      borderTop: '1px solid #f0f0f0',
                     }}
                   >
                     <div>
@@ -570,8 +612,8 @@ export const BillingAlertsTab: React.FC<{
           )}
 
           {overdueReviews.length > 0 && (
-            <div className="vet-mobile-card">
-              <strong style={{ fontSize: 15 }}>Prošlé kontroly medikace ({overdueReviews.length})</strong>
+            <div className="vet-app-surface">
+              <strong style={{ fontSize: 15.5 }}>Prošlé kontroly medikace ({overdueReviews.length})</strong>
               {overdueReviews.map((r) => {
                 const pat = patientMap.get(r.patientId);
                 return (
@@ -582,8 +624,8 @@ export const BillingAlertsTab: React.FC<{
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       gap: 8,
-                      paddingTop: 6,
-                      borderTop: '1px solid var(--vet-border-subtle)',
+                      paddingTop: 8,
+                      borderTop: '1px solid #f0f0f0',
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
@@ -596,7 +638,8 @@ export const BillingAlertsTab: React.FC<{
                     </div>
                     <button
                       type="button"
-                      className="vet-mobile-chip vet-mobile-chip-active"
+                      className="vet-mobile-chip"
+                      style={{ background: '#efeefc', color: '#4539c4', fontWeight: 600, boxShadow: 'none' }}
                       onClick={() => onStartVisit(r.patientId, pat?.clientId)}
                     >
                       <Stethoscope size={13} />
@@ -609,15 +652,15 @@ export const BillingAlertsTab: React.FC<{
           )}
 
           {calendarAlerts.length > 0 && (
-            <div className="vet-mobile-card">
+            <div className="vet-app-surface">
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <AlertTriangle size={16} color="#d97706" />
-                <strong style={{ fontSize: 15 }}>Systémové & legislativní hlídání ({calendarAlerts.length})</strong>
+                <strong style={{ fontSize: 15.5 }}>Systémové & legislativní hlídání ({calendarAlerts.length})</strong>
               </div>
               {calendarAlerts.map((ev) => (
                 <div
                   key={ev.id}
-                  style={{ paddingTop: 6, borderTop: '1px solid var(--vet-border-subtle)' }}
+                  style={{ paddingTop: 8, borderTop: '1px solid #f0f0f0' }}
                 >
                   <div style={{ fontSize: 14, fontWeight: 600 }}>{ev.title}</div>
                   {ev.description && (
@@ -630,24 +673,33 @@ export const BillingAlertsTab: React.FC<{
         </div>
       )}
 
-      {/* Full-width Scannable SPAYD QR Drawer */}
+      {/* Apple-Wallet-Style SPAYD QR Bottom Sheet */}
       <SlideoutDrawer
         open={Boolean(activeQrDoc)}
         onClose={() => setActiveQrDoc(null)}
         title={activeQrDoc ? `QR platba · ${activeQrDoc.docNumber}` : 'QR platba'}
         subtitle={activeQrClient?.displayName}
-        width={460}
+        width={430}
         footer={
-          <Button style={{ width: '100%' }} onClick={() => setActiveQrDoc(null)}>
-            Zavřít QR platbu
+          <Button style={{ width: '100%', borderRadius: 16 }} onClick={() => setActiveQrDoc(null)}>
+            Hotovo
           </Button>
         }
       >
         {activeQrDoc && (
           <div className="vet-mobile-spayd-card">
             <span className="vet-badge vet-badge-info">Český bankovní SPAYD QR kód</span>
-            <QrCodeSvg value={activeQrDoc.spaydQr} size={232} />
-            <div className="tabular-nums" style={{ fontSize: 28, fontWeight: 700, color: 'var(--vet-text)' }}>
+            <div
+              style={{
+                background: '#ffffff',
+                padding: 14,
+                borderRadius: 20,
+                boxShadow: '0 4px 16px rgba(27,27,27,0.06)',
+              }}
+            >
+              <QrCodeSvg value={activeQrDoc.spaydQr} size={220} />
+            </div>
+            <div className="tabular-nums" style={{ fontSize: 30, fontWeight: 700, color: 'var(--vet-text)' }}>
               {formatCzk(activeQrDoc.totalGross)}
             </div>
             <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>

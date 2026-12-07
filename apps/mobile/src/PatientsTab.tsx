@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ChevronRight,
   Mail,
   MapPin,
   MessageCircle,
@@ -110,13 +111,22 @@ export const PatientsTab: React.FC<{
   });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ position: 'relative' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Native Large Title */}
+      <div className="vet-app-screen-header">
+        <div>
+          <div className="vet-app-eyebrow">{patients.length} v kartotéce</div>
+          <h1 className="vet-app-large-title">Pacienti</h1>
+        </div>
+      </div>
+
+      {/* Borderless Rounded Search Pill */}
+      <div className="vet-app-search-bar">
         <Search
-          size={16}
+          size={17}
           style={{
             position: 'absolute',
-            left: 12,
+            left: 14,
             top: '50%',
             transform: 'translateY(-50%)',
             color: 'var(--vet-text-muted)',
@@ -127,7 +137,7 @@ export const PatientsTab: React.FC<{
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Hledat pacienta, UID, čip nebo majitele…"
-          style={{ paddingLeft: 36 }}
+          style={{ paddingLeft: 42 }}
         />
       </div>
 
@@ -146,76 +156,77 @@ export const PatientsTab: React.FC<{
       </div>
 
       {filtered.length === 0 ? (
-        <div className="vet-mobile-card" style={{ textAlign: 'center', color: 'var(--vet-text-muted)' }}>
+        <div className="vet-app-surface" style={{ textAlign: 'center', color: 'var(--vet-text-muted)' }}>
           Žádný pacient neodpovídá filtru.
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="vet-app-list-group">
           {filtered.map((p) => {
             const owner = clientMap.get(p.clientId);
             return (
               <button
                 key={p.id}
                 type="button"
-                className="vet-mobile-card"
+                className="vet-app-list-row"
                 onClick={() => setSelectedPatient(p)}
-                style={{
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                  borderColor: p.clinicalAlerts.length > 0 ? '#fecdd3' : undefined,
-                }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
-                    <span
-                      style={{
-                        color: 'var(--vet-text-muted)',
-                        display: 'inline-flex',
-                        paddingTop: 3,
-                        flexShrink: 0,
-                      }}
-                    >
-                      <SpeciesIcon category={p.category} size={18} />
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: 16, color: 'var(--vet-text)' }}>{p.name}</strong>
-                        <span className="tabular-nums" style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
-                          {p.uid}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                        {p.speciesName}
-                        {p.breed ? ` · ${p.breed}` : ''}
-                      </div>
-                      {owner && (
-                        <div style={{ fontSize: 13.5, color: 'var(--vet-text)', marginTop: 2 }}>
-                          Majitel: {owner.displayName}
-                        </div>
-                      )}
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0, flex: 1 }}>
+                  <span
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 12,
+                      background: p.clinicalAlerts.length > 0 ? '#fff1f2' : '#f4f5f7',
+                      color: p.clinicalAlerts.length > 0 ? '#9f1239' : 'var(--vet-text-muted)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      marginTop: 2,
+                    }}
+                  >
+                    <SpeciesIcon category={p.category} size={18} />
+                  </span>
+
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 16, color: 'var(--vet-text)' }}>{p.name}</strong>
+                      <span className="tabular-nums" style={{ fontSize: 11.5, color: 'var(--vet-text-muted)' }}>
+                        {p.uid}
+                      </span>
                     </div>
+                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 1 }}>
+                      {p.speciesName}
+                      {p.breed ? ` · ${p.breed}` : ''}
+                    </div>
+                    {owner && (
+                      <div style={{ fontSize: 13, color: 'var(--vet-text)', marginTop: 2 }}>
+                        {owner.displayName}
+                      </div>
+                    )}
+
+                    {(p.clinicalAlerts.length > 0 || p.isFoodProducing || p.isGroup) && (
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 6 }}>
+                        {p.clinicalAlerts.length > 0 && (
+                          <Badge tone="danger">
+                            {p.clinicalAlerts.map((a) => a.label).join(' · ')}
+                          </Badge>
+                        )}
+                        {p.isFoodProducing && <Badge tone="warning">Potravinový</Badge>}
+                        {p.isGroup && <Badge tone="info">Skupina {p.animalCount} ks</Badge>}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {(p.clinicalAlerts.length > 0 || p.isFoodProducing || p.isGroup) && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {p.clinicalAlerts.length > 0 && (
-                      <Badge tone="danger">
-                        {p.clinicalAlerts.map((a) => a.label).join(' · ')}
-                      </Badge>
-                    )}
-                    {p.isFoodProducing && <Badge tone="warning">Potravinový</Badge>}
-                    {p.isGroup && <Badge tone="info">Skupina {p.animalCount} ks</Badge>}
-                  </div>
-                )}
+                <ChevronRight size={18} color="#9ca3af" style={{ flexShrink: 0 }} />
               </button>
             );
           })}
         </div>
       )}
 
-      {/* Patient Detail Drawer (strictly NO circular avatars in header) */}
+      {/* Patient Detail Bottom Sheet (strictly NO circular avatars in header) */}
       <SlideoutDrawer
         open={Boolean(selectedPatient)}
         onClose={() => setSelectedPatient(null)}
@@ -225,17 +236,15 @@ export const PatientsTab: React.FC<{
             ? `${selectedPatient.speciesName}${selectedPatient.breed ? ` · ${selectedPatient.breed}` : ''}`
             : undefined
         }
-        width={520}
+        width={430}
       >
         {selectedPatient && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Clinical Alerts Banner */}
             {selectedPatient.clinicalAlerts.length > 0 && (
               <div
                 style={{
                   background: '#fff1f2',
-                  border: '1px solid #fecdd3',
-                  borderRadius: 12,
+                  borderRadius: 14,
                   padding: '10px 14px',
                   display: 'flex',
                   flexDirection: 'column',
@@ -256,10 +265,9 @@ export const PatientsTab: React.FC<{
               </div>
             )}
 
-            {/* Quick Clinical Actions */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
               <Button
-                style={{ minHeight: 44, padding: '6px 8px', fontSize: 13.5 }}
+                style={{ minHeight: 44, padding: '6px 8px', fontSize: 13.5, borderRadius: 14 }}
                 onClick={() => {
                   const p = selectedPatient;
                   setSelectedPatient(null);
@@ -271,7 +279,7 @@ export const PatientsTab: React.FC<{
               </Button>
               <Button
                 variant="secondary"
-                style={{ minHeight: 44, padding: '6px 8px', fontSize: 13.5 }}
+                style={{ minHeight: 44, padding: '6px 8px', fontSize: 13.5, borderRadius: 14 }}
                 onClick={() => {
                   const p = selectedPatient;
                   setSelectedPatient(null);
@@ -283,7 +291,7 @@ export const PatientsTab: React.FC<{
               </Button>
               <Button
                 variant="secondary"
-                style={{ minHeight: 44, padding: '6px 8px', fontSize: 13.5 }}
+                style={{ minHeight: 44, padding: '6px 8px', fontSize: 13.5, borderRadius: 14 }}
                 onClick={() => {
                   const p = selectedPatient;
                   setSelectedPatient(null);
@@ -295,9 +303,17 @@ export const PatientsTab: React.FC<{
               </Button>
             </div>
 
-            {/* Owner & Multi-Channel Contacts */}
             {activeClient && (
-              <div className="vet-mobile-card" style={{ background: '#fafafa' }}>
+              <div
+                style={{
+                  background: '#f4f5f7',
+                  borderRadius: 18,
+                  padding: 14,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--vet-text-muted)', textTransform: 'uppercase' }}>
                   Majitel / chovatel
                 </div>
@@ -314,49 +330,65 @@ export const PatientsTab: React.FC<{
 
                 <div className="vet-mobile-action-row" style={{ marginTop: 4 }}>
                   {ownerPhone ? (
-                    <a href={`tel:${ownerPhone.replace(/\s+/g, '')}`} className="vet-mobile-action-btn">
-                      <Phone size={15} color="#0b996f" />
+                    <a href={`tel:${ownerPhone.replace(/\s+/g, '')}`} className="vet-app-quick-tile">
+                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                        <Phone size={16} />
+                      </span>
                       <span>Volat</span>
                     </a>
                   ) : (
-                    <span className="vet-mobile-action-btn" style={{ opacity: 0.4 }}>
-                      <Phone size={15} />
+                    <span className="vet-app-quick-tile" style={{ opacity: 0.4 }}>
+                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                        <Phone size={16} />
+                      </span>
                       <span>Volat</span>
                     </span>
                   )}
 
                   {ownerWa ? (
-                    <a href={ownerWa} target="_blank" rel="noopener noreferrer" className="vet-mobile-action-btn">
-                      <MessageCircle size={15} color="#0b996f" />
+                    <a href={ownerWa} target="_blank" rel="noopener noreferrer" className="vet-app-quick-tile">
+                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                        <MessageCircle size={16} />
+                      </span>
                       <span>WhatsApp</span>
                     </a>
                   ) : (
-                    <span className="vet-mobile-action-btn" style={{ opacity: 0.4 }}>
-                      <MessageCircle size={15} />
+                    <span className="vet-app-quick-tile" style={{ opacity: 0.4 }}>
+                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                        <MessageCircle size={16} />
+                      </span>
                       <span>WA</span>
                     </span>
                   )}
 
                   {ownerEmail ? (
-                    <a href={`mailto:${ownerEmail}`} className="vet-mobile-action-btn">
-                      <Mail size={15} color="#6358de" />
+                    <a href={`mailto:${ownerEmail}`} className="vet-app-quick-tile">
+                      <span className="vet-app-quick-icon" style={{ background: '#ffffff', color: '#6358de' }}>
+                        <Mail size={16} />
+                      </span>
                       <span>E-mail</span>
                     </a>
                   ) : (
-                    <span className="vet-mobile-action-btn" style={{ opacity: 0.4 }}>
-                      <Mail size={15} />
+                    <span className="vet-app-quick-tile" style={{ opacity: 0.4 }}>
+                      <span className="vet-app-quick-icon" style={{ background: '#ffffff', color: '#6358de' }}>
+                        <Mail size={16} />
+                      </span>
                       <span>E-mail</span>
                     </span>
                   )}
 
                   {ownerMaps ? (
-                    <a href={ownerMaps} target="_blank" rel="noopener noreferrer" className="vet-mobile-action-btn">
-                      <Navigation size={15} color="#0b996f" />
+                    <a href={ownerMaps} target="_blank" rel="noopener noreferrer" className="vet-app-quick-tile">
+                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                        <Navigation size={16} />
+                      </span>
                       <span>Mapa</span>
                     </a>
                   ) : (
-                    <span className="vet-mobile-action-btn" style={{ opacity: 0.4 }}>
-                      <Navigation size={15} />
+                    <span className="vet-app-quick-tile" style={{ opacity: 0.4 }}>
+                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                        <Navigation size={16} />
+                      </span>
                       <span>Mapa</span>
                     </span>
                   )}
@@ -364,7 +396,6 @@ export const PatientsTab: React.FC<{
               </div>
             )}
 
-            {/* Active Withdrawals / Medication Ledger */}
             {activeLedger.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <strong style={{ fontSize: 15 }}>Léková kniha a ochranné lhůty</strong>
@@ -374,7 +405,17 @@ export const PatientsTab: React.FC<{
                     (entry.withdrawalEndMilk && entry.withdrawalEndMilk >= today) ||
                     (entry.withdrawalEndEggs && entry.withdrawalEndEggs >= today);
                   return (
-                    <div key={entry.id} className="vet-mobile-card" style={{ padding: '10px 12px', gap: 4 }}>
+                    <div
+                      key={entry.id}
+                      style={{
+                        background: '#f4f5f7',
+                        borderRadius: 14,
+                        padding: '10px 12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                         <strong style={{ fontSize: 14 }}>{entry.medicationName}</strong>
                         <span className="tabular-nums" style={{ fontSize: 13 }}>
@@ -403,14 +444,23 @@ export const PatientsTab: React.FC<{
               </div>
             )}
 
-            {/* Recent Visits */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <strong style={{ fontSize: 15 }}>Poslední návštěvy ({activeVisits.length})</strong>
               {activeVisits.length === 0 ? (
                 <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>Zatím bez uložených návštěv.</div>
               ) : (
                 activeVisits.map((v) => (
-                  <div key={v.id} className="vet-mobile-card" style={{ padding: '10px 12px', gap: 4 }}>
+                  <div
+                    key={v.id}
+                    style={{
+                      background: '#f4f5f7',
+                      borderRadius: 14,
+                      padding: '10px 12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                       <strong style={{ fontSize: 14 }}>{v.diagnosisText}</strong>
                       <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
@@ -425,7 +475,6 @@ export const PatientsTab: React.FC<{
               )}
             </div>
 
-            {/* Identification & QR Card */}
             {selectedPatient.externalIds.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <strong style={{ fontSize: 15 }}>Identifikátory</strong>

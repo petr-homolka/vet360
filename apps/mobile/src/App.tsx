@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  LogOut,
   PawPrint,
   QrCode,
+  RefreshCw,
   Route as RouteIcon,
   Stethoscope,
   Truck,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import type {
@@ -26,10 +30,13 @@ import {
 } from '@vet360/offline-sync';
 import {
   ApiError,
+  Badge,
+  Button,
   createApiClient,
   DictationProvider,
   LoginCard,
   MobileShell,
+  SlideoutDrawer,
 } from '@vet360/ui';
 import { BillingAlertsTab } from './BillingAlertsTab.js';
 import { getBatchStatus, todayIso } from './helpers.js';
@@ -66,6 +73,8 @@ export const App: React.FC = () => {
     undefined
   );
   const [billPrefill, setBillPrefill] = useState<QuickBillPrefill | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const [clients, setClients] = useState<Client[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -503,24 +512,18 @@ export const App: React.FC = () => {
   return (
     <DictationProvider aiEnabled={Boolean(modules.M11)} onAiPolish={handleAiPolish}>
       <MobileShell
-        title="Vet360 Terén"
-        subtitle={user ? `${user.fullName}${practice ? ` · ${practice.name}` : ''}` : practice?.name}
         online={online}
         pendingCount={pendingCount}
         onSync={flushOutbox}
-        onLogout={() => {
-          localStorage.removeItem(TOKEN_KEY);
-          setToken(null);
-          setUser(null);
-        }}
         activeId={tab}
+        primaryNavId="visit"
         onNavigate={(id) => setTab(id as MobileTabId)}
         navItems={[
-          { id: 'today', label: 'Dnes', icon: <RouteIcon size={18} /> },
-          { id: 'patients', label: 'Pacienti', icon: <PawPrint size={18} /> },
-          { id: 'visit', label: 'Návštěva', icon: <Stethoscope size={18} /> },
-          { id: 'stock', label: 'Auto', icon: <Truck size={18} />, badge: openedVanCount },
-          { id: 'billing', label: 'Pokladna', icon: <QrCode size={18} />, badge: totalAlertsCount },
+          { id: 'today', label: 'Dnes', icon: <RouteIcon size={20} /> },
+          { id: 'patients', label: 'Pacienti', icon: <PawPrint size={20} /> },
+          { id: 'visit', label: 'Návštěva', icon: <Stethoscope size={20} /> },
+          { id: 'stock', label: 'Auto', icon: <Truck size={20} />, badge: openedVanCount },
+          { id: 'billing', label: 'Pokladna', icon: <QrCode size={20} />, badge: totalAlertsCount },
         ]}
       >
         {tab === 'today' && (
@@ -539,6 +542,7 @@ export const App: React.FC = () => {
               setBillingSubTab('alerts');
               setTab('billing');
             }}
+            onOpenAccount={() => setAccountOpen(true)}
           />
         )}
 
@@ -613,6 +617,99 @@ export const App: React.FC = () => {
           />
         )}
       </MobileShell>
+
+      {/* Account & Offline Sync Bottom Sheet */}
+      <SlideoutDrawer
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        title="Účet & synchronizace"
+        subtitle={practice?.name}
+        width={430}
+        footer={
+          <Button
+            variant="danger"
+            style={{ width: '100%', borderRadius: 16 }}
+            onClick={() => {
+              setAccountOpen(false);
+              localStorage.removeItem(TOKEN_KEY);
+              setToken(null);
+              setUser(null);
+            }}
+          >
+            <LogOut size={16} />
+            Odhlásit se
+          </Button>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div
+            style={{
+              background: '#f4f5f7',
+              borderRadius: 18,
+              padding: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--vet-text-muted)', textTransform: 'uppercase' }}>
+              Přihlášený veterinář
+            </div>
+            <strong style={{ fontSize: 17 }}>{user?.fullName ?? 'Veterinární lékař'}</strong>
+            {user?.email && (
+              <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>{user.email}</div>
+            )}
+            {practice && (
+              <div style={{ fontSize: 13.5, color: 'var(--vet-text)' }}>{practice.name}</div>
+            )}
+          </div>
+
+          <div
+            style={{
+              background: '#f4f5f7',
+              borderRadius: 18,
+              padding: 14,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {online ? <Wifi size={18} color="#0b996f" /> : <WifiOff size={18} color="#d97706" />}
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 600 }}>
+                  {online ? 'Připojeno ke cloudu' : 'Offline režim'}
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                  {pendingCount > 0
+                    ? `${pendingCount} čeká na odeslání`
+                    : 'Všechna data jsou synchronizovaná'}
+                </div>
+              </div>
+            </div>
+            <Badge tone={online ? 'success' : 'warning'}>{online ? 'Online' : 'Offline'}</Badge>
+          </div>
+
+          <Button
+            variant="secondary"
+            disabled={!online || syncing}
+            style={{ minHeight: 46, borderRadius: 16 }}
+            onClick={async () => {
+              setSyncing(true);
+              try {
+                await flushOutbox();
+                await loadAll();
+              } finally {
+                setSyncing(false);
+              }
+            }}
+          >
+            <RefreshCw size={16} />
+            {syncing ? 'Synchronizuji…' : 'Aktualizovat data ze serveru'}
+          </Button>
+        </div>
+      </SlideoutDrawer>
     </DictationProvider>
   );
 };
