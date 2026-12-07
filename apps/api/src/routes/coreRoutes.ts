@@ -4,8 +4,11 @@ import {
   buildPatientQrUrl,
   buildPatientUid,
   DEFAULT_PRACTICE_SETTINGS,
+  isValidSocialPlatform,
   type Client,
+  type ClientContactPerson,
   type ClinicalAlert,
+  type LabeledContactValue,
   type ModuleId,
   type Patient,
   type PatientCategory,
@@ -13,6 +16,7 @@ import {
   type Practice,
   type PracticeModuleFlags,
   type PracticeSettings,
+  type SocialContactEntry,
 } from '@vet360/shared-domain';
 import {
   getTaxonomyStats,
@@ -52,6 +56,75 @@ function cleanOptStr(val: string | null | undefined, existing?: unknown): string
     return val && val.trim() ? val.trim() : null;
   }
   return existing ? String(existing) : null;
+}
+
+function sanitizeContactPersons(raw: unknown): ClientContactPerson[] {
+  if (!Array.isArray(raw)) return [];
+  const now = Date.now();
+  return raw
+    .filter(
+      (cp): cp is Partial<ClientContactPerson> =>
+        Boolean(cp && typeof cp === 'object' && typeof cp.fullName === 'string' && cp.fullName.trim())
+    )
+    .map((cp, idx) => {
+      const id = cp.id?.trim() || `cp_${now}_${idx}`;
+      const phones: LabeledContactValue[] | undefined = Array.isArray(cp.phones)
+        ? cp.phones
+            .filter((p) => p && typeof p.value === 'string' && p.value.trim())
+            .map((p, pIdx) => ({
+              id: p.id?.trim() || `${id}_ph_${pIdx}`,
+              label: p.label?.trim() || 'Mobil',
+              value: p.value.trim(),
+            }))
+        : undefined;
+      const emails: LabeledContactValue[] | undefined = Array.isArray(cp.emails)
+        ? cp.emails
+            .filter((em) => em && typeof em.value === 'string' && em.value.trim())
+            .map((em, eIdx) => ({
+              id: em.id?.trim() || `${id}_em_${eIdx}`,
+              label: em.label?.trim() || 'Osobní',
+              value: em.value.trim(),
+            }))
+        : undefined;
+      const channels: SocialContactEntry[] | undefined = Array.isArray(cp.channels)
+        ? cp.channels
+            .filter((ch) => ch && typeof ch.value === 'string' && ch.value.trim())
+            .map((ch, cIdx) => ({
+              id: ch.id?.trim() || `${id}_ch_${cIdx}`,
+              platform: isValidSocialPlatform(ch.platform) ? ch.platform : 'other',
+              label: ch.label?.trim() || undefined,
+              value: ch.value.trim(),
+            }))
+        : undefined;
+
+      const phonePrimary = phones && phones.length > 0 ? phones[0].value : cp.phone?.trim() || undefined;
+      const phoneSecondary =
+        phones && phones.length > 1
+          ? phones[1].value
+          : phones && phones.length > 0
+            ? undefined
+            : cp.phoneSecondary?.trim() || undefined;
+      const emailPrimary = emails && emails.length > 0 ? emails[0].value : cp.email?.trim() || undefined;
+
+      return {
+        id,
+        fullName: cp.fullName!.trim(),
+        titlePrefix: cp.titlePrefix?.trim() || undefined,
+        nickname: cp.nickname?.trim() || undefined,
+        organization: cp.organization?.trim() || undefined,
+        role: cp.role?.trim() || undefined,
+        phone: phonePrimary,
+        phoneSecondary,
+        email: emailPrimary,
+        phones: phones && phones.length > 0 ? phones : undefined,
+        emails: emails && emails.length > 0 ? emails : undefined,
+        channels: channels && channels.length > 0 ? channels : undefined,
+        address: cp.address?.trim() || undefined,
+        birthday: cp.birthday?.trim() || undefined,
+        isPrimary: Boolean(cp.isPrimary),
+        notes: cp.notes?.trim() || undefined,
+      };
+    });
 }
 
 function mapClientRow(row: Record<string, unknown>): Client {
@@ -812,20 +885,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const id = `cli_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date().toISOString();
     const billing = b.billingAddress ?? { street: '', city: '', zip: '', country: 'CZ' };
-    const cleanContacts = Array.isArray(b.contactPersons)
-      ? b.contactPersons
-          .filter((cp) => cp && cp.fullName?.trim())
-          .map((cp, idx) => ({
-            id: cp.id || `cp_${Date.now()}_${idx}`,
-            fullName: cp.fullName.trim(),
-            role: cp.role?.trim() || undefined,
-            phone: cp.phone?.trim() || undefined,
-            phoneSecondary: cp.phoneSecondary?.trim() || undefined,
-            email: cp.email?.trim() || undefined,
-            isPrimary: Boolean(cp.isPrimary),
-            notes: cp.notes?.trim() || undefined,
-          }))
-      : [];
+    const cleanContacts = sanitizeContactPersons(b.contactPersons);
     const cleanTags = Array.isArray(b.tags)
       ? Array.from(new Set(b.tags.map((t) => String(t).trim()).filter(Boolean)))
       : [];
@@ -974,20 +1034,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
         : String(existing.tags_json ?? '[]');
     const nextContactsJson =
       b.contactPersons !== undefined
-        ? JSON.stringify(
-            b.contactPersons
-              .filter((cp) => cp && cp.fullName?.trim())
-              .map((cp, idx) => ({
-                id: cp.id || `cp_${Date.now()}_${idx}`,
-                fullName: cp.fullName.trim(),
-                role: cp.role?.trim() || undefined,
-                phone: cp.phone?.trim() || undefined,
-                phoneSecondary: cp.phoneSecondary?.trim() || undefined,
-                email: cp.email?.trim() || undefined,
-                isPrimary: Boolean(cp.isPrimary),
-                notes: cp.notes?.trim() || undefined,
-              }))
-          )
+        ? JSON.stringify(sanitizeContactPersons(b.contactPersons))
         : String(existing.contacts_json ?? '[]');
     const nextNotes = cleanOptStr(b.notes, existing.notes);
     const now = new Date().toISOString();

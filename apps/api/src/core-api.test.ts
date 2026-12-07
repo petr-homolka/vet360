@@ -297,6 +297,59 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     expect(updated.data.client.fax).toBe('+420 317 721 999');
     expect(updated.data.client.contactPersons).toHaveLength(2);
     expect(updated.data.client.contactPersons[1].fullName).toBe('Jana Dlouhá');
+
+    // Google Contacts-style unlimited phones, emails, social channels & extended fields
+    const richPatch = await jsonReq(baseUrl, 'PATCH', `/api/v1/clients/${created.data.client.id}`, token, {
+      contactPersons: [
+        {
+          id: 'cp_rich',
+          fullName: 'Petr Dvořák',
+          titlePrefix: 'Bc.',
+          nickname: 'Péťa',
+          organization: 'Stáj Konopiště',
+          role: 'Ošetřovatel / Stájník',
+          isPrimary: true,
+          phones: [
+            { id: 'ph1', label: 'Mobil', value: '+420 603 555 444' },
+            { id: 'ph2', label: 'Stáj', value: '+420 317 700 100' },
+          ],
+          emails: [
+            { id: 'em1', label: 'Osobní', value: 'petr@konopiste.cz' },
+            { id: 'em2', label: 'Fakturace', value: 'fakturace@konopiste.cz' },
+          ],
+          channels: [
+            { id: 'ch1', platform: 'whatsapp', value: '+420 603 555 444' },
+            { id: 'ch2', platform: 'facebook', value: 'petr.dvorak.staj' },
+            { id: 'ch3', platform: 'instagram', value: '@konopiste_staj' },
+          ],
+          address: 'Konopiště 12, Benešov',
+          birthday: '1988-05-14',
+          notes: 'Preferuje WhatsApp.',
+        },
+      ],
+    });
+    expect(richPatch.status).toBe(200);
+    const listed = await jsonReq(baseUrl, 'GET', '/api/v1/clients', token);
+    expect(listed.status).toBe(200);
+    const reloaded = listed.data.clients.find((c: { id: string }) => c.id === created.data.client.id);
+    expect(reloaded.contactPersons).toHaveLength(1);
+    const cp = reloaded.contactPersons[0];
+    expect(cp.titlePrefix).toBe('Bc.');
+    expect(cp.nickname).toBe('Péťa');
+    expect(cp.organization).toBe('Stáj Konopiště');
+    expect(cp.phone).toBe('+420 603 555 444');
+    expect(cp.phoneSecondary).toBe('+420 317 700 100');
+    expect(cp.email).toBe('petr@konopiste.cz');
+    expect(cp.phones).toHaveLength(2);
+    expect(cp.emails).toHaveLength(2);
+    expect(cp.channels).toHaveLength(3);
+    expect(cp.channels.map((c: { platform: string }) => c.platform)).toEqual([
+      'whatsapp',
+      'facebook',
+      'instagram',
+    ]);
+    expect(cp.address).toBe('Konopiště 12, Benešov');
+    expect(cp.birthday).toBe('1988-05-14');
   });
 
   it('loads and persists Brevo settings, profile, API keys, and password changes', async () => {
