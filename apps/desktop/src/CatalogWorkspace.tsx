@@ -714,7 +714,7 @@ export const CatalogWorkspace: React.FC<{
   return (
     <div>
       <PageHeader
-        title="Ceník & Nákupní ceny"
+        title="Ceníky"
         subtitle="Rozdělený ceník výkonů, léčiv, materiálu a ostatních položek s historií nákupních cen pro výsledovky a importem z Excelu či PDF."
         actions={
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -748,10 +748,10 @@ export const CatalogWorkspace: React.FC<{
           setConfirmDeleteId(null);
         }}
         tabs={[
-          { id: 'procedures', label: 'Ceník výkonů', count: sectionCounts.procedures },
-          { id: 'medications', label: 'Ceník léčiv', count: sectionCounts.medications },
-          { id: 'materials', label: 'Ceník materiálu', count: sectionCounts.materials },
-          { id: 'other', label: 'Ceník ostatní', count: sectionCounts.other },
+          { id: 'procedures', label: 'Výkony', count: sectionCounts.procedures },
+          { id: 'medications', label: 'Léčiva', count: sectionCounts.medications },
+          { id: 'materials', label: 'Materiál', count: sectionCounts.materials },
+          { id: 'other', label: 'Ostatní', count: sectionCounts.other },
           { id: 'uskvbl', label: 'Registr ÚSKVBL (2 269)' },
         ]}
       />
