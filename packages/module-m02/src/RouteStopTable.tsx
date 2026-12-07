@@ -468,7 +468,7 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
             <th style={{ width: 68, padding: '0 8px 0 14px' }}>#</th>
             <th style={{ width: 142, padding: '0 10px' }}>Čas</th>
             <th style={{ width: 'auto', padding: '0 14px' }}>Zastávka</th>
-            <th style={{ width: 78, padding: '0 10px', textAlign: 'right' }}>Úsek</th>
+            <th style={{ width: 84, padding: '0 10px', textAlign: 'left' }}>Úsek</th>
             <th style={{ width: 204, padding: '0 10px' }}>Návštěva</th>
             <th style={{ width: 158, padding: '0 10px' }}>Výjezdné</th>
             <th style={{ width: 120, padding: '0 16px 0 10px', textAlign: 'right' }}>Akce</th>
@@ -622,9 +622,9 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                 {/* 4. Distance leg */}
                 <td
                   style={{
-                    padding: '12px',
+                    padding: '12px 10px',
                     verticalAlign: 'middle',
-                    textAlign: 'right',
+                    textAlign: 'left',
                     whiteSpace: 'nowrap',
                     fontVariantNumeric: 'tabular-nums',
                   }}

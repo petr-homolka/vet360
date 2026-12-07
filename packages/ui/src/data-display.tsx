@@ -372,7 +372,7 @@ export function DataTable<T>({
                         key={col.key}
                         className={stickyClass}
                         style={{
-                          textAlign: col.numeric ? 'right' : 'left',
+                          textAlign: 'left',
                           minWidth: col.minWidth,
                         }}
                       >
@@ -382,7 +382,7 @@ export function DataTable<T>({
                             className="vet-th-sort-btn"
                             onClick={() => toggleSort(col)}
                             style={{
-                              justifyContent: col.numeric ? 'flex-end' : 'flex-start',
+                              justifyContent: 'flex-start',
                             }}
                           >
                             <span>{col.header}</span>
@@ -437,7 +437,7 @@ export function DataTable<T>({
                           <td
                             key={col.key}
                             className={`${col.numeric ? 'tabular-nums' : ''} ${stickyClass}`.trim()}
-                            style={{ textAlign: col.numeric ? 'right' : 'left' }}
+                            style={{ textAlign: 'left' }}
                           >
                             {col.render(row)}
                           </td>

@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BellRing,
-  ChevronDown,
-  ChevronUp,
   FileText,
   PawPrint,
   Pencil,
@@ -36,9 +34,11 @@ import {
   formatVisitStatus,
   Input,
   PatientQrCard,
+  ProfileBlockBoard,
   RichTextSlashEditor,
   Select,
   UnderlineTabs,
+  type ProfileBlockDef,
 } from '@vet360/ui';
 
 export interface PatientVisitRecord {
@@ -100,7 +100,6 @@ export const PatientProfilePage: React.FC<{
   onStartVisit,
 }) => {
   const [activeTab, setActiveTab] = useState<string>('overview');
-  const [infoExpanded, setInfoExpanded] = useState(true);
 
   const [notesDraft, setNotesDraft] = useState(patient.husbandryNotes ?? '');
   const [savingNote, setSavingNote] = useState(false);
@@ -475,7 +474,7 @@ export const PatientProfilePage: React.FC<{
 
   return (
     <div>
-      {/* Brevo Contact Header: back button + circular avatar + H1 */}
+      {/* 2-Tier Brevo Contact Header */}
       <div className="vet-profile-header">
         <div className="vet-profile-identity">
           <button
@@ -501,34 +500,6 @@ export const PatientProfilePage: React.FC<{
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Unified Brevo Tab + Quick-Action Bar */}
-      <div className="vet-profile-top-bar">
-        <UnderlineTabs
-          activeId={activeTab}
-          onChange={(id) => {
-            setActiveTab(id);
-            setCustomTabStatus(null);
-          }}
-          tabs={[
-            { id: 'overview', label: 'Přehled' },
-            { id: 'history', label: 'Historie', count: timelineItems.length },
-            { id: 'notes', label: 'Poznámky' },
-            ...customTabsDraft.map((t) => ({ id: t.id, label: t.title || 'Bez názvu' })),
-          ]}
-          trailing={
-            <button
-              type="button"
-              className="vet-tab-add-btn"
-              onClick={() => setCreatingTab(true)}
-              title="Přidat vlastní záložku"
-            >
-              <Plus size={14} />
-              <span>Přidat</span>
-            </button>
-          }
-        />
 
         <div className="vet-profile-actions-bar no-print">
           <button
@@ -583,6 +554,34 @@ export const PatientProfilePage: React.FC<{
         </div>
       </div>
 
+      {/* Full-width UnderlineTabs Row */}
+      <div className="vet-profile-tabs-row">
+        <UnderlineTabs
+          activeId={activeTab}
+          onChange={(id) => {
+            setActiveTab(id);
+            setCustomTabStatus(null);
+          }}
+          tabs={[
+            { id: 'overview', label: 'Přehled' },
+            { id: 'history', label: 'Historie', count: timelineItems.length },
+            { id: 'notes', label: 'Poznámky' },
+            ...customTabsDraft.map((t) => ({ id: t.id, label: t.title || 'Bez názvu' })),
+          ]}
+          trailing={
+            <button
+              type="button"
+              className="vet-tab-add-btn"
+              onClick={() => setCreatingTab(true)}
+              title="Přidat vlastní záložku"
+            >
+              <Plus size={14} />
+              <span>Přidat</span>
+            </button>
+          }
+        />
+      </div>
+
       {creatingTab && (
         <div style={{ marginBottom: 20 }}>
           <Card title="Nová vlastní záložka">
@@ -620,25 +619,52 @@ export const PatientProfilePage: React.FC<{
         </div>
       )}
 
-      {/* TAB 1: Overview — Authentic Brevo 3-Column Layout */}
-      {activeTab === 'overview' && (
-        <div className="vet-profile-grid">
-          {/* LEFT COLUMN: Status / Alerts + Collapsible Attributes */}
-          <div className="vet-profile-col">
-            <Card
-              tone={patient.clinicalAlerts.length > 0 ? 'cream' : undefined}
-              title="Režim a upozornění"
-              action={
-                <button
-                  type="button"
-                  className="vet-rt-tool-btn"
-                  title="Přidat klinické upozornění"
-                  onClick={() => setAddingAlert((v) => !v)}
-                >
-                  <Plus size={15} />
-                </button>
-              }
-            >
+      {/* TAB 1: Overview — Customizable 2-Column Tinted Bento Board */}
+      {activeTab === 'overview' && (() => {
+        const patientOverviewBlocks: ProfileBlockDef[] = [
+          {
+            id: 'clinical_kpi',
+            title: 'Klinický přehled',
+            defaultWidth: 'full',
+            content: (
+              <div className="vet-kpi-strip">
+                <div className="vet-kpi-cell">
+                  <span className="vet-kpi-label">Návštěvy</span>
+                  <span className="vet-kpi-value tabular-nums">{visits.length}</span>
+                </div>
+                <div className="vet-kpi-cell">
+                  <span className="vet-kpi-label">Léčiva</span>
+                  <span className="vet-kpi-value tabular-nums">{prescriptionCount}</span>
+                </div>
+                <div className="vet-kpi-cell">
+                  <span className="vet-kpi-label">Termíny v kalendáři</span>
+                  <span className="vet-kpi-value tabular-nums">{patientEvents.length}</span>
+                </div>
+                <div className="vet-kpi-cell">
+                  <span className="vet-kpi-label">Poslední návštěva</span>
+                  <span className="vet-kpi-value tabular-nums" style={{ fontSize: 15 }}>
+                    {visits[0] ? formatDateCz(visits[0].visitDate) : '—'}
+                  </span>
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'alerts',
+            title: 'Režim a upozornění',
+            defaultWidth: 'half',
+            tone: patient.clinicalAlerts.length > 0 ? 'cream' : 'default',
+            headerAction: (
+              <button
+                type="button"
+                className="vet-rt-tool-btn"
+                title="Přidat klinické upozornění"
+                onClick={() => setAddingAlert((v) => !v)}
+              >
+                <Plus size={15} />
+              </button>
+            ),
+            content: (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {patient.isFoodProducing ? (
@@ -709,177 +735,157 @@ export const PatientProfilePage: React.FC<{
                   </form>
                 )}
               </div>
-            </Card>
-
-            <Card
-              title="Informace"
-              action={
-                <button
-                  type="button"
-                  className="vet-rt-tool-btn"
-                  onClick={() => setInfoExpanded((v) => !v)}
-                  aria-label="Sbalit / rozbalit informace"
-                >
-                  {infoExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                </button>
-              }
-            >
-              {infoExpanded && (
-                <div className="vet-attr-list">
-                  <div className="vet-attr-row">
-                    <span className="vet-attr-label">Interní UID</span>
-                    <span className="vet-attr-value tabular-nums">{patient.uid}</span>
-                  </div>
-                  <div className="vet-attr-row">
-                    <span className="vet-attr-label">Druh</span>
-                    <span className="vet-attr-value">{patient.speciesName}</span>
-                  </div>
-                  <div className="vet-attr-row">
-                    <span className="vet-attr-label">Plemeno / varianta</span>
-                    <span className="vet-attr-value">{patient.breed || 'Neuvedeno'}</span>
-                  </div>
-                  <div className="vet-attr-row">
-                    <span className="vet-attr-label">Latinský název</span>
-                    <span className="vet-attr-value">{patient.latinName || '—'}</span>
-                  </div>
-                  <div className="vet-attr-row">
-                    <span className="vet-attr-label">Čeleď / ITIS TSN</span>
-                    <span className="vet-attr-value tabular-nums">
-                      {patient.familyName ?? '—'} ({patient.itisTsn ?? '—'})
-                    </span>
-                  </div>
-                  <div className="vet-attr-row">
-                    <span className="vet-attr-label">Externí identifikátory</span>
-                    <span className="vet-attr-value">
-                      {patient.externalIds.length > 0
-                        ? patient.externalIds
-                            .map((e) => `${formatExternalIdType(e.type)}: ${e.value}`)
-                            .join(', ')
-                        : 'Bez čipu / známky'}
-                    </span>
-                  </div>
-                  {patient.isGroup && (
-                    <div className="vet-attr-row">
-                      <span className="vet-attr-label">Skupinová karta</span>
-                      <span className="vet-attr-value">{patient.animalCount} ks</span>
-                    </div>
-                  )}
-                  {patient.wildlifeOriginNote && (
-                    <div className="vet-attr-row">
-                      <span className="vet-attr-label">Místo nálezu</span>
-                      <span className="vet-attr-value">
-                        {applyCzechTypography(patient.wildlifeOriginNote)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </Card>
-          </div>
-
-          {/* CENTER COLUMN: Clinical KPIs + Recent Timeline */}
-          <div className="vet-profile-col">
-            <Card title="Klinický přehled">
-              <div className="vet-kpi-strip">
-                <div className="vet-kpi-cell">
-                  <span className="vet-kpi-label">Návštěvy</span>
-                  <span className="vet-kpi-value tabular-nums">{visits.length}</span>
-                </div>
-                <div className="vet-kpi-cell">
-                  <span className="vet-kpi-label">Léčiva</span>
-                  <span className="vet-kpi-value tabular-nums">{prescriptionCount}</span>
-                </div>
-                <div className="vet-kpi-cell">
-                  <span className="vet-kpi-label">Termíny v kalendáři</span>
-                  <span className="vet-kpi-value tabular-nums">{patientEvents.length}</span>
-                </div>
-                <div className="vet-kpi-cell">
-                  <span className="vet-kpi-label">Poslední návštěva</span>
-                  <span className="vet-kpi-value tabular-nums" style={{ fontSize: 15 }}>
-                    {visits[0] ? formatDateCz(visits[0].visitDate) : '—'}
-                  </span>
-                </div>
+            ),
+          },
+          {
+            id: 'owner',
+            title: 'Majitel / chovatel',
+            defaultWidth: 'half',
+            content: owner ? (
+              <button
+                type="button"
+                className="vet-assoc-item"
+                onClick={() => onOpenClient(owner)}
+              >
+                <strong style={{ fontSize: 14.5, color: 'var(--vet-iris)' }}>
+                  {owner.displayName}
+                </strong>
+                <span style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+                  {owner.phone}
+                  {owner.billingAddress.city ? ` · ${owner.billingAddress.city}` : ''}
+                </span>
+                <span style={{ fontSize: 12.5, color: 'var(--vet-iris)', marginTop: 4 }}>
+                  Otevřít profil majitele →
+                </span>
+              </button>
+            ) : (
+              <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                Majitel nenalezen.
               </div>
-            </Card>
-
-            <Card
-              title="Nedávná historie"
-              action={
-                <Button
-                  type="button"
-                  variant="tertiary"
-                  size="sm"
-                  onClick={() => setActiveTab('history')}
-                >
-                  Celá historie ({timelineItems.length})
-                </Button>
-              }
-            >
-              {loadingVisits ? (
-                <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                  Načítám historii…
+            ),
+          },
+          {
+            id: 'history',
+            title: 'Nedávná historie',
+            defaultWidth: 'half',
+            headerAction: (
+              <Button
+                type="button"
+                variant="tertiary"
+                size="sm"
+                onClick={() => setActiveTab('history')}
+              >
+                Celá historie ({timelineItems.length})
+              </Button>
+            ),
+            content: loadingVisits ? (
+              <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                Načítám historii…
+              </div>
+            ) : timelineItems.length === 0 ? (
+              <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                Zatím nejsou evidovány žádné návštěvy ani události.
+              </div>
+            ) : (
+              <div className="vet-timeline">
+                {timelineItems.slice(0, 6).map(renderTimelineCard)}
+              </div>
+            ),
+          },
+          {
+            id: 'info',
+            title: 'Informace o pacientovi',
+            defaultWidth: 'half',
+            content: (
+              <div className="vet-attr-list">
+                <div className="vet-attr-row">
+                  <span className="vet-attr-label">Interní UID</span>
+                  <span className="vet-attr-value tabular-nums">{patient.uid}</span>
                 </div>
-              ) : timelineItems.length === 0 ? (
-                <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                  Zatím nejsou evidovány žádné návštěvy ani události.
+                <div className="vet-attr-row">
+                  <span className="vet-attr-label">Druh</span>
+                  <span className="vet-attr-value">{patient.speciesName}</span>
                 </div>
-              ) : (
-                <div className="vet-timeline">
-                  {timelineItems.slice(0, 6).map(renderTimelineCard)}
+                <div className="vet-attr-row">
+                  <span className="vet-attr-label">Plemeno / varianta</span>
+                  <span className="vet-attr-value">{patient.breed || 'Neuvedeno'}</span>
                 </div>
-              )}
-            </Card>
-          </div>
-
-          {/* RIGHT COLUMN: Associated Owner + QR Card + Owner History */}
-          <div className="vet-profile-col vet-profile-col-right">
-            <Card title="Majitel / chovatel">
-              {owner ? (
-                <button
-                  type="button"
-                  className="vet-assoc-item"
-                  onClick={() => onOpenClient(owner)}
-                >
-                  <strong style={{ fontSize: 14.5, color: 'var(--vet-iris)' }}>
-                    {owner.displayName}
-                  </strong>
-                  <span style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                    {owner.phone}
-                    {owner.billingAddress.city ? ` · ${owner.billingAddress.city}` : ''}
+                <div className="vet-attr-row">
+                  <span className="vet-attr-label">Latinský název</span>
+                  <span className="vet-attr-value">{patient.latinName || '—'}</span>
+                </div>
+                <div className="vet-attr-row">
+                  <span className="vet-attr-label">Čeleď / ITIS TSN</span>
+                  <span className="vet-attr-value tabular-nums">
+                    {patient.familyName ?? '—'} ({patient.itisTsn ?? '—'})
                   </span>
-                  <span style={{ fontSize: 12.5, color: 'var(--vet-iris)', marginTop: 4 }}>
-                    Otevřít profil majitele →
-                  </span>
-                </button>
-              ) : (
-                <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                  Majitel nenalezen.
                 </div>
-              )}
-            </Card>
-
-            <PatientQrCard patient={patient} ownerName={owner?.displayName} />
-
-            {patient.ownerHistory.length > 0 && (
-              <Card title="Historie majitelů">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
-                  {patient.ownerHistory.map((h, idx) => (
-                    <div
-                      key={`${h.clientId}-${idx}`}
-                      style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}
-                    >
-                      <strong>{h.clientName}</strong>
-                      <span style={{ color: 'var(--vet-text-muted)' }}>
-                        od {formatDateCz(h.fromDate)}
-                      </span>
+                <div className="vet-attr-row">
+                  <span className="vet-attr-label">Externí identifikátory</span>
+                  <span className="vet-attr-value">
+                    {patient.externalIds.length > 0
+                      ? patient.externalIds
+                          .map((e) => `${formatExternalIdType(e.type)}: ${e.value}`)
+                          .join(', ')
+                      : 'Bez čipu / známky'}
+                  </span>
+                </div>
+                {patient.isGroup && (
+                  <div className="vet-attr-row">
+                    <span className="vet-attr-label">Skupinová karta</span>
+                    <span className="vet-attr-value">{patient.animalCount} ks</span>
+                  </div>
+                )}
+                {patient.wildlifeOriginNote && (
+                  <div className="vet-attr-row">
+                    <span className="vet-attr-label">Místo nálezu</span>
+                    <span className="vet-attr-value">
+                      {applyCzechTypography(patient.wildlifeOriginNote)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            id: 'qr',
+            title: 'QR karta pacienta',
+            defaultWidth: 'half',
+            content: <PatientQrCard patient={patient} ownerName={owner?.displayName} frameless />,
+          },
+          ...(patient.ownerHistory.length > 0
+            ? [
+                {
+                  id: 'owner_history',
+                  title: 'Historie majitelů',
+                  defaultWidth: 'half' as const,
+                  content: (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
+                      {patient.ownerHistory.map((h, idx) => (
+                        <div
+                          key={`${h.clientId}-${idx}`}
+                          style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}
+                        >
+                          <strong>{h.clientName}</strong>
+                          <span style={{ color: 'var(--vet-text-muted)' }}>
+                            od {formatDateCz(h.fromDate)}
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </Card>
-            )}
-          </div>
-        </div>
-      )}
+                  ),
+                },
+              ]
+            : []),
+        ];
+
+        return (
+          <ProfileBlockBoard
+            storageKey="vet360:layout:patient-overview"
+            blocks={patientOverviewBlocks}
+          />
+        );
+      })()}
 
       {/* TAB 2: History — Brevo Full-Width Filterable Activity Stream */}
       {activeTab === 'history' && (
