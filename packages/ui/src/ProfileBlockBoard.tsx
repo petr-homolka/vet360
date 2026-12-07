@@ -17,10 +17,25 @@ export interface ProfileBlockDef {
   content: React.ReactNode;
 }
 
+export interface BentoItemRectInput {
+  id: string;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  span: number;
+}
+
+export interface BentoDropResult {
+  nextOrder: string[];
+  nextColStart: number | undefined;
+}
+
 interface StoredBoardLayout {
   order?: string[];
   widths?: Record<string, string>;
   hiddenIds?: string[];
+  colStarts?: Record<string, number>;
 }
 
 const WIDTH_OPTIONS: Array<{ id: ProfileBlockWidth; label: string; title: string }> = [
@@ -38,6 +53,28 @@ function normalizeWidth(val: unknown): ProfileBlockWidth | null {
   return null;
 }
 
+export function widthToSpan(w: ProfileBlockWidth): number {
+  if (w === 'q1') return 1;
+  if (w === 'q2') return 2;
+  if (w === 'q3') return 3;
+  return 4;
+}
+
+function clampNum(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function sanitizeColStarts(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const clean: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 4) {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
 function loadStoredLayout(storageKey: string): StoredBoardLayout {
   if (typeof window === 'undefined') return {};
   try {
@@ -52,6 +89,191 @@ function loadStoredLayout(storageKey: string): StoredBoardLayout {
 
 function getDefaultHiddenSet(blocks: ProfileBlockDef[]): string[] {
   return blocks.filter((b) => b.defaultHidden).map((b) => b.id);
+}
+
+/**
+ * Computes the next visual order and optional CSS grid column-start for a dragged Bento card,
+ * supporting drops onto empty grid tracks (including the rightmost 4th column).
+ */
+export function computeBentoDropTarget(params: {
+  currentOrder: string[];
+  dragId: string;
+  dragSpan: number;
+  pointerX: number;
+  pointerY: number;
+  gridRect: { left: number; width: number };
+  itemRects: BentoItemRectInput[];
+  columns: number;
+  currentColStart?: number;
+}): BentoDropResult {
+  const {
+    currentOrder,
+    dragId,
+    dragSpan,
+    pointerX,
+    pointerY,
+    gridRect,
+    itemRects,
+    columns,
+    currentColStart,
+  } = params;
+
+  if (gridRect.width <= 0 || columns <= 0 || itemRects.length === 0) {
+    return { nextOrder: currentOrder, nextColStart: currentColStart };
+  }
+
+  const clampedSpan = clampNum(dragSpan, 1, columns);
+  const colStep = gridRect.width / columns;
+  const hoverCol = clampNum(Math.floor((pointerX - gridRect.left) / colStep) + 1, 1, columns);
+  const clampedHoverStart = clampNum(hoverCol, 1, Math.max(1, columns - clampedSpan + 1));
+
+  type EnrichedItem = BentoItemRectInput & {
+    colStart: number;
+    colEnd: number;
+  };
+
+  const enriched: EnrichedItem[] = itemRects.map((item) => {
+    const span = clampNum(item.span, 1, columns);
+    const colStart = clampNum(
+      Math.round((item.left - gridRect.left) / colStep) + 1,
+      1,
+      Math.max(1, columns - span + 1)
+    );
+    const colEnd = clampNum(colStart + span - 1, colStart, columns);
+    return { ...item, span, colStart, colEnd };
+  });
+
+  enriched.sort((a, b) => (Math.abs(a.top - b.top) <= 18 ? a.left - b.left : a.top - b.top));
+
+  interface VisualRow {
+    top: number;
+    bottom: number;
+    items: EnrichedItem[];
+  }
+
+  const rows: VisualRow[] = [];
+  for (const item of enriched) {
+    const last = rows[rows.length - 1];
+    if (!last || Math.abs(item.top - last.top) > 18) {
+      rows.push({ top: item.top, bottom: item.bottom, items: [item] });
+    } else {
+      last.items.push(item);
+      last.bottom = Math.max(last.bottom, item.bottom);
+    }
+  }
+
+  for (const row of rows) {
+    row.items.sort((a, b) => a.left - b.left);
+  }
+
+  const othersOrder = currentOrder.filter((id) => id !== dragId);
+
+  if (pointerY < rows[0].top - 9) {
+    return {
+      nextOrder: [dragId, ...othersOrder],
+      nextColStart: columns === 4 && clampedHoverStart > 1 ? clampedHoverStart : undefined,
+    };
+  }
+
+  if (pointerY > rows[rows.length - 1].bottom + 9) {
+    return {
+      nextOrder: [...othersOrder, dragId],
+      nextColStart: columns === 4 && clampedHoverStart > 1 ? clampedHoverStart : undefined,
+    };
+  }
+
+  let targetRowIndex = rows.findIndex(
+    (row) => pointerY >= row.top - 9 && pointerY <= row.bottom + 9
+  );
+  if (targetRowIndex === -1) {
+    let bestDist = Infinity;
+    rows.forEach((row, idx) => {
+      const dist = Math.min(Math.abs(pointerY - row.top), Math.abs(pointerY - row.bottom));
+      if (dist < bestDist) {
+        bestDist = dist;
+        targetRowIndex = idx;
+      }
+    });
+  }
+  if (targetRowIndex === -1) targetRowIndex = 0;
+
+  const targetRow = rows[targetRowIndex];
+  const stationaryInRow = targetRow.items.filter((it) => it.id !== dragId);
+  const dragInSameRow = targetRow.items.find((it) => it.id === dragId);
+
+  if (stationaryInRow.length === 0) {
+    return {
+      nextOrder: currentOrder,
+      nextColStart: columns === 4 && clampedHoverStart > 1 ? clampedHoverStart : undefined,
+    };
+  }
+
+  let beforeItem: EnrichedItem | undefined;
+  let afterItem: EnrichedItem | undefined;
+
+  for (const item of stationaryInRow) {
+    const centerX = (item.left + item.right) / 2;
+    const deadzone = (item.right - item.left) * 0.1;
+    let goBefore: boolean;
+    if (pointerX < centerX - deadzone) {
+      goBefore = true;
+    } else if (pointerX > centerX + deadzone) {
+      goBefore = false;
+    } else if (dragInSameRow) {
+      goBefore = dragInSameRow.left < item.left;
+    } else {
+      goBefore = pointerX < centerX;
+    }
+
+    if (goBefore) {
+      beforeItem = item;
+      break;
+    } else {
+      afterItem = item;
+    }
+  }
+
+  let insertIdx: number;
+  if (beforeItem) {
+    const idx = othersOrder.indexOf(beforeItem.id);
+    insertIdx = idx === -1 ? othersOrder.length : idx;
+  } else if (afterItem) {
+    const idx = othersOrder.indexOf(afterItem.id);
+    insertIdx = idx === -1 ? othersOrder.length : idx + 1;
+  } else {
+    insertIdx = othersOrder.length;
+  }
+
+  const nextOrder = [...othersOrder];
+  nextOrder.splice(insertIdx, 0, dragId);
+
+  let nextColStart: number | undefined;
+  if (columns === 4) {
+    if (beforeItem && !afterItem && targetRowIndex > 0) {
+      const prevRowItems = rows[targetRowIndex - 1].items.filter((it) => it.id !== dragId);
+      const prevRowMaxColEnd =
+        prevRowItems.length > 0 ? Math.max(...prevRowItems.map((it) => it.colEnd)) : 4;
+      if (4 - prevRowMaxColEnd >= clampedSpan) {
+        nextColStart = clampedHoverStart;
+      } else if (
+        clampedHoverStart > 1 &&
+        clampedHoverStart + clampedSpan - 1 < beforeItem.colStart
+      ) {
+        nextColStart = clampedHoverStart;
+      }
+    } else if (afterItem) {
+      const naturalCol = afterItem.colEnd + 1;
+      if (
+        naturalCol + clampedSpan - 1 <= columns &&
+        !beforeItem &&
+        clampedHoverStart > naturalCol
+      ) {
+        nextColStart = clampedHoverStart;
+      }
+    }
+  }
+
+  return { nextOrder, nextColStart };
 }
 
 interface DragOverlayGeometry {
@@ -85,6 +307,10 @@ export const ProfileBlockBoard: React.FC<{
     return clean;
   });
 
+  const [colStarts, setColStarts] = useState<Record<string, number>>(() =>
+    sanitizeColStarts(loadStoredLayout(storageKey).colStarts)
+  );
+
   const [hiddenIds, setHiddenIds] = useState<string[]>(() => {
     const stored = loadStoredLayout(storageKey);
     if (Array.isArray(stored.hiddenIds)) return stored.hiddenIds;
@@ -94,7 +320,6 @@ export const ProfileBlockBoard: React.FC<{
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerWrapRef = useRef<HTMLDivElement | null>(null);
 
-  // Close picker popover on outside click / Escape
   useEffect(() => {
     if (!pickerOpen) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -125,20 +350,26 @@ export const ProfileBlockBoard: React.FC<{
       }
     }
     setWidths(clean);
+    setColStarts(sanitizeColStarts(stored.colStarts));
     setHiddenIds(
       Array.isArray(stored.hiddenIds) ? stored.hiddenIds : getDefaultHiddenSet(blocks)
     );
     setPickerOpen(false);
   }, [storageKey]);
 
-  // Persist order + widths + hiddenIds
+  // Persist order + widths + hiddenIds + colStarts
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const hiddenMatchesDefault =
       hiddenIds.length === defaultHiddenIds.length &&
       hiddenIds.every((id) => defaultHiddenIds.includes(id));
 
-    if (!savedOrder && Object.keys(widths).length === 0 && hiddenMatchesDefault) {
+    if (
+      !savedOrder &&
+      Object.keys(widths).length === 0 &&
+      Object.keys(colStarts).length === 0 &&
+      hiddenMatchesDefault
+    ) {
       window.localStorage.removeItem(storageKey);
       return;
     }
@@ -147,14 +378,18 @@ export const ProfileBlockBoard: React.FC<{
       JSON.stringify({
         order: savedOrder ?? undefined,
         widths,
+        colStarts: Object.keys(colStarts).length > 0 ? colStarts : undefined,
         hiddenIds,
       })
     );
-  }, [defaultHiddenIds, hiddenIds, savedOrder, storageKey, widths]);
+  }, [colStarts, defaultHiddenIds, hiddenIds, savedOrder, storageKey, widths]);
 
   const [dragOverlay, setDragOverlay] = useState<DragOverlayGeometry | null>(null);
   const [previewOrder, setPreviewOrder] = useState<string[] | null>(null);
+  const [previewColStarts, setPreviewColStarts] = useState<Record<string, number> | null>(null);
 
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const placeholderRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
   const prevRectsRef = useRef<Map<string, { left: number; top: number }>>(new Map());
   const pendingOverlayPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -169,10 +404,13 @@ export const ProfileBlockBoard: React.FC<{
     width: number;
     height: number;
     spanClass: string;
+    dragSpan: number;
     started: boolean;
     lastSwapAt: number;
     initialOrder: string[];
     currentOrder: string[];
+    initialColStarts: Record<string, number>;
+    currentColStarts: Record<string, number>;
   } | null>(null);
 
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds]);
@@ -181,6 +419,18 @@ export const ProfileBlockBoard: React.FC<{
     () => blocks.filter((b) => !hiddenSet.has(b.id)),
     [blocks, hiddenSet]
   );
+
+  const blockSpanMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of blocks) {
+      map.set(b.id, widthToSpan(widths[b.id] ?? b.defaultWidth));
+    }
+    return map;
+  }, [blocks, widths]);
+  const blockSpanMapRef = useRef(blockSpanMap);
+  blockSpanMapRef.current = blockSpanMap;
+
+  const effectiveColStarts = previewColStarts ?? colStarts;
 
   const orderedVisibleBlocks = useMemo(() => {
     const baseOrder = previewOrder ?? savedOrder;
@@ -240,7 +490,7 @@ export const ProfileBlockBoard: React.FC<{
       }
     }
     prevRectsRef.current = new Map();
-  }, [orderedVisibleBlocks, widths, dragOverlay]);
+  }, [orderedVisibleBlocks, widths, effectiveColStarts, dragOverlay]);
 
   useEffect(() => {
     const applyFloatingTransform = () => {
@@ -251,6 +501,21 @@ export const ProfileBlockBoard: React.FC<{
       const floatingEl = cardRefs.current.get(drag.id);
       if (!floatingEl) return;
       floatingEl.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) scale(1.012)`;
+    };
+
+    const getGridColumnsCount = (gridEl: HTMLDivElement): number => {
+      if (typeof window !== 'undefined') {
+        const computed = window.getComputedStyle(gridEl).gridTemplateColumns.trim();
+        if (computed && computed !== 'none') {
+          const trackCount = computed.split(/\s+/).length;
+          if (trackCount === 1 || trackCount === 2 || trackCount === 4) {
+            return trackCount;
+          }
+        }
+        if (window.innerWidth <= 720) return 1;
+        if (window.innerWidth <= 1180) return 2;
+      }
+      return 4;
     };
 
     const handlePointerMove = (e: PointerEvent) => {
@@ -280,10 +545,10 @@ export const ProfileBlockBoard: React.FC<{
           spanClass: drag.spanClass,
         });
         setPreviewOrder(drag.currentOrder);
+        setPreviewColStarts(drag.currentColStarts);
         return;
       }
 
-      // Smooth 60 FPS GPU-accelerated transform update outside React render cycle
       pendingOverlayPosRef.current = {
         x: e.clientX - drag.offsetX,
         y: e.clientY - drag.offsetY,
@@ -292,42 +557,65 @@ export const ProfileBlockBoard: React.FC<{
         rafIdRef.current = requestAnimationFrame(applyFloatingTransform);
       }
 
-      // 180ms cooldown + 15% inner core hysteresis to completely prevent swap jitter
       const now = performance.now();
-      if (now - drag.lastSwapAt < 180) return;
+      if (now - drag.lastSwapAt < 160) return;
 
-      const activeIdx = drag.currentOrder.indexOf(drag.id);
-      if (activeIdx === -1) return;
+      const gridEl = gridRef.current;
+      if (!gridEl) return;
+      const gridRect = gridEl.getBoundingClientRect();
+      const columns = getGridColumnsCount(gridEl);
 
-      let hoveredId: string | null = null;
-      for (const candidateId of drag.currentOrder) {
-        if (candidateId === drag.id) continue;
-        const el = cardRefs.current.get(candidateId);
+      const itemRects: BentoItemRectInput[] = [];
+      for (const id of drag.currentOrder) {
+        const el = id === drag.id ? placeholderRef.current : cardRefs.current.get(id);
         if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        const padX = Math.min(28, rect.width * 0.15);
-        const padY = Math.min(24, rect.height * 0.15);
-        if (
-          e.clientX >= rect.left + padX &&
-          e.clientX <= rect.right - padX &&
-          e.clientY >= rect.top + padY &&
-          e.clientY <= rect.bottom - padY
-        ) {
-          hoveredId = candidateId;
-          break;
-        }
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        itemRects.push({
+          id,
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          span: blockSpanMapRef.current.get(id) ?? 2,
+        });
       }
 
-      if (hoveredId) {
-        const targetIdx = drag.currentOrder.indexOf(hoveredId);
-        if (targetIdx !== -1 && targetIdx !== activeIdx) {
-          snapshotRects(drag.id);
-          const updated = [...drag.currentOrder];
-          const [moved] = updated.splice(activeIdx, 1);
-          updated.splice(targetIdx, 0, moved);
-          drag.currentOrder = updated;
-          drag.lastSwapAt = now;
-          setPreviewOrder(updated);
+      if (itemRects.length === 0) return;
+
+      const { nextOrder, nextColStart } = computeBentoDropTarget({
+        currentOrder: drag.currentOrder,
+        dragId: drag.id,
+        dragSpan: drag.dragSpan,
+        pointerX: e.clientX,
+        pointerY: e.clientY,
+        gridRect: { left: gridRect.left, width: gridRect.width },
+        itemRects,
+        columns,
+        currentColStart: drag.currentColStarts[drag.id],
+      });
+
+      const orderChanged =
+        nextOrder.length !== drag.currentOrder.length ||
+        nextOrder.some((id, idx) => id !== drag.currentOrder[idx]);
+      const colStartChanged = drag.currentColStarts[drag.id] !== nextColStart;
+
+      if (orderChanged || colStartChanged) {
+        snapshotRects(drag.id);
+        drag.lastSwapAt = now;
+        if (orderChanged) {
+          drag.currentOrder = nextOrder;
+          setPreviewOrder(nextOrder);
+        }
+        if (colStartChanged) {
+          const updatedColStarts = { ...drag.currentColStarts };
+          if (nextColStart === undefined) {
+            delete updatedColStarts[drag.id];
+          } else {
+            updatedColStarts[drag.id] = nextColStart;
+          }
+          drag.currentColStarts = updatedColStarts;
+          setPreviewColStarts(updatedColStarts);
         }
       }
     };
@@ -340,24 +628,40 @@ export const ProfileBlockBoard: React.FC<{
         rafIdRef.current = null;
       }
       if (drag.started) {
-        // Snapshot every card INCLUDING the floating overlay so it smoothly glides into its dropped slot
         snapshotRects(null);
       }
-      const changed =
+      const orderChanged =
         drag.started &&
-        drag.currentOrder.some((id, idx) => id !== drag.initialOrder[idx]);
+        (drag.currentOrder.length !== drag.initialOrder.length ||
+          drag.currentOrder.some((id, idx) => id !== drag.initialOrder[idx]));
+
+      const allColKeys = new Set([
+        ...Object.keys(drag.initialColStarts),
+        ...Object.keys(drag.currentColStarts),
+      ]);
+      const colStartsChanged =
+        drag.started &&
+        Array.from(allColKeys).some(
+          (k) => drag.initialColStarts[k] !== drag.currentColStarts[k]
+        );
+
       const finalOrder = drag.currentOrder;
+      const finalColStarts = drag.currentColStarts;
       dragStateRef.current = null;
       pendingOverlayPosRef.current = null;
       setDragOverlay(null);
       setPreviewOrder(null);
-      if (changed) {
+      setPreviewColStarts(null);
+
+      if (orderChanged) {
         setSavedOrder((prevSaved) => {
-          // Preserve hidden IDs ordering gracefully
           const visibleSet = new Set(finalOrder);
           const remaining = (prevSaved ?? []).filter((id) => !visibleSet.has(id));
           return [...finalOrder, ...remaining];
         });
+      }
+      if (colStartsChanged) {
+        setColStarts(finalColStarts);
       }
     };
 
@@ -382,7 +686,8 @@ export const ProfileBlockBoard: React.FC<{
   const startCardDrag = (
     e: React.PointerEvent<HTMLElement>,
     blockId: string,
-    spanClass: string
+    spanClass: string,
+    dragSpan: number
   ) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement | null;
@@ -403,10 +708,13 @@ export const ProfileBlockBoard: React.FC<{
       width: rect?.width ?? 320,
       height: rect?.height ?? 180,
       spanClass,
+      dragSpan,
       started: fromGrip,
       lastSwapAt: 0,
       initialOrder: currentIds,
       currentOrder: currentIds,
+      initialColStarts: colStarts,
+      currentColStarts: colStarts,
     };
 
     if (fromGrip && rect) {
@@ -420,12 +728,29 @@ export const ProfileBlockBoard: React.FC<{
         spanClass,
       });
       setPreviewOrder(currentIds);
+      setPreviewColStarts(colStarts);
     }
   };
 
   const handleSetWidth = (blockId: string, nextWidth: ProfileBlockWidth) => {
     snapshotRects(null);
     setWidths((prev) => ({ ...prev, [blockId]: nextWidth }));
+    setColStarts((prev) => {
+      const existing = prev[blockId];
+      if (existing === undefined) return prev;
+      const nextSpan = widthToSpan(nextWidth);
+      const next = { ...prev };
+      if (nextSpan === 4) {
+        delete next[blockId];
+        return next;
+      }
+      const maxStart = 5 - nextSpan;
+      if (existing > maxStart) {
+        if (maxStart <= 1) delete next[blockId];
+        else next[blockId] = maxStart;
+      }
+      return next;
+    });
   };
 
   const toggleBlockVisibility = (blockId: string) => {
@@ -444,6 +769,7 @@ export const ProfileBlockBoard: React.FC<{
 
   const isCustomized =
     hiddenDiffersFromDefault ||
+    Object.keys(colStarts).length > 0 ||
     Boolean(
       savedOrder &&
         orderedVisibleBlocks.some((b, idx) => b.id !== defaultVisibleIds[idx])
@@ -454,6 +780,7 @@ export const ProfileBlockBoard: React.FC<{
     snapshotRects(null);
     setSavedOrder(null);
     setWidths({});
+    setColStarts({});
     setHiddenIds(defaultHiddenIds);
     setPickerOpen(false);
   };
@@ -557,21 +884,33 @@ export const ProfileBlockBoard: React.FC<{
       </div>
 
       <div
+        ref={gridRef}
         className="vet-bento-grid"
         style={{ userSelect: dragOverlay ? 'none' : undefined }}
       >
         {orderedVisibleBlocks.map((block) => {
           const effectiveWidth = widths[block.id] ?? block.defaultWidth;
           const spanClass = getSpanClass(effectiveWidth);
+          const dragSpan = widthToSpan(effectiveWidth);
+          const effectiveColStart = effectiveColStarts[block.id];
           const isFloating = dragOverlay?.id === block.id;
           const overlayPos = isFloating ? pendingOverlayPosRef.current : null;
+
+          const colStartStyle =
+            effectiveColStart !== undefined
+              ? ({ '--vet-col-start': String(effectiveColStart) } as React.CSSProperties)
+              : undefined;
 
           return (
             <React.Fragment key={block.id}>
               {isFloating && (
                 <div
+                  ref={placeholderRef}
                   className={`vet-bento-placeholder ${spanClass}`}
-                  style={{ height: dragOverlay.height }}
+                  style={{
+                    height: dragOverlay.height,
+                    ...(colStartStyle ?? {}),
+                  }}
                   aria-hidden="true"
                 />
               )}
@@ -594,12 +933,12 @@ export const ProfileBlockBoard: React.FC<{
                           overlayPos?.y ?? dragOverlay.initialTop
                         }px, 0) scale(1.012)`,
                       }
-                    : undefined
+                    : colStartStyle
                 }
               >
                 <div
                   className="vet-bento-card-header"
-                  onPointerDown={(e) => startCardDrag(e, block.id, spanClass)}
+                  onPointerDown={(e) => startCardDrag(e, block.id, spanClass, dragSpan)}
                 >
                   <div
                     className="vet-bento-drag-handle"
