@@ -162,6 +162,11 @@ CREATE TABLE IF NOT EXISTS catalog_items (
   unit TEXT NOT NULL,
   unit_price_net REAL NOT NULL,
   vat_rate INTEGER NOT NULL DEFAULT 21,
+  purchase_price_net REAL,
+  pricing_mode TEXT NOT NULL DEFAULT 'fixed',
+  margin_pct REAL,
+  supplier_name TEXT,
+  notes TEXT,
   uskvbl_preparation_id TEXT,
   uskvbl_registration_number TEXT,
   issue_class_name TEXT,
@@ -174,6 +179,26 @@ CREATE TABLE IF NOT EXISTS catalog_items (
 );
 
 CREATE INDEX IF NOT EXISTS idx_catalog_practice ON catalog_items(practice_id);
+
+CREATE TABLE IF NOT EXISTS catalog_price_history (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL,
+  catalog_item_id TEXT NOT NULL,
+  price_kind TEXT NOT NULL,
+  effective_date TEXT NOT NULL,
+  unit_price_net REAL NOT NULL,
+  quantity REAL,
+  supplier_name TEXT,
+  document_ref TEXT,
+  batch_number TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (practice_id) REFERENCES practices(id),
+  FOREIGN KEY (catalog_item_id) REFERENCES catalog_items(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cat_price_hist_item_date
+  ON catalog_price_history(practice_id, catalog_item_id, price_kind, effective_date DESC);
 
 CREATE TABLE IF NOT EXISTS calendar_events (
   id TEXT PRIMARY KEY,

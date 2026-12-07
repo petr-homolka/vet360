@@ -19,7 +19,6 @@ import {
   applyCzechTypography,
   CATEGORY_LABELS,
   CATEGORY_SHORT_LABELS,
-  formatCzk,
   getSpeciesByCategory,
   type CalendarEvent,
   type CatalogItem,
@@ -52,7 +51,6 @@ import {
   DictationProvider,
   Field,
   formatCalendarLayer,
-  formatCatalogItemType,
   formatClientType,
   formatPluralCz,
   formatPriority,
@@ -64,13 +62,13 @@ import {
   SlideoutDrawer,
   StatCard,
   Switch,
-  TableToolbar,
   Textarea,
   UnderlineTabs,
   ViewModeSwitcher,
   type NavItem,
   type VetTheme,
 } from '@vet360/ui';
+import { CatalogWorkspace } from './CatalogWorkspace.js';
 import { ClientFormDrawer } from './ClientFormDrawer.js';
 import { ClientProfilePage } from './ClientProfilePage.js';
 import { PatientProfilePage } from './PatientProfilePage.js';
@@ -122,11 +120,6 @@ export const App: React.FC = () => {
   const [clientTypeFilter, setClientTypeFilter] = useState<'ALL' | ClientType>('ALL');
   const [patientSearch, setPatientSearch] = useState('');
   const [patientCategoryFilter, setPatientCategoryFilter] = useState<'ALL' | PatientCategory>('ALL');
-  const [catalogTab, setCatalogTab] = useState<'practice' | 'uskvbl'>('practice');
-  const [catalogSearch, setCatalogSearch] = useState('');
-
-  const [uskvblQuery, setUskvblQuery] = useState('');
-  const [uskvblResults, setUskvblResults] = useState<any[]>([]);
   const [clientDrawerOpen, setClientDrawerOpen] = useState(false);
   const [patientDrawerOpen, setPatientDrawerOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -200,14 +193,6 @@ export const App: React.FC = () => {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
-  };
-
-  const handleSearchUskvbl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await api.get<{ preparations: any[] }>(
-      `/api/v1/uskvbl/search?q=${encodeURIComponent(uskvblQuery)}`
-    );
-    setUskvblResults(res.preparations);
   };
 
   const handleToggleModule = async (id: ModuleId) => {
@@ -363,12 +348,6 @@ export const App: React.FC = () => {
       p.speciesName.toLowerCase().includes(q) ||
       owner.includes(q)
     );
-  });
-
-  const filteredCatalog = catalog.filter((i) => {
-    if (!catalogSearch.trim()) return true;
-    const q = catalogSearch.toLowerCase();
-    return i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q);
   });
 
   return (
@@ -1141,111 +1120,11 @@ export const App: React.FC = () => {
       )}
 
       {tab === 'catalog' && (
-        <div>
-          <PageHeader
-            title="Ceník & Registr léčiv ÚSKVBL"
-            subtitle="Oddělený ceník výkonů, výjezdného a léčiv + lokální vyhledávání v českém registru ÚSKVBL."
-          />
-
-          <UnderlineTabs
-            activeId={catalogTab}
-            onChange={(id) => setCatalogTab(id as 'practice' | 'uskvbl')}
-            tabs={[
-              { id: 'practice', label: 'Ceník praxe', count: catalog.length },
-              { id: 'uskvbl', label: 'Registr léčiv ÚSKVBL (2 269 přípravků)' },
-            ]}
-          />
-
-          {catalogTab === 'practice' && (
-            <>
-              <TableToolbar
-                countText={`Položky ceníku: ${filteredCatalog.length}`}
-                searchValue={catalogSearch}
-                onSearchChange={setCatalogSearch}
-                searchPlaceholder="Hledat kód nebo název položky…"
-              />
-              <DataTable
-                rows={filteredCatalog}
-                rowKey={(i) => i.id}
-                columns={[
-                  { key: 'code', header: 'Kód', numeric: true, render: (i) => i.code },
-                  {
-                    key: 'name',
-                    header: 'Položka',
-                    render: (i) => <span style={{ fontWeight: 600 }}>{i.name}</span>,
-                  },
-                  {
-                    key: 'type',
-                    header: 'Skupina',
-                    render: (i) => <Badge>{formatCatalogItemType(i.itemType)}</Badge>,
-                  },
-                  {
-                    key: 'price',
-                    header: 'Cena bez DPH',
-                    numeric: true,
-                    render: (i) => formatCzk(i.unitPriceNet),
-                  },
-                  { key: 'vat', header: 'DPH', numeric: true, render: (i) => `${i.vatRate} %` },
-                ]}
-              />
-            </>
-          )}
-
-          {catalogTab === 'uskvbl' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <Card
-                title="Vyhledávání v českém registru ÚSKVBL"
-                subtitle="Hledejte podle názvu přípravku, účinné látky nebo registračního čísla."
-              >
-                <form onSubmit={handleSearchUskvbl} style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 280 }}>
-                    <Input
-                      placeholder="Např. Melox, Buscopan, Amox…"
-                      value={uskvblQuery}
-                      onChange={(e) => setUskvblQuery(e.target.value)}
-                    />
-                  </div>
-                  <Button type="submit">Hledat v ÚSKVBL</Button>
-                </form>
-              </Card>
-
-              <DataTable
-                rows={uskvblResults}
-                rowKey={(r) => r.preparationId}
-                emptyText="Zadejte název léku výše a klikněte na Hledat v ÚSKVBL."
-                columns={[
-                  {
-                    key: 'name',
-                    header: 'Přípravek ÚSKVBL',
-                    render: (r) => (
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{r.name}</div>
-                        <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                          {r.substances.join(', ')} · Reg: {r.registrationNumber ?? '—'}
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: 'species',
-                    header: 'Cílové druhy',
-                    render: (r) => r.targetSpecies.slice(0, 4).join(', ') || '—',
-                  },
-                  {
-                    key: 'status',
-                    header: 'Stav registrace',
-                    render: (r) =>
-                      r.cancelledInfo ? (
-                        <Badge tone="danger">{r.cancelledInfo}</Badge>
-                      ) : (
-                        <Badge tone="success">Aktivní v ÚSKVBL</Badge>
-                      ),
-                  },
-                ]}
-              />
-            </div>
-          )}
-        </div>
+        <CatalogWorkspace
+          api={api}
+          catalog={catalog}
+          onRefreshCore={loadData}
+        />
       )}
 
       {tab === 'settings' && (

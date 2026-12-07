@@ -67,6 +67,39 @@ export function openDatabase(dbPath: string): DatabaseSync {
   ensureClientCol('tags_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureClientCol('contacts_json', "TEXT NOT NULL DEFAULT '[]'");
 
+  const catalogCols = db.prepare('PRAGMA table_info(catalog_items)').all() as Array<{ name: string }>;
+  const ensureCatalogCol = (name: string, ddl: string) => {
+    if (!catalogCols.some((c) => c.name === name)) {
+      db.exec(`ALTER TABLE catalog_items ADD COLUMN ${name} ${ddl};`);
+    }
+  };
+  ensureCatalogCol('purchase_price_net', 'REAL');
+  ensureCatalogCol('pricing_mode', "TEXT NOT NULL DEFAULT 'fixed'");
+  ensureCatalogCol('margin_pct', 'REAL');
+  ensureCatalogCol('supplier_name', 'TEXT');
+  ensureCatalogCol('notes', 'TEXT');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS catalog_price_history (
+      id TEXT PRIMARY KEY,
+      practice_id TEXT NOT NULL,
+      catalog_item_id TEXT NOT NULL,
+      price_kind TEXT NOT NULL,
+      effective_date TEXT NOT NULL,
+      unit_price_net REAL NOT NULL,
+      quantity REAL,
+      supplier_name TEXT,
+      document_ref TEXT,
+      batch_number TEXT,
+      note TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (practice_id) REFERENCES practices(id),
+      FOREIGN KEY (catalog_item_id) REFERENCES catalog_items(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_cat_price_hist_item_date
+      ON catalog_price_history(practice_id, catalog_item_id, price_kind, effective_date DESC);
+  `);
+
   return db;
 }
 

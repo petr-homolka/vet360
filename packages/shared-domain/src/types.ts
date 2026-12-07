@@ -343,7 +343,27 @@ export type CatalogItemType =
   | 'VISIT_FEE'
   | 'PROCEDURE'
   | 'MATERIAL'
-  | 'MEDICATION';
+  | 'MEDICATION'
+  | 'OTHER';
+
+export type CatalogPricingMode = 'fixed' | 'markup_pct';
+
+export type CatalogPriceKind = 'purchase' | 'sale';
+
+export interface CatalogPriceHistoryEntry {
+  id: string;
+  practiceId: string;
+  catalogItemId: string;
+  priceKind: CatalogPriceKind;
+  effectiveDate: string;
+  unitPriceNet: number;
+  quantity?: number;
+  supplierName?: string;
+  documentRef?: string;
+  batchNumber?: string;
+  note?: string;
+  createdAt: string;
+}
 
 export type DispensingMode =
   | 'OTC_MAIL_OK'
@@ -359,6 +379,15 @@ export interface CatalogItem {
   unit: string;
   unitPriceNet: number;
   vatRate: 0 | 12 | 21;
+  purchasePriceNet?: number;
+  pricingMode?: CatalogPricingMode;
+  marginPct?: number;
+  supplierName?: string;
+  notes?: string;
+  effectiveSalePriceNet?: number;
+  effectivePurchasePriceNet?: number;
+  weightedAvgPurchaseNet?: number;
+  priceHistoryCount?: number;
   uskvblPreparationId?: string;
   uskvblRegistrationNumber?: string;
   issueClassName?: string;

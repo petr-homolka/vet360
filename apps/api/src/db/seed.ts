@@ -157,9 +157,76 @@ export function seedCoreDemoData(db: DatabaseSync): void {
   const existing = db.prepare('SELECT COUNT(*) AS cnt FROM practices').get() as {
     cnt: number;
   };
-  if (existing.cnt > 0) return;
-
   const now = new Date().toISOString();
+
+  const ensureCatalogPricingDemoData = () => {
+    const hasHistory = db
+      .prepare('SELECT COUNT(*) AS cnt FROM catalog_price_history WHERE practice_id = ?')
+      .get('prac_jana') as { cnt: number };
+    if (hasHistory.cnt > 0) return;
+
+    const hasOther = db
+      .prepare("SELECT COUNT(*) AS cnt FROM catalog_items WHERE practice_id = 'prac_jana' AND item_type = 'OTHER'")
+      .get() as { cnt: number };
+    if (hasOther.cnt === 0) {
+      db.prepare(
+        `INSERT OR IGNORE INTO catalog_items
+         (id, practice_id, code, name, item_type, unit, unit_price_net, vat_rate, purchase_price_net, pricing_mode, margin_pct, supplier_name, notes, is_active, updated_at)
+         VALUES (?, ?, ?, ?, 'OTHER', ?, ?, 21, ?, 'markup_pct', ?, ?, ?, 1, ?)`
+      ).run(
+        'cat_oth1',
+        'prac_jana',
+        'OST-KRM',
+        'Veterinární dieta – konzultace a balení',
+        'bal',
+        690,
+        460,
+        50,
+        'VetDiet CZ s.r.o.',
+        'Skladem i na objednávku',
+        now
+      );
+    }
+
+    const updCat = db.prepare(
+      `UPDATE catalog_items
+       SET purchase_price_net = ?, pricing_mode = ?, margin_pct = ?, supplier_name = ?, updated_at = ?
+       WHERE id = ? AND practice_id = 'prac_jana'`
+    );
+    updCat.run(26, 'markup_pct', 61.54, 'Cymedica CZ', now, 'cat_med1');
+    updCat.run(17.5, 'markup_pct', 60, 'Samohýl Vet a.s.', now, 'cat_med2');
+    updCat.run(165, 'markup_pct', 75.76, 'KRKA ČR s.r.o.', now, 'cat_med3');
+    updCat.run(6.5, 'markup_pct', 176.92, 'B. Braun Medical', now, 'cat_mat1');
+
+    const insertHist = db.prepare(
+      `INSERT OR IGNORE INTO catalog_price_history
+       (id, practice_id, catalog_item_id, price_kind, effective_date, unit_price_net, quantity, supplier_name, document_ref, batch_number, note, created_at)
+       VALUES (?, 'prac_jana', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    insertHist.run('cph_bus_p1', 'cat_med1', 'purchase', '2026-02-10', 22.0, 50, 'Cymedica CZ', 'DL-2026-0142', 'B2601A', 'Úvodní zimní dodávka', '2026-02-10T09:00:00.000Z');
+    insertHist.run('cph_bus_p2', 'cat_med1', 'purchase', '2026-06-18', 24.5, 40, 'Cymedica CZ', 'DL-2026-0589', 'B2606C', 'Navýšení ceny dodavatele', '2026-06-18T11:30:00.000Z');
+    insertHist.run('cph_bus_p3', 'cat_med1', 'purchase', '2026-10-15', 26.0, 60, 'Cymedica CZ', 'DL-2026-1012', 'B2610E', 'Podzimní závoz', '2026-10-15T08:45:00.000Z');
+    insertHist.run('cph_bus_s1', 'cat_med1', 'sale', '2026-02-10', 36.0, null, null, null, null, 'Zimní prodejní cena', '2026-02-10T09:05:00.000Z');
+    insertHist.run('cph_bus_s2', 'cat_med1', 'sale', '2026-10-15', 42.0, null, null, null, null, 'Přecenění po podzimním nákupu', '2026-10-15T08:50:00.000Z');
+
+    insertHist.run('cph_mel_p1', 'cat_med2', 'purchase', '2026-03-05', 16.0, 100, 'Samohýl Vet a.s.', 'DL-SM-309', 'M2603', 'Jarní závoz', '2026-03-05T10:00:00.000Z');
+    insertHist.run('cph_mel_p2', 'cat_med2', 'purchase', '2026-09-20', 17.5, 80, 'Samohýl Vet a.s.', 'DL-SM-884', 'M2609', 'Podzimní závoz', '2026-09-20T14:15:00.000Z');
+    insertHist.run('cph_mel_s1', 'cat_med2', 'sale', '2026-03-05', 28.0, null, null, null, null, 'Prodejní cena praxe', '2026-03-05T10:05:00.000Z');
+
+    insertHist.run('cph_ant_p1', 'cat_med3', 'purchase', '2026-05-12', 165.0, 30, 'KRKA ČR s.r.o.', 'DL-KR-114', 'A2605', 'Balení 30 tbl', '2026-05-12T10:00:00.000Z');
+    insertHist.run('cph_ant_s1', 'cat_med3', 'sale', '2026-05-12', 290.0, null, null, null, null, null, '2026-05-12T10:05:00.000Z');
+    insertHist.run('cph_mat_p1', 'cat_mat1', 'purchase', '2026-01-20', 5.8, 200, 'B. Braun Medical', 'DL-BB-044', null, 'Karton 200 ks', '2026-01-20T09:00:00.000Z');
+    insertHist.run('cph_mat_p2', 'cat_mat1', 'purchase', '2026-08-04', 6.5, 200, 'B. Braun Medical', 'DL-BB-412', null, 'Nový ceník obalů', '2026-08-04T09:00:00.000Z');
+    insertHist.run('cph_mat_s1', 'cat_mat1', 'sale', '2026-01-20', 18.0, null, null, null, null, null, '2026-01-20T09:05:00.000Z');
+    insertHist.run('cph_oth_p1', 'cat_oth1', 'purchase', '2026-04-01', 460.0, 12, 'VetDiet CZ s.r.o.', 'DL-VD-098', null, null, '2026-04-01T10:00:00.000Z');
+    insertHist.run('cph_oth_s1', 'cat_oth1', 'sale', '2026-04-01', 690.0, null, null, null, null, null, '2026-04-01T10:05:00.000Z');
+  };
+
+  if (existing.cnt > 0) {
+    ensureCatalogPricingDemoData();
+    return;
+  }
+
   const demoPassHash = hashPassword('vet360-demo');
 
   db.exec('BEGIN');
@@ -391,6 +458,7 @@ export function seedCoreDemoData(db: DatabaseSync): void {
     insertCal.run('cal_4', 'prac_jana', 'inventory_expiry', 'Připomínka: Doplnit vakcíny do Auta 1', 'Minimální zásoba v mobilní lednici', `${today}T08:00:00.000Z`, `${today}T08:15:00.000Z`, 1, null, null, 'loc_van', 'usr_jana', null, 'today', 'alert', now);
 
     db.exec('COMMIT');
+    ensureCatalogPricingDemoData();
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;

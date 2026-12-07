@@ -45,6 +45,7 @@ const CATALOG_TYPE_LABELS: Record<CatalogItemType, string> = {
   PROCEDURE: 'Veterinární výkon',
   MATERIAL: 'Materiál',
   MEDICATION: 'Léčivo',
+  OTHER: 'Ostatní',
 };
 
 export function formatCatalogItemType(type: CatalogItemType | string): string {
