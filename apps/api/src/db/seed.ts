@@ -160,6 +160,32 @@ export function seedCoreDemoData(db: DatabaseSync): void {
   const now = new Date().toISOString();
 
   const ensureCatalogPricingDemoData = () => {
+    // Fix / ensure official USKVBL links on demo medications even on existing DBs
+    db.prepare(
+      `UPDATE catalog_items
+       SET uskvbl_preparation_id = '0910f7c78008e854',
+           uskvbl_registration_number = '96/032/00-C',
+           active_substance = 'Butylscopolaminii bromidum, Metamizolum natricum',
+           updated_at = ?
+       WHERE id = 'cat_med1' AND practice_id = 'prac_jana'
+         AND (uskvbl_preparation_id IS NULL OR uskvbl_preparation_id = '0910f7c78008d143')`
+    ).run(now);
+    db.prepare(
+      `UPDATE catalog_items
+       SET uskvbl_preparation_id = '0910f7c7800f3aec',
+           uskvbl_registration_number = 'EU/2/06/070',
+           updated_at = ?
+       WHERE id = 'cat_med2' AND practice_id = 'prac_jana' AND uskvbl_preparation_id IS NULL`
+    ).run(now);
+    db.prepare(
+      `UPDATE catalog_items
+       SET uskvbl_preparation_id = '0910f7c78049e7e2',
+           uskvbl_registration_number = '96/023/17-C',
+           active_substance = 'Praziquantelum, Pyranteli embonas',
+           updated_at = ?
+       WHERE id = 'cat_med3' AND practice_id = 'prac_jana' AND uskvbl_preparation_id IS NULL`
+    ).run(now);
+
     const hasHistory = db
       .prepare('SELECT COUNT(*) AS cnt FROM catalog_price_history WHERE practice_id = ?')
       .get('prac_jana') as { cnt: number };
@@ -441,9 +467,9 @@ export function seedCoreDemoData(db: DatabaseSync): void {
     insertCat.run('cat_proc2', 'prac_jana', 'VYK-02', 'Vakcinace + zápis do pasu / průkazu', 'PROCEDURE', 'úkon', 400, 21, null, null, null, null, null, null, now);
     insertCat.run('cat_proc3', 'prac_jana', 'VYK-CEP', 'Zápis psa do Centrální evidence psů (CEP)', 'PROCEDURE', 'úkon', 250, 21, null, null, null, null, null, null, now);
     insertCat.run('cat_mat1', 'prac_jana', 'MAT-01', 'Jednorázová stříkačka + jehla', 'MATERIAL', 'ks', 18, 21, null, null, null, null, null, null, now);
-    insertCat.run('cat_med1', 'prac_jana', 'MED-BUS', 'Buscopan compositum inj.', 'MEDICATION', 'ml', 42, 12, '0910f7c78008d143', '96/001/92-C', 'Na předpis', 'VET_ADMIN_ONLY', 'Butylscopolamini bromidum', 'QA03DB04', now);
-    insertCat.run('cat_med2', 'prac_jana', 'MED-MEL', 'Meloxidyl 1,5 mg/ml perorální suspenze', 'MEDICATION', 'ml', 28, 12, null, 'EU/2/06/070/002', 'Na předpis', 'RX_ONLY', 'Meloxicamum', 'QM01AC06', now);
-    insertCat.run('cat_med3', 'prac_jana', 'MED-ANT', 'Antiparazitní tableta (volně prodejná)', 'MEDICATION', 'tbl', 290, 12, null, null, 'Vyhrazený léčivý přípravek', 'OTC_MAIL_OK', 'Praziquantelum', 'QP52AA01', now);
+    insertCat.run('cat_med1', 'prac_jana', 'MED-BUS', 'Buscopan compositum inj.', 'MEDICATION', 'ml', 42, 12, '0910f7c78008e854', '96/032/00-C', 'Na předpis', 'VET_ADMIN_ONLY', 'Butylscopolamini bromidum, Metamizolum natricum', 'QA03DB04', now);
+    insertCat.run('cat_med2', 'prac_jana', 'MED-MEL', 'Meloxidyl 1,5 mg/ml perorální suspenze', 'MEDICATION', 'ml', 28, 12, '0910f7c7800f3aec', 'EU/2/06/070', 'Na předpis', 'RX_ONLY', 'Meloxicamum', 'QM01AC06', now);
+    insertCat.run('cat_med3', 'prac_jana', 'MED-ANT', 'Antiparazitní tableta (volně prodejná)', 'MEDICATION', 'tbl', 290, 12, '0910f7c78049e7e2', '96/023/17-C', 'Vyhrazený léčivý přípravek', 'OTC_MAIL_OK', 'Praziquantelum, Pyranteli embonas', 'QP52AA01', now);
 
     // 7. Initial calendar events across layers
     const today = new Date().toISOString().slice(0, 10);

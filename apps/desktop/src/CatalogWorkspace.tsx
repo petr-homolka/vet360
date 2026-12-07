@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
+  ExternalLink,
   FileSpreadsheet,
+  FileText,
   History,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
   Upload,
@@ -19,6 +22,7 @@ import {
   type CatalogPriceHistoryEntry,
   type CatalogPriceKind,
   type CatalogPricingMode,
+  type UskvblSpcDetail,
 } from '@vet360/shared-domain';
 import {
   AutocompleteInput,
@@ -53,6 +57,15 @@ interface UskvblSearchResult {
   substances: string[];
   atc: string[];
   cancelledInfo?: string;
+  spcId?: string;
+  spcExtension?: string;
+  spcUrl?: string;
+}
+
+function formatSpeciesCz(species: string): string {
+  const trimmed = species.trim();
+  if (!trimmed) return trimmed;
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
 interface PriceHistoryResponse {
@@ -179,6 +192,42 @@ export const CatalogWorkspace: React.FC<{
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // USKVBL SPC / Příbalový leták drawer
+  const [spcDrawerOpen, setSpcDrawerOpen] = useState(false);
+  const [spcDrawerTitle, setSpcDrawerTitle] = useState('');
+  const [spcDetail, setSpcDetail] = useState<UskvblSpcDetail | null>(null);
+  const [spcLoading, setSpcLoading] = useState(false);
+  const [spcError, setSpcError] = useState<string | null>(null);
+  const [spcShowFullText, setSpcShowFullText] = useState(false);
+
+  const openSpcDrawer = useCallback(
+    async (preparationId: string, label: string, refresh = false) => {
+      setSpcDrawerTitle(label);
+      setSpcDrawerOpen(true);
+      setSpcLoading(true);
+      setSpcError(null);
+      if (!refresh) {
+        setSpcDetail(null);
+        setSpcShowFullText(false);
+      }
+      try {
+        const res = await api.get<UskvblSpcDetail>(
+          `/api/v1/uskvbl/preparations/${encodeURIComponent(preparationId)}/spc${refresh ? '?refresh=1' : ''}`
+        );
+        setSpcDetail(res);
+      } catch (err) {
+        setSpcError(
+          err instanceof Error
+            ? err.message
+            : 'Nepodařilo se načíst údaje přípravku z ÚSKVBL.'
+        );
+      } finally {
+        setSpcLoading(false);
+      }
+    },
+    [api]
+  );
+
   const loadAsOfCatalog = useCallback(
     async (dateStr: string) => {
       setLoadingDate(true);
@@ -240,7 +289,10 @@ export const CatalogWorkspace: React.FC<{
         i.name.toLowerCase().includes(q) ||
         i.code.toLowerCase().includes(q) ||
         (i.activeSubstance ?? '').toLowerCase().includes(q) ||
-        (i.supplierName ?? '').toLowerCase().includes(q)
+        (i.supplierName ?? '').toLowerCase().includes(q) ||
+        (i.uskvblRegistrationNumber ?? '').toLowerCase().includes(q) ||
+        (i.targetSpecies ?? []).some((sp) => sp.toLowerCase().includes(q)) ||
+        (i.substances ?? []).some((sub) => sub.toLowerCase().includes(q))
     );
   }, [activeTab, search, viewItems]);
 
@@ -756,7 +808,7 @@ export const CatalogWorkspace: React.FC<{
             countText={`Zobrazeno položek: ${sectionItems.length}`}
             searchValue={search}
             onSearchChange={setSearch}
-            searchPlaceholder="Hledat kód, název, účinnou látku nebo dodavatele…"
+            searchPlaceholder="Hledat kód, název, účinnou látku, druh zvířete nebo dodavatele…"
           />
 
           <div className="vet-catalog-list">
@@ -820,6 +872,19 @@ export const CatalogWorkspace: React.FC<{
                           </>
                         ) : (
                           <>
+                            {i.uskvblPreparationId && (
+                              <button
+                                type="button"
+                                className="vet-rt-tool-btn"
+                                title={`Příbalový leták / SPC ÚSKVBL (${i.name})`}
+                                aria-label={`Příbalový leták / SPC ${i.name}`}
+                                onClick={() =>
+                                  void openSpcDrawer(i.uskvblPreparationId!, i.name)
+                                }
+                              >
+                                <FileText size={14} />
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="vet-rt-tool-btn"
@@ -933,6 +998,56 @@ export const CatalogWorkspace: React.FC<{
                         </div>
                       </div>
                     </div>
+
+                    {i.itemType === 'MEDICATION' &&
+                      ((i.targetSpecies && i.targetSpecies.length > 0) ||
+                        (i.substances && i.substances.length > 0) ||
+                        Boolean(i.activeSubstance) ||
+                        Boolean(i.uskvblPreparationId)) && (
+                        <div className="vet-catalog-row-clinical">
+                          <div className="vet-catalog-clinical-meta">
+                            {i.targetSpecies && i.targetSpecies.length > 0 && (
+                              <div className="vet-catalog-species-list">
+                                <span>Druh zvířete:</span>
+                                {i.targetSpecies.map((sp) => (
+                                  <span key={sp} className="vet-catalog-species-chip">
+                                    {formatSpeciesCz(sp)}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {((i.substances && i.substances.length > 0) || i.activeSubstance) && (
+                              <span>
+                                Složení:{' '}
+                                <strong style={{ fontWeight: 500, color: 'var(--vet-text)' }}>
+                                  {i.substances && i.substances.length > 0
+                                    ? i.substances.join(', ')
+                                    : i.activeSubstance}
+                                </strong>
+                              </span>
+                            )}
+                          </div>
+
+                          {i.uskvblPreparationId ? (
+                            <button
+                              type="button"
+                              className="vet-catalog-spc-link"
+                              onClick={() => void openSpcDrawer(i.uskvblPreparationId!, i.name)}
+                            >
+                              <FileText size={13} />
+                              Příbalový leták / SPC
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="vet-catalog-spc-link"
+                              onClick={() => openEditDrawer(i)}
+                            >
+                              Propojit s ÚSKVBL
+                            </button>
+                          )}
+                        </div>
+                      )}
                   </div>
                 );
               })
@@ -995,25 +1110,34 @@ export const CatalogWorkspace: React.FC<{
                 key: 'add',
                 header: 'Akce',
                 render: (r) => (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      openCreateDrawer({
-                        itemType: 'MEDICATION',
-                        code: r.registrationNumber || `MED-${r.preparationId.slice(0, 6).toUpperCase()}`,
-                        name: r.name,
-                        unit: 'ml',
-                        vatRate: 12,
-                        uskvblPreparationId: r.preparationId,
-                        uskvblRegistrationNumber: r.registrationNumber,
-                        activeSubstance: r.substances.join(', '),
-                        atcVet: r.atc[0],
-                      })
-                    }
-                  >
-                    <Plus size={14} /> Do ceníku
-                  </Button>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Button
+                      size="sm"
+                      variant="tertiary"
+                      onClick={() => void openSpcDrawer(r.preparationId, r.name)}
+                    >
+                      <FileText size={14} /> Detail & SPC
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        openCreateDrawer({
+                          itemType: 'MEDICATION',
+                          code: r.registrationNumber || `MED-${r.preparationId.slice(0, 6).toUpperCase()}`,
+                          name: r.name,
+                          unit: 'ml',
+                          vatRate: 12,
+                          uskvblPreparationId: r.preparationId,
+                          uskvblRegistrationNumber: r.registrationNumber,
+                          activeSubstance: r.substances.join(', '),
+                          atcVet: r.atc[0],
+                        })
+                      }
+                    >
+                      <Plus size={14} /> Do ceníku
+                    </Button>
+                  </div>
                 ),
               },
             ]}
@@ -1781,6 +1905,217 @@ export const CatalogWorkspace: React.FC<{
             </div>
           )}
         </div>
+      </SlideoutDrawer>
+
+      {/* Drawer 4: USKVBL Příbalový leták & SPC */}
+      <SlideoutDrawer
+        open={spcDrawerOpen}
+        onClose={() => setSpcDrawerOpen(false)}
+        title={`Příbalový leták & SPC · ${spcDrawerTitle || 'ÚSKVBL'}`}
+        width={640}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {spcDetail?.spcUrl && (
+                <a
+                  href={spcDetail.spcUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="vet-btn vet-btn-secondary vet-btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <ExternalLink size={14} /> Otevřít dokument ÚSKVBL (.{spcDetail.spcExtension ?? 'spc'})
+                </a>
+              )}
+              {spcDetail?.preparationId && (
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  disabled={spcLoading}
+                  onClick={() => void openSpcDrawer(spcDetail.preparationId, spcDrawerTitle, true)}
+                >
+                  <RefreshCw size={14} /> Obnovit z ÚSKVBL
+                </Button>
+              )}
+            </div>
+            <Button variant="secondary" onClick={() => setSpcDrawerOpen(false)}>
+              Zavřít
+            </Button>
+          </div>
+        }
+      >
+        {spcLoading && !spcDetail && (
+          <div style={{ padding: '24px 0', color: 'var(--vet-text-muted)', fontSize: 15 }}>
+            Načítám cílové druhy zvířat, složení a příbalový leták / SPC z ÚSKVBL…
+          </div>
+        )}
+
+        {spcError && (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 10,
+              background: '#fdf0f2',
+              border: '1px solid #f5c2cb',
+              color: '#b51d37',
+              fontSize: 14,
+            }}
+          >
+            {spcError}
+          </div>
+        )}
+
+        {spcDetail && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: 12,
+                border: '1px solid var(--vet-border)',
+                background: '#f8fafc',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: 17, fontWeight: 600, color: 'var(--vet-text)' }}>
+                    {spcDetail.name}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                    Reg. č.: {spcDetail.registrationNumber ?? '—'}
+                    {spcDetail.holderName ? ` · Držitel: ${spcDetail.holderName}` : ''}
+                  </div>
+                </div>
+                {spcDetail.cancelledInfo ? (
+                  <Badge tone="danger">{spcDetail.cancelledInfo}</Badge>
+                ) : (
+                  <Badge tone="success">Aktivní registrace ÚSKVBL</Badge>
+                )}
+              </div>
+
+              <div>
+                <div className="vet-catalog-field-label">Cílové druhy zvířat</div>
+                {spcDetail.targetSpecies.length > 0 ? (
+                  <div className="vet-catalog-species-list">
+                    {spcDetail.targetSpecies.map((sp) => (
+                      <span key={sp} className="vet-catalog-species-chip">
+                        {formatSpeciesCz(sp)}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>Neuvedeno v registru</span>
+                )}
+              </div>
+
+              <div>
+                <div className="vet-catalog-field-label">Léčivé látky (složení)</div>
+                <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--vet-text)' }}>
+                  {spcDetail.substances.length > 0 ? spcDetail.substances.join(', ') : 'Neuvedeno'}
+                </div>
+              </div>
+
+              {spcDetail.atc.length > 0 && (
+                <div>
+                  <div className="vet-catalog-field-label">ATCvet</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                    {spcDetail.atc.join(', ')}
+                  </div>
+                </div>
+              )}
+
+              {spcDetail.packages.length > 0 && (
+                <div>
+                  <div className="vet-catalog-field-label">
+                    Registrovaná balení a režim výdeje ({spcDetail.packages.length})
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                    {spcDetail.packages.slice(0, 6).map((pkg) => (
+                      <div
+                        key={pkg.packageCode}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          fontSize: 13,
+                          padding: '4px 8px',
+                          borderRadius: 6,
+                          background: '#ffffff',
+                          border: '1px solid var(--vet-border-subtle)',
+                        }}
+                      >
+                        <span style={{ fontWeight: 500 }}>
+                          {pkg.packageSize || pkg.packageCode}
+                        </span>
+                        <span style={{ color: 'var(--vet-text-muted)' }}>
+                          {pkg.issueClassName ?? '—'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {spcDetail.spcNote && (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: '#efeefc',
+                  border: '1px solid #dbd9f7',
+                  color: '#3f36a3',
+                  fontSize: 13.5,
+                  lineHeight: '20px',
+                }}
+              >
+                {spcDetail.spcNote}
+              </div>
+            )}
+
+            {spcDetail.sections.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {spcDetail.sections.map((sec) => (
+                  <div key={sec.key} className="vet-spc-section-card">
+                    <div className="vet-spc-section-title">{sec.title}</div>
+                    <div className="vet-spc-section-body">{sec.content}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {spcDetail.fullText && (
+              <div>
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  onClick={() => setSpcShowFullText((v) => !v)}
+                >
+                  {spcShowFullText
+                    ? 'Skrýt plné znění SPC / letáku'
+                    : 'Zobrazit celé znění SPC / příbalového letáku'}
+                </Button>
+                {spcShowFullText && (
+                  <div
+                    className="vet-spc-section-card"
+                    style={{
+                      marginTop: 8,
+                      maxHeight: 360,
+                      overflowY: 'auto',
+                      fontSize: 13,
+                      lineHeight: '19px',
+                      whiteSpace: 'pre-line',
+                    }}
+                  >
+                    {spcDetail.fullText}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </SlideoutDrawer>
     </div>
   );
