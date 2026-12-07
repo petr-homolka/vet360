@@ -15,7 +15,11 @@ import {
 import {
   applyCzechTypography,
   CATEGORY_LABELS,
+  formatContactChannelHref,
   formatCzk,
+  resolveContactEmails,
+  resolveContactPhones,
+  SOCIAL_PLATFORM_LABELS,
   type CalendarEvent,
   type Client,
   type ClientContactPerson,
@@ -1342,98 +1346,182 @@ export const ClientProfilePage: React.FC<{
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {client.contactPersons.map((cp) => (
-                    <div
-                      key={cp.id}
-                      style={{
-                        padding: 12,
-                        borderRadius: 10,
-                        border: '1px solid var(--vet-border-subtle)',
-                        background: '#fafafa',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
-                      }}
-                    >
+                  {client.contactPersons.map((cp) => {
+                    const cPhones = resolveContactPhones(cp);
+                    const cEmails = resolveContactEmails(cp);
+                    const cChannels = cp.channels ?? [];
+                    const roleOrg = [cp.role, cp.organization].filter(Boolean).join(' · ');
+
+                    return (
                       <div
+                        key={cp.id}
                         style={{
+                          padding: 12,
+                          borderRadius: 10,
+                          border: '1px solid var(--vet-border-subtle)',
+                          background: '#fafafa',
                           display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
+                          flexDirection: 'column',
+                          gap: 5,
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <strong style={{ fontSize: 14.5 }}>{cp.fullName}</strong>
-                          {cp.isPrimary && <Badge tone="info">Hlavní</Badge>}
-                        </div>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <button
-                            type="button"
-                            className="vet-rt-tool-btn"
-                            title={`Upravit ${cp.fullName}`}
-                            aria-label={`Upravit kontaktní osobu ${cp.fullName}`}
-                            onClick={() => openContactDrawer(cp)}
-                          >
-                            <Pencil size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="vet-rt-tool-btn"
-                            title={`Odebrat ${cp.fullName}`}
-                            aria-label={`Odebrat kontaktní osobu ${cp.fullName}`}
-                            onClick={() => void handleDeleteContact(cp.id)}
-                            style={{ color: '#cf1a3b' }}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                      {cp.role && (
-                        <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', fontWeight: 500 }}>
-                          {cp.role}
-                        </div>
-                      )}
-                      {cp.phone && (
-                        <a
-                          href={`tel:${cp.phone}`}
-                          style={{ fontSize: 13.5, color: 'var(--vet-iris)', textDecoration: 'none' }}
-                        >
-                          {cp.phone}
-                        </a>
-                      )}
-                      {cp.phoneSecondary && (
-                        <a
-                          href={`tel:${cp.phoneSecondary}`}
-                          style={{ fontSize: 13, color: 'var(--vet-text-muted)', textDecoration: 'none' }}
-                        >
-                          {cp.phoneSecondary}
-                        </a>
-                      )}
-                      {cp.email && (
-                        <a
-                          href={`mailto:${cp.email}`}
-                          style={{ fontSize: 13, color: 'var(--vet-iris)', textDecoration: 'none' }}
-                        >
-                          {cp.email}
-                        </a>
-                      )}
-                      {cp.notes && (
                         <div
                           style={{
-                            marginTop: 4,
-                            paddingTop: 6,
-                            borderTop: '1px solid var(--vet-border-subtle)',
-                            fontSize: 12.5,
-                            color: 'var(--vet-text-muted)',
-                            lineHeight: 1.4,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
                           }}
                         >
-                          {cp.notes}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: 14.5 }}>
+                              {[cp.titlePrefix, cp.fullName].filter(Boolean).join(' ')}
+                            </strong>
+                            {cp.nickname && (
+                              <span style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+                                ({cp.nickname})
+                              </span>
+                            )}
+                            {cp.isPrimary && <Badge tone="info">Hlavní</Badge>}
+                          </div>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <button
+                              type="button"
+                              className="vet-rt-tool-btn"
+                              title={`Upravit ${cp.fullName}`}
+                              aria-label={`Upravit kontaktní osobu ${cp.fullName}`}
+                              onClick={() => openContactDrawer(cp)}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="vet-rt-tool-btn"
+                              title={`Odebrat ${cp.fullName}`}
+                              aria-label={`Odebrat kontaktní osobu ${cp.fullName}`}
+                              onClick={() => void handleDeleteContact(cp.id)}
+                              style={{ color: '#cf1a3b' }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  ))}
+
+                        {roleOrg && (
+                          <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', fontWeight: 500 }}>
+                            {roleOrg}
+                          </div>
+                        )}
+
+                        {cPhones.map((ph) => (
+                          <div
+                            key={ph.id}
+                            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, flexWrap: 'wrap' }}
+                          >
+                            <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
+                              {ph.label}:
+                            </span>
+                            <a
+                              href={`tel:${ph.value}`}
+                              style={{ color: 'var(--vet-iris)', textDecoration: 'none', fontWeight: 500 }}
+                            >
+                              {ph.value}
+                            </a>
+                          </div>
+                        ))}
+
+                        {cEmails.map((em) => (
+                          <div
+                            key={em.id}
+                            style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, flexWrap: 'wrap' }}
+                          >
+                            <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
+                              {em.label}:
+                            </span>
+                            <a
+                              href={`mailto:${em.value}`}
+                              style={{ color: 'var(--vet-iris)', textDecoration: 'none' }}
+                            >
+                              {em.value}
+                            </a>
+                          </div>
+                        ))}
+
+                        {cChannels.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                            {cChannels.map((ch) => {
+                              const href = formatContactChannelHref(ch);
+                              const label = SOCIAL_PLATFORM_LABELS[ch.platform] ?? ch.platform;
+                              return href ? (
+                                <a
+                                  key={ch.id}
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    padding: '2px 9px',
+                                    borderRadius: 999,
+                                    background: '#efeefc',
+                                    color: '#6358de',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    textDecoration: 'none',
+                                  }}
+                                >
+                                  {label}: {ch.value}
+                                </a>
+                              ) : (
+                                <span
+                                  key={ch.id}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    padding: '2px 9px',
+                                    borderRadius: 999,
+                                    background: '#f0f1f4',
+                                    color: 'var(--vet-text)',
+                                    fontSize: 12,
+                                    fontWeight: 500,
+                                  }}
+                                >
+                                  {label}: {ch.value}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {(cp.address || cp.birthday) && (
+                          <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                            {[
+                              cp.address,
+                              cp.birthday ? `Nar.: ${formatDateCz(cp.birthday)}` : undefined,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        )}
+
+                        {cp.notes && (
+                          <div
+                            style={{
+                              marginTop: 4,
+                              paddingTop: 6,
+                              borderTop: '1px solid var(--vet-border-subtle)',
+                              fontSize: 12.5,
+                              color: 'var(--vet-text-muted)',
+                              lineHeight: 1.4,
+                            }}
+                          >
+                            {cp.notes}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               ),
           },

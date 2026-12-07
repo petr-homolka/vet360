@@ -25,6 +25,10 @@ import {
 } from 'lucide-react';
 import {
   applyCzechTypography,
+  formatContactChannelHref,
+  resolveContactEmails,
+  resolveContactPhones,
+  SOCIAL_PLATFORM_LABELS,
   type CalendarEvent,
   type CalendarEventKind,
   type Client,
@@ -3875,27 +3879,95 @@ export const CalendarRoutesWorkspace: React.FC<{
                     Kontaktní osoby ({c.contactPersons.length})
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {c.contactPersons.map((cp) => (
-                      <div
-                        key={cp.id}
-                        style={{
-                          padding: '8px 10px',
-                          borderRadius: 10,
-                          border: '1px solid var(--vet-border-subtle)',
-                          background: '#fafafa',
-                          fontSize: 13.5,
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <strong>{cp.fullName}</strong>
-                          {cp.role && <span style={{ color: 'var(--vet-text-muted)' }}>· {cp.role}</span>}
-                          {cp.isPrimary && <Badge tone="info">Hlavní</Badge>}
+                    {c.contactPersons.map((cp) => {
+                      const cPhones = resolveContactPhones(cp);
+                      const cEmails = resolveContactEmails(cp);
+                      const cChannels = cp.channels ?? [];
+                      const roleOrg = [cp.role, cp.organization].filter(Boolean).join(' · ');
+
+                      return (
+                        <div
+                          key={cp.id}
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: 10,
+                            border: '1px solid var(--vet-border-subtle)',
+                            background: '#fafafa',
+                            fontSize: 13.5,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 3,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <strong>{[cp.titlePrefix, cp.fullName].filter(Boolean).join(' ')}</strong>
+                            {roleOrg && <span style={{ color: 'var(--vet-text-muted)' }}>· {roleOrg}</span>}
+                            {cp.isPrimary && <Badge tone="info">Hlavní</Badge>}
+                          </div>
+                          {cPhones.map((ph) => (
+                            <div key={ph.id} style={{ fontSize: 13 }}>
+                              <span style={{ color: 'var(--vet-text-muted)' }}>{ph.label}: </span>
+                              <a
+                                href={`tel:${ph.value}`}
+                                style={{ color: 'var(--vet-iris)', textDecoration: 'none' }}
+                              >
+                                {ph.value}
+                              </a>
+                            </div>
+                          ))}
+                          {cEmails.map((em) => (
+                            <div key={em.id} style={{ fontSize: 12.5 }}>
+                              <span style={{ color: 'var(--vet-text-muted)' }}>{em.label}: </span>
+                              <a
+                                href={`mailto:${em.value}`}
+                                style={{ color: 'var(--vet-iris)', textDecoration: 'none' }}
+                              >
+                                {em.value}
+                              </a>
+                            </div>
+                          ))}
+                          {cChannels.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>
+                              {cChannels.map((ch) => {
+                                const href = formatContactChannelHref(ch);
+                                const label = SOCIAL_PLATFORM_LABELS[ch.platform] ?? ch.platform;
+                                return href ? (
+                                  <a
+                                    key={ch.id}
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{
+                                      padding: '2px 8px',
+                                      borderRadius: 999,
+                                      background: '#efeefc',
+                                      color: '#6358de',
+                                      fontSize: 12,
+                                      fontWeight: 600,
+                                      textDecoration: 'none',
+                                    }}
+                                  >
+                                    {label}: {ch.value}
+                                  </a>
+                                ) : (
+                                  <span
+                                    key={ch.id}
+                                    style={{
+                                      padding: '2px 8px',
+                                      borderRadius: 999,
+                                      background: '#f0f1f4',
+                                      fontSize: 12,
+                                    }}
+                                  >
+                                    {label}: {ch.value}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                        {cp.phone && (
-                          <div style={{ color: 'var(--vet-iris)', marginTop: 2 }}>{cp.phone}</div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

@@ -165,13 +165,46 @@ export interface Address {
   country: string;
 }
 
+export interface LabeledContactValue {
+  id: string;
+  label: string;
+  value: string;
+}
+
+export type SocialChannelType =
+  | 'whatsapp'
+  | 'facebook'
+  | 'instagram'
+  | 'messenger'
+  | 'signal'
+  | 'telegram'
+  | 'linkedin'
+  | 'website'
+  | 'databox'
+  | 'other';
+
+export interface SocialContactEntry {
+  id: string;
+  platform: SocialChannelType;
+  label?: string;
+  value: string;
+}
+
 export interface ClientContactPerson {
   id: string;
   fullName: string;
+  titlePrefix?: string;
+  nickname?: string;
+  organization?: string;
   role?: string;
   phone?: string;
   phoneSecondary?: string;
   email?: string;
+  phones?: LabeledContactValue[];
+  emails?: LabeledContactValue[];
+  channels?: SocialContactEntry[];
+  address?: string;
+  birthday?: string;
   isPrimary?: boolean;
   notes?: string;
 }
