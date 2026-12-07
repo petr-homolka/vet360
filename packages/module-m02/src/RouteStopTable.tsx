@@ -1,5 +1,14 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GripVertical, Navigation, Trash2, User } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  GripVertical,
+  Minus,
+  Navigation,
+  Plus,
+  Trash2,
+  User,
+} from 'lucide-react';
 import type { Client, Patient } from '@vet360/shared-domain';
 import type { OptimizedRouteStop } from './types.js';
 
@@ -18,6 +27,220 @@ function formatMinutesLabel(mins: number): string {
   const m = mins % 60;
   return m > 0 ? `${h} h ${m} min` : `${h} h`;
 }
+
+interface BrevoMenuSelectProps {
+  value: number;
+  options: Array<{ value: number; label: string }>;
+  onChange: (value: number) => void;
+  ariaLabel: string;
+  variant?: 'stepper-center' | 'standalone';
+  minWidth?: number;
+}
+
+const BrevoMenuSelect: React.FC<BrevoMenuSelectProps> = ({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  variant = 'standalone',
+  minWidth = 108,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [hoveredVal, setHoveredVal] = useState<number | null>(null);
+  const [menuPos, setMenuPos] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    minWidth: number;
+  } | null>(null);
+
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const selectedLabel = options.find((o) => o.value === value)?.label ?? String(value);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        (wrapRef.current && wrapRef.current.contains(target)) ||
+        (menuRef.current && menuRef.current.contains(target))
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+
+    const handleViewportChange = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) {
+        return;
+      }
+      setOpen(false);
+    };
+
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleViewportChange, true);
+    window.addEventListener('resize', handleViewportChange);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleViewportChange, true);
+      window.removeEventListener('resize', handleViewportChange);
+    };
+  }, [open]);
+
+  const toggleOpen = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openAbove = spaceBelow < 268 && rect.top > 268;
+      const resolvedWidth = Math.max(rect.width, minWidth);
+      const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - resolvedWidth - 12)
+      );
+      setMenuPos({
+        top: openAbove ? undefined : rect.bottom + 6,
+        bottom: openAbove ? window.innerHeight - rect.top + 6 : undefined,
+        left,
+        minWidth: resolvedWidth,
+      });
+    }
+    setOpen(true);
+  };
+
+  return (
+    <div
+      ref={wrapRef}
+      style={{
+        display: 'inline-flex',
+        height: variant === 'stepper-center' ? '100%' : 36,
+        position: 'relative',
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={toggleOpen}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 6,
+          height: '100%',
+          minWidth,
+          padding: variant === 'stepper-center' ? '0 8px 0 10px' : '0 10px 0 12px',
+          border:
+            variant === 'stepper-center'
+              ? 'none'
+              : `1px solid ${open ? '#6358de' : 'var(--vet-border)'}`,
+          borderRadius: variant === 'stepper-center' ? 0 : 10,
+          background: open ? '#f6f5ff' : variant === 'stepper-center' ? 'transparent' : 'var(--vet-surface)',
+          color: open ? '#6358de' : 'var(--vet-text)',
+          fontFamily: 'inherit',
+          fontSize: 14,
+          fontWeight: 600,
+          lineHeight: 1,
+          whiteSpace: 'nowrap',
+          cursor: 'pointer',
+          outline: 'none',
+        }}
+      >
+        <span style={{ flex: 1, textAlign: 'center', lineHeight: 1 }}>{selectedLabel}</span>
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          style={{
+            flexShrink: 0,
+            color: open ? '#6358de' : 'var(--vet-text-muted)',
+            transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
+            transition: 'transform 160ms ease',
+          }}
+        />
+      </button>
+
+      {open && menuPos && (
+        <div
+          ref={menuRef}
+          role="listbox"
+          aria-label={ariaLabel}
+          style={{
+            position: 'fixed',
+            top: menuPos.top,
+            bottom: menuPos.bottom,
+            left: menuPos.left,
+            minWidth: menuPos.minWidth,
+            maxHeight: 260,
+            overflowY: 'auto',
+            padding: 6,
+            borderRadius: 12,
+            border: '1px solid var(--vet-border)',
+            background: '#ffffff',
+            boxShadow: '0 10px 28px rgba(28, 28, 28, 0.12)',
+            zIndex: 1300,
+          }}
+        >
+          {options.map((opt) => {
+            const active = opt.value === value;
+            const hovered = hoveredVal === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onMouseEnter={() => setHoveredVal(opt.value)}
+                onMouseLeave={() => setHoveredVal(null)}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                style={{
+                  width: '100%',
+                  height: 36,
+                  padding: '0 10px',
+                  border: 'none',
+                  borderRadius: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  background: active ? '#efeefc' : hovered ? '#f5f5f5' : 'transparent',
+                  color: active ? '#6358de' : 'var(--vet-text)',
+                  fontFamily: 'inherit',
+                  fontSize: 14,
+                  fontWeight: active ? 600 : 500,
+                  lineHeight: 1,
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <span>{opt.label}</span>
+                {active && <Check size={14} strokeWidth={2.4} style={{ flexShrink: 0 }} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export interface RouteStopTableProps {
   rows: ScheduledRouteStopRow[];
@@ -103,6 +326,10 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
       requestAnimationFrame(() => {
         el.style.transition = 'transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1)';
         el.style.transform = 'translateY(0)';
+        window.setTimeout(() => {
+          el.style.transition = '';
+          el.style.transform = '';
+        }, 220);
       });
     }
     prevTopsRef.current = new Map();
@@ -187,7 +414,7 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
   const startDrag = (e: React.PointerEvent<HTMLElement>, rowId: string) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, select, input, a, option, label')) return;
+    if (target?.closest('button, select, input, a, option, label, [role="listbox"], [role="option"]')) return;
 
     const currentIds = rows.map((r) => r.id);
     const fromHandle = Boolean(target?.closest('[data-drag-handle="true"]'));
@@ -405,7 +632,7 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                   {s.distanceKmFromPrev} km
                 </td>
 
-                {/* 5. 15-min stepper + dropdown */}
+                {/* 5. 15-min stepper + Brevo dropdown */}
                 <td style={{ padding: '12px', verticalAlign: 'middle' }}>
                   <div
                     style={{
@@ -414,7 +641,6 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                       border: '1px solid var(--vet-border)',
                       borderRadius: 10,
                       background: 'var(--vet-surface)',
-                      overflow: 'hidden',
                       height: 36,
                       whiteSpace: 'nowrap',
                     }}
@@ -426,45 +652,35 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                       title="-15 min"
                       onClick={() => onChangeDuration(s.id, Math.max(15, s.durationMin - 15))}
                       style={{
-                        width: 28,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 30,
                         height: '100%',
+                        padding: 0,
+                        lineHeight: 1,
                         flexShrink: 0,
                         border: 'none',
                         borderRight: '1px solid var(--vet-border-subtle)',
+                        borderRadius: '9px 0 0 9px',
                         background: 'transparent',
                         color: s.durationMin <= 15 ? 'var(--vet-text-subtle)' : 'var(--vet-text)',
-                        fontSize: 16,
-                        fontWeight: 600,
                         cursor: s.durationMin <= 15 ? 'not-allowed' : 'pointer',
                       }}
                     >
-                      −
+                      <Minus size={14} strokeWidth={2.2} />
                     </button>
-                    <select
-                      aria-label={`Délka návštěvy ${s.label}`}
+                    <BrevoMenuSelect
+                      variant="stepper-center"
+                      minWidth={108}
+                      ariaLabel={`Délka návštěvy ${s.label}`}
                       value={s.durationMin}
-                      onChange={(e) => onChangeDuration(s.id, Number(e.target.value))}
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        color: 'var(--vet-text)',
-                        fontFamily: 'inherit',
-                        fontSize: 14,
-                        fontWeight: 600,
-                        padding: '0 6px',
-                        height: '100%',
-                        minWidth: 104,
-                        whiteSpace: 'nowrap',
-                        cursor: 'pointer',
-                        outline: 'none',
-                      }}
-                    >
-                      {selectOptions.map((m) => (
-                        <option key={m} value={m}>
-                          {formatMinutesLabel(m)}
-                        </option>
-                      ))}
-                    </select>
+                      options={selectOptions.map((m) => ({
+                        value: m,
+                        label: formatMinutesLabel(m),
+                      }))}
+                      onChange={(m) => onChangeDuration(s.id, m)}
+                    />
                     <button
                       type="button"
                       disabled={s.durationMin >= 480}
@@ -472,19 +688,23 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                       title="+15 min"
                       onClick={() => onChangeDuration(s.id, Math.min(480, s.durationMin + 15))}
                       style={{
-                        width: 28,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 30,
                         height: '100%',
+                        padding: 0,
+                        lineHeight: 1,
                         flexShrink: 0,
                         border: 'none',
                         borderLeft: '1px solid var(--vet-border-subtle)',
+                        borderRadius: '0 9px 9px 0',
                         background: 'transparent',
                         color: s.durationMin >= 480 ? 'var(--vet-text-subtle)' : 'var(--vet-text)',
-                        fontSize: 16,
-                        fontWeight: 600,
                         cursor: s.durationMin >= 480 ? 'not-allowed' : 'pointer',
                       }}
                     >
-                      +
+                      <Plus size={14} strokeWidth={2.2} />
                     </button>
                   </div>
                 </td>
@@ -501,29 +721,17 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <select
-                      aria-label={`Podíl výjezdného ${s.label}`}
+                    <BrevoMenuSelect
+                      variant="standalone"
+                      minWidth={92}
+                      ariaLabel={`Podíl výjezdného ${s.label}`}
                       value={feeShare}
-                      onChange={(e) => onChangeFeeShare(s.id, Number(e.target.value))}
-                      style={{
-                        height: 36,
-                        padding: '0 8px',
-                        borderRadius: 10,
-                        border: '1px solid var(--vet-border)',
-                        background: 'var(--vet-surface)',
-                        color: 'var(--vet-text)',
-                        fontFamily: 'inherit',
-                        fontSize: 14,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {FEE_SHARE_OPTIONS.map((pct) => (
-                        <option key={pct} value={pct}>
-                          {pct} %
-                        </option>
-                      ))}
-                    </select>
+                      options={FEE_SHARE_OPTIONS.map((pct) => ({
+                        value: pct,
+                        label: `${pct} %`,
+                      }))}
+                      onChange={(pct) => onChangeFeeShare(s.id, pct)}
+                    />
                   )}
                 </td>
 
