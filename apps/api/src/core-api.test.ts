@@ -235,6 +235,70 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     expect(cross.status).toBe(404);
   });
 
+  it('creates and updates CRM client fields and contact persons', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+
+    const created = await jsonReq(baseUrl, 'POST', '/api/v1/clients', token, {
+      type: 'company',
+      displayName: 'Statek Konopiště s.r.o.',
+      ico: '27654321',
+      dic: 'CZ27654321',
+      phone: '+420 777 888 999',
+      phoneSecondary: '+420 317 721 111',
+      email: 'info@statek-konopiste.cz',
+      fax: '+420 317 721 112',
+      dataBoxId: 'ab12cd3',
+      website: 'https://statek-konopiste.cz',
+      bankAccount: '123456789/0100',
+      preferredPaymentMethod: 'bank_transfer',
+      dueDays: 30,
+      tags: ['VIP', 'Smluvní chov'],
+      billingAddress: { street: 'Konopiště 1', city: 'Benešov', zip: '25601', country: 'CZ' },
+      fieldAddress: { street: 'Pastviny sever', city: 'Benešov', zip: '25601', country: 'CZ' },
+      notes: 'Fakturovat vždy do 5. dne v měsíci.',
+      contactPersons: [
+        {
+          id: 'cp_1',
+          fullName: 'Ing. Karel Veselý',
+          role: 'Vedoucí farmy',
+          phone: '+420 602 111 222',
+          email: 'vesely@statek-konopiste.cz',
+          isPrimary: true,
+          notes: 'Volat ráno před příjezdem.',
+        },
+      ],
+    });
+    expect(created.status).toBe(201);
+    expect(created.data.client.fax).toBe('+420 317 721 112');
+    expect(created.data.client.dataBoxId).toBe('ab12cd3');
+    expect(created.data.client.dueDays).toBe(30);
+    expect(created.data.client.tags).toEqual(['VIP', 'Smluvní chov']);
+    expect(created.data.client.contactPersons).toHaveLength(1);
+    expect(created.data.client.contactPersons[0].notes).toBe('Volat ráno před příjezdem.');
+
+    const updated = await jsonReq(baseUrl, 'PATCH', `/api/v1/clients/${created.data.client.id}`, token, {
+      fax: '+420 317 721 999',
+      contactPersons: [
+        ...created.data.client.contactPersons,
+        {
+          id: 'cp_2',
+          fullName: 'Jana Dlouhá',
+          role: 'Účetní',
+          phone: '+420 603 444 555',
+          notes: 'Pouze fakturační dotazy.',
+        },
+      ],
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.data.client.fax).toBe('+420 317 721 999');
+    expect(updated.data.client.contactPersons).toHaveLength(2);
+    expect(updated.data.client.contactPersons[1].fullName).toBe('Jana Dlouhá');
+  });
+
   it('loads and persists Brevo settings, profile, API keys, and password changes', async () => {
     const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
       email: 'jana@vet360.cz',

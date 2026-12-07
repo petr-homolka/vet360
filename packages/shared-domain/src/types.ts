@@ -165,6 +165,17 @@ export interface Address {
   country: string;
 }
 
+export interface ClientContactPerson {
+  id: string;
+  fullName: string;
+  role?: string;
+  phone?: string;
+  phoneSecondary?: string;
+  email?: string;
+  isPrimary?: boolean;
+  notes?: string;
+}
+
 export interface Client {
   id: string;
   practiceId: string;
@@ -179,7 +190,16 @@ export interface Client {
   gpsLng?: number;
   arrivalNote?: string;
   phone: string;
+  phoneSecondary?: string;
   email?: string;
+  fax?: string;
+  dataBoxId?: string;
+  website?: string;
+  bankAccount?: string;
+  preferredPaymentMethod?: 'cash' | 'card' | 'qr' | 'bank_transfer';
+  dueDays?: number;
+  tags?: string[];
+  contactPersons?: ClientContactPerson[];
   notes?: string;
   isActive: boolean;
   createdAt: string;

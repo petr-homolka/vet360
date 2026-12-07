@@ -37,6 +37,23 @@ import {
 } from '../router.js';
 import { buildStandaloneProhlizecHtml } from '../backupViewer.js';
 
+function safeJsonArray<T>(raw: unknown): T[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return Array.isArray(parsed) && parsed.length > 0 ? (parsed as T[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function cleanOptStr(val: string | null | undefined, existing?: unknown): string | null {
+  if (val !== undefined) {
+    return val && val.trim() ? val.trim() : null;
+  }
+  return existing ? String(existing) : null;
+}
+
 function mapClientRow(row: Record<string, unknown>): Client {
   return {
     id: String(row.id),
@@ -52,7 +69,18 @@ function mapClientRow(row: Record<string, unknown>): Client {
     gpsLng: row.gps_lng !== null && row.gps_lng !== undefined ? Number(row.gps_lng) : undefined,
     arrivalNote: row.arrival_note ? String(row.arrival_note) : undefined,
     phone: String(row.phone),
+    phoneSecondary: row.phone_secondary ? String(row.phone_secondary) : undefined,
     email: row.email ? String(row.email) : undefined,
+    fax: row.fax ? String(row.fax) : undefined,
+    dataBoxId: row.data_box_id ? String(row.data_box_id) : undefined,
+    website: row.website ? String(row.website) : undefined,
+    bankAccount: row.bank_account ? String(row.bank_account) : undefined,
+    preferredPaymentMethod: row.preferred_payment_method
+      ? (String(row.preferred_payment_method) as Client['preferredPaymentMethod'])
+      : undefined,
+    dueDays: row.due_days !== null && row.due_days !== undefined ? Number(row.due_days) : undefined,
+    tags: safeJsonArray<string>(row.tags_json),
+    contactPersons: safeJsonArray(row.contacts_json),
     notes: row.notes ? String(row.notes) : undefined,
     isActive: Boolean(row.is_active),
     createdAt: String(row.created_at),
@@ -784,27 +812,60 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const id = `cli_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date().toISOString();
     const billing = b.billingAddress ?? { street: '', city: '', zip: '', country: 'CZ' };
+    const cleanContacts = Array.isArray(b.contactPersons)
+      ? b.contactPersons
+          .filter((cp) => cp && cp.fullName?.trim())
+          .map((cp, idx) => ({
+            id: cp.id || `cp_${Date.now()}_${idx}`,
+            fullName: cp.fullName.trim(),
+            role: cp.role?.trim() || undefined,
+            phone: cp.phone?.trim() || undefined,
+            phoneSecondary: cp.phoneSecondary?.trim() || undefined,
+            email: cp.email?.trim() || undefined,
+            isPrimary: Boolean(cp.isPrimary),
+            notes: cp.notes?.trim() || undefined,
+          }))
+      : [];
+    const cleanTags = Array.isArray(b.tags)
+      ? Array.from(new Set(b.tags.map((t) => String(t).trim()).filter(Boolean)))
+      : [];
+
     ctx.db
       .prepare(
-        `INSERT INTO clients (id, practice_id, type, display_name, ico, dic, farm_number, billing_address_json, field_address_json, gps_lat, gps_lng, arrival_note, phone, email, notes, is_active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+        `INSERT INTO clients (
+           id, practice_id, type, display_name, ico, dic, farm_number,
+           billing_address_json, field_address_json, gps_lat, gps_lng, arrival_note,
+           phone, phone_secondary, email, fax, data_box_id, website,
+           bank_account, preferred_payment_method, due_days, tags_json, contacts_json,
+           notes, is_active, created_at, updated_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
       )
       .run(
         id,
         s.practiceId,
         b.type ?? 'person',
         b.displayName.trim(),
-        b.ico ?? null,
-        b.dic ?? null,
-        b.farmNumber ?? null,
+        cleanOptStr(b.ico),
+        cleanOptStr(b.dic),
+        cleanOptStr(b.farmNumber),
         JSON.stringify(billing),
         b.fieldAddress ? JSON.stringify(b.fieldAddress) : null,
         b.gpsLat ?? null,
         b.gpsLng ?? null,
-        b.arrivalNote ?? null,
+        cleanOptStr(b.arrivalNote),
         b.phone.trim(),
-        b.email ?? null,
-        b.notes ?? null,
+        cleanOptStr(b.phoneSecondary),
+        cleanOptStr(b.email),
+        cleanOptStr(b.fax),
+        cleanOptStr(b.dataBoxId),
+        cleanOptStr(b.website),
+        cleanOptStr(b.bankAccount),
+        b.preferredPaymentMethod ?? null,
+        b.dueDays !== undefined && b.dueDays !== null ? Number(b.dueDays) : null,
+        JSON.stringify(cleanTags),
+        JSON.stringify(cleanContacts),
+        cleanOptStr(b.notes),
         now,
         now
       );
@@ -833,48 +894,141 @@ export function registerCoreRoutes(router: ApiRouter): void {
       return sendJson(ctx.res, 404, { error: 'Klient nebyl nalezen.' });
     }
 
-    const b = (ctx.body ?? {}) as Partial<{
-      notes: string | null;
-      arrivalNote: string | null;
-      phone: string;
-      email: string | null;
-    }>;
+    const b = (ctx.body ?? {}) as Partial<Client> & {
+      ico?: string | null;
+      dic?: string | null;
+      farmNumber?: string | null;
+      fieldAddress?: Client['fieldAddress'] | null;
+      gpsLat?: number | null;
+      gpsLng?: number | null;
+      arrivalNote?: string | null;
+      phoneSecondary?: string | null;
+      email?: string | null;
+      fax?: string | null;
+      dataBoxId?: string | null;
+      website?: string | null;
+      bankAccount?: string | null;
+      preferredPaymentMethod?: Client['preferredPaymentMethod'] | null;
+      dueDays?: number | null;
+      notes?: string | null;
+    };
 
+    const nextType = b.type ?? (existing.type as Client['type']);
+    const nextDisplayName =
+      typeof b.displayName === 'string' && b.displayName.trim()
+        ? b.displayName.trim()
+        : String(existing.display_name);
+    const nextIco = cleanOptStr(b.ico, existing.ico);
+    const nextDic = cleanOptStr(b.dic, existing.dic);
+    const nextFarm = cleanOptStr(b.farmNumber, existing.farm_number);
+    const nextBillingJson =
+      b.billingAddress !== undefined
+        ? JSON.stringify(b.billingAddress)
+        : String(existing.billing_address_json);
+    const nextFieldJson: string | null =
+      b.fieldAddress !== undefined
+        ? b.fieldAddress
+          ? JSON.stringify(b.fieldAddress)
+          : null
+        : existing.field_address_json
+          ? String(existing.field_address_json)
+          : null;
+    const nextGpsLat =
+      b.gpsLat !== undefined
+        ? b.gpsLat
+        : existing.gps_lat !== null && existing.gps_lat !== undefined
+          ? Number(existing.gps_lat)
+          : null;
+    const nextGpsLng =
+      b.gpsLng !== undefined
+        ? b.gpsLng
+        : existing.gps_lng !== null && existing.gps_lng !== undefined
+          ? Number(existing.gps_lng)
+          : null;
+    const nextArrival = cleanOptStr(b.arrivalNote, existing.arrival_note);
     const nextPhone =
       typeof b.phone === 'string' && b.phone.trim() ? b.phone.trim() : String(existing.phone);
-    const nextEmail: string | null =
-      b.email !== undefined
-        ? b.email && b.email.trim()
-          ? b.email.trim()
-          : null
-        : existing.email
-          ? String(existing.email)
+    const nextPhoneSecondary = cleanOptStr(b.phoneSecondary, existing.phone_secondary);
+    const nextEmail = cleanOptStr(b.email, existing.email);
+    const nextFax = cleanOptStr(b.fax, existing.fax);
+    const nextDataBox = cleanOptStr(b.dataBoxId, existing.data_box_id);
+    const nextWebsite = cleanOptStr(b.website, existing.website);
+    const nextBank = cleanOptStr(b.bankAccount, existing.bank_account);
+    const nextPayMethod =
+      b.preferredPaymentMethod !== undefined
+        ? b.preferredPaymentMethod || null
+        : existing.preferred_payment_method
+          ? String(existing.preferred_payment_method)
           : null;
-    const nextArrival: string | null =
-      b.arrivalNote !== undefined
-        ? b.arrivalNote && b.arrivalNote.trim()
-          ? b.arrivalNote.trim()
-          : null
-        : existing.arrival_note
-          ? String(existing.arrival_note)
+    const nextDueDays =
+      b.dueDays !== undefined
+        ? b.dueDays
+        : existing.due_days !== null && existing.due_days !== undefined
+          ? Number(existing.due_days)
           : null;
-    const nextNotes: string | null =
-      b.notes !== undefined
-        ? b.notes && b.notes.trim()
-          ? b.notes.trim()
-          : null
-        : existing.notes
-          ? String(existing.notes)
-          : null;
+    const nextTagsJson =
+      b.tags !== undefined
+        ? JSON.stringify(
+            Array.from(new Set(b.tags.map((t) => String(t).trim()).filter(Boolean)))
+          )
+        : String(existing.tags_json ?? '[]');
+    const nextContactsJson =
+      b.contactPersons !== undefined
+        ? JSON.stringify(
+            b.contactPersons
+              .filter((cp) => cp && cp.fullName?.trim())
+              .map((cp, idx) => ({
+                id: cp.id || `cp_${Date.now()}_${idx}`,
+                fullName: cp.fullName.trim(),
+                role: cp.role?.trim() || undefined,
+                phone: cp.phone?.trim() || undefined,
+                phoneSecondary: cp.phoneSecondary?.trim() || undefined,
+                email: cp.email?.trim() || undefined,
+                isPrimary: Boolean(cp.isPrimary),
+                notes: cp.notes?.trim() || undefined,
+              }))
+          )
+        : String(existing.contacts_json ?? '[]');
+    const nextNotes = cleanOptStr(b.notes, existing.notes);
     const now = new Date().toISOString();
 
     ctx.db
       .prepare(
         `UPDATE clients
-         SET phone = ?, email = ?, arrival_note = ?, notes = ?, updated_at = ?
+         SET type = ?, display_name = ?, ico = ?, dic = ?, farm_number = ?,
+             billing_address_json = ?, field_address_json = ?, gps_lat = ?, gps_lng = ?,
+             arrival_note = ?, phone = ?, phone_secondary = ?, email = ?, fax = ?,
+             data_box_id = ?, website = ?, bank_account = ?, preferred_payment_method = ?,
+             due_days = ?, tags_json = ?, contacts_json = ?, notes = ?, updated_at = ?
          WHERE id = ? AND practice_id = ?`
       )
-      .run(nextPhone, nextEmail, nextArrival, nextNotes, now, ctx.params.id, s.practiceId);
+      .run(
+        nextType,
+        nextDisplayName,
+        nextIco,
+        nextDic,
+        nextFarm,
+        nextBillingJson,
+        nextFieldJson,
+        nextGpsLat,
+        nextGpsLng,
+        nextArrival,
+        nextPhone,
+        nextPhoneSecondary,
+        nextEmail,
+        nextFax,
+        nextDataBox,
+        nextWebsite,
+        nextBank,
+        nextPayMethod,
+        nextDueDays,
+        nextTagsJson,
+        nextContactsJson,
+        nextNotes,
+        now,
+        ctx.params.id,
+        s.practiceId
+      );
 
     writeAuditLog(ctx.db, {
       practiceId: s.practiceId,
@@ -883,7 +1037,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
       entityType: 'client',
       entityId: ctx.params.id,
       action: 'UPDATE_CLIENT',
-      summary: `Upravena karta klienta ${String(existing.display_name)}`,
+      summary: `Upravena karta klienta ${nextDisplayName}`,
     });
 
     const updated = ctx.db
