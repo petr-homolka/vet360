@@ -3608,3 +3608,89 @@ input[type='checkbox']:focus-visible {
     justify-self: start;
   }
 }
+
+.vet-catalog-row-clinical {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--vet-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vet-catalog-clinical-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vet-text-muted);
+}
+
+.vet-catalog-species-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vet-catalog-species-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  background: #e8fedf;
+  color: #056b4c;
+  border: 1px solid #c7f9b8;
+}
+
+.vet-catalog-spc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #dbd9f7;
+  background: #efeefc;
+  color: #6358de;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  flex-shrink: 0;
+  transition: background-color 110ms ease;
+}
+
+.vet-catalog-spc-link:hover {
+  background: #e2dffb;
+}
+
+.vet-spc-section-card {
+  padding: 14px 16px;
+  border: 1px solid var(--vet-border);
+  border-radius: 12px;
+  background: var(--vet-surface);
+}
+
+.vet-spc-section-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--vet-text);
+  margin-bottom: 6px;
+}
+
+.vet-spc-section-body {
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--vet-text);
+  white-space: pre-line;
+}

@@ -98,6 +98,17 @@ export function openDatabase(dbPath: string): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS idx_cat_price_hist_item_date
       ON catalog_price_history(practice_id, catalog_item_id, price_kind, effective_date DESC);
+
+    CREATE TABLE IF NOT EXISTS uskvbl_spc_cache (
+      preparation_id TEXT PRIMARY KEY,
+      spc_url TEXT,
+      spc_extension TEXT,
+      status TEXT NOT NULL,
+      note TEXT,
+      sections_json TEXT NOT NULL DEFAULT '[]',
+      full_text TEXT,
+      fetched_at TEXT NOT NULL
+    );
   `);
 
   return db;

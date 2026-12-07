@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createVet360App } from './app.js';
+import { extractDocxPlainText, parseCzechVetSpcSections } from './uskvblSpcParser.js';
 
 function buildMinimalXlsx(files: Record<string, string>): Buffer {
   const localParts: Buffer[] = [];
@@ -633,5 +634,65 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     const busAfter = await jsonReq(baseUrl, 'GET', '/api/v1/catalog/cat_med1/prices', token);
     expect(busAfter.status).toBe(200);
     expect(busAfter.data.stats.latestPurchaseNet).toBe(29.4);
+  });
+
+  it('enriches catalog medications with USKVBL target species, substances, and SPC URL & parses DOCX SPC sections', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    expect(login.status).toBe(200);
+    const token = login.data.token as string;
+
+    const catRes = await jsonReq(baseUrl, 'GET', '/api/v1/catalog', token);
+    expect(catRes.status).toBe(200);
+
+    const bus = catRes.data.items.find((i: any) => i.id === 'cat_med1');
+    expect(bus.targetSpecies).toEqual(['koně', 'telata']);
+    expect(bus.substances).toContain('Butylscopolaminii bromidum');
+    expect(bus.substances).toContain('Metamizolum natricum');
+    expect(bus.uskvblSpcUrl).toBe('https://www.uskvbl.cz/attachments/spc/0910f7c78008e84c.docx');
+
+    const mel = catRes.data.items.find((i: any) => i.id === 'cat_med2');
+    expect(mel.targetSpecies).toEqual(['psi']);
+    expect(mel.substances).toContain('Meloxicamum');
+
+    const spcRes = await jsonReq(
+      baseUrl,
+      'GET',
+      '/api/v1/uskvbl/preparations/0910f7c78008e854/spc?offline=1',
+      token
+    );
+    expect(spcRes.status).toBe(200);
+    expect(spcRes.data.preparationId).toBe('0910f7c78008e854');
+    expect(spcRes.data.targetSpecies).toEqual(['koně', 'telata']);
+    expect(spcRes.data.substances).toContain('Butylscopolaminii bromidum');
+    expect(spcRes.data.spcUrl).toBe('https://www.uskvbl.cz/attachments/spc/0910f7c78008e84c.docx');
+    expect(spcRes.data.packages.length).toBeGreaterThan(0);
+
+    const fakeDocx = buildMinimalXlsx({
+      'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:body>
+            <w:p><w:r><w:t>2. KVALITATIVNÍ A KVANTITATIVNÍ SLOŽENÍ</w:t></w:r></w:p>
+            <w:p><w:r><w:t>Každý ml obsahuje Butylscopolaminii bromidum 4 mg &amp; Metamizolum natricum 500 mg.</w:t></w:r></w:p>
+            <w:p><w:r><w:t>3.1 Cílové druhy zvířat</w:t></w:r></w:p>
+            <w:p><w:r><w:t>Koně, telata skotu.</w:t></w:r></w:p>
+            <w:p><w:r><w:t>3.2 Indikace pro použití pro každý cílový druh zvířat</w:t></w:r></w:p>
+            <w:p><w:r><w:t>Léčba spastické koliky u koní.</w:t></w:r></w:p>
+            <w:p><w:r><w:t>3.12 Ochranné lhůty</w:t></w:r></w:p>
+            <w:p><w:r><w:t>Maso: 12 dnů. Nepoužívat u klisen produkujících mléko.</w:t></w:r></w:p>
+          </w:body>
+        </w:document>`,
+    });
+
+    const plainText = extractDocxPlainText(fakeDocx);
+    expect(plainText).toContain('Butylscopolaminii bromidum 4 mg & Metamizolum natricum 500 mg');
+
+    const sections = parseCzechVetSpcSections(plainText);
+    expect(sections.find((s) => s.key === 'composition')?.content).toContain('500 mg');
+    expect(sections.find((s) => s.key === 'species')?.content).toContain('Koně, telata skotu.');
+    expect(sections.find((s) => s.key === 'indications')?.content).toContain('spastické koliky');
+    expect(sections.find((s) => s.key === 'withdrawal')?.content).toContain('Maso: 12 dnů.');
   });
 });

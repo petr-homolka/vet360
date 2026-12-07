@@ -26,6 +26,8 @@ import {
   type PracticeModuleFlags,
   type PracticeSettings,
   type SocialContactEntry,
+  type UskvblSpcDetail,
+  type UskvblSpcSection,
 } from '@vet360/shared-domain';
 import {
   getTaxonomyStats,
@@ -50,6 +52,7 @@ import {
 } from '../router.js';
 import { buildStandaloneProhlizecHtml } from '../backupViewer.js';
 import { parseCatalogImportInput } from '../catalogImportParser.js';
+import { buildUskvblSpcUrl, fetchAndParseUskvblSpc } from '../uskvblSpcParser.js';
 
 function safeJsonArray<T>(raw: unknown): T[] | undefined {
   if (!raw) return undefined;
@@ -1401,6 +1404,52 @@ export function registerCoreRoutes(router: ApiRouter): void {
       histByItem.set(entry.catalogItemId, arr);
     }
 
+    const prepById = db.prepare('SELECT * FROM uskvbl_preparations WHERE preparation_id = ? LIMIT 1');
+    const prepByReg = db.prepare('SELECT * FROM uskvbl_preparations WHERE registration_number = ? LIMIT 1');
+    const prepByName = db.prepare(
+      `SELECT * FROM uskvbl_preparations
+       WHERE LOWER(name) LIKE ?
+       ORDER BY CASE WHEN LOWER(name) = ? THEN 0 WHEN LOWER(name) LIKE ? THEN 1 ELSE 2 END, LENGTH(name) ASC
+       LIMIT 1`
+    );
+    const prepCache = new Map<string, Record<string, unknown> | null>();
+
+    const resolveUskvblForRow = (r: Record<string, unknown>): Record<string, unknown> | null => {
+      if (String(r.item_type) !== 'MEDICATION') return null;
+      const cacheKey = `${String(r.uskvbl_preparation_id ?? '')}|${String(r.uskvbl_registration_number ?? '')}|${String(r.name ?? '')}`;
+      if (prepCache.has(cacheKey)) return prepCache.get(cacheKey) ?? null;
+
+      let found: Record<string, unknown> | undefined;
+      const prepId = r.uskvbl_preparation_id ? String(r.uskvbl_preparation_id).trim() : '';
+      if (prepId) {
+        found = prepById.get(prepId) as Record<string, unknown> | undefined;
+      }
+      const regNo = r.uskvbl_registration_number ? String(r.uskvbl_registration_number).trim() : '';
+      if (!found && regNo) {
+        found = prepByReg.get(regNo) as Record<string, unknown> | undefined;
+        if (!found && regNo.startsWith('EU/')) {
+          const baseReg = regNo.split('/').slice(0, 4).join('/');
+          if (baseReg) found = prepByReg.get(baseReg) as Record<string, unknown> | undefined;
+        }
+      }
+      const rawName = String(r.name ?? '').trim();
+      if (!found && rawName.length >= 4) {
+        const cleanWords = rawName.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean);
+        const firstTwo = cleanWords.slice(0, 2).join(' ').toLowerCase();
+        const firstOne = (cleanWords[0] ?? '').toLowerCase();
+        if (firstTwo.length >= 4) {
+          found = prepByName.get(`%${firstTwo}%`, firstTwo, `${firstTwo}%`) as Record<string, unknown> | undefined;
+        }
+        if (!found && firstOne.length >= 4 && !['tablety', 'tableta', 'roztok', 'suspenze', 'antiparazitni', 'antiparazitní'].includes(firstOne)) {
+          found = prepByName.get(`%${firstOne}%`, firstOne, `${firstOne}%`) as Record<string, unknown> | undefined;
+        }
+      }
+
+      const result = found ?? null;
+      prepCache.set(cacheKey, result);
+      return result;
+    };
+
     return rawRows.map((r) => {
       const id = String(r.id);
       const unitPriceNet = Number(r.unit_price_net);
@@ -1419,6 +1468,17 @@ export function registerCoreRoutes(router: ApiRouter): void {
       const effPurchEntry = resolvePriceAtDate(history, 'purchase', asOfDate);
       const weightedAvgPurchaseNet =
         computeWeightedAvgPurchasePrice(history, asOfDate) ?? purchasePriceNet;
+
+      const matchedPrep = resolveUskvblForRow(r);
+      const prepSpecies = matchedPrep ? safeJsonArray<string>(matchedPrep.target_species_json) : undefined;
+      const prepSubstances = matchedPrep ? safeJsonArray<string>(matchedPrep.substances_json) : undefined;
+      const prepAtc = matchedPrep ? safeJsonArray<string>(matchedPrep.atc_json) : undefined;
+      const prepSpcUrl = matchedPrep
+        ? buildUskvblSpcUrl(
+            matchedPrep.spc_id ? String(matchedPrep.spc_id) : undefined,
+            matchedPrep.spc_extension ? String(matchedPrep.spc_extension) : undefined
+          )
+        : undefined;
 
       return {
         id,
@@ -1440,16 +1500,36 @@ export function registerCoreRoutes(router: ApiRouter): void {
           : purchasePriceNet,
         weightedAvgPurchaseNet,
         priceHistoryCount: history.length,
-        uskvblPreparationId: r.uskvbl_preparation_id ? String(r.uskvbl_preparation_id) : undefined,
+        uskvblPreparationId: r.uskvbl_preparation_id
+          ? String(r.uskvbl_preparation_id)
+          : matchedPrep
+            ? String(matchedPrep.preparation_id)
+            : undefined,
         uskvblRegistrationNumber: r.uskvbl_registration_number
           ? String(r.uskvbl_registration_number)
-          : undefined,
+          : matchedPrep?.registration_number
+            ? String(matchedPrep.registration_number)
+            : undefined,
         issueClassName: r.issue_class_name ? String(r.issue_class_name) : undefined,
         dispensingMode: r.dispensing_mode
           ? (String(r.dispensing_mode) as CatalogItem['dispensingMode'])
           : undefined,
-        activeSubstance: r.active_substance ? String(r.active_substance) : undefined,
-        atcVet: r.atc_vet ? String(r.atc_vet) : undefined,
+        activeSubstance: r.active_substance
+          ? String(r.active_substance)
+          : prepSubstances && prepSubstances.length > 0
+            ? prepSubstances.join(', ')
+            : undefined,
+        atcVet: r.atc_vet
+          ? String(r.atc_vet)
+          : prepAtc && prepAtc.length > 0
+            ? prepAtc[0]
+            : undefined,
+        targetSpecies: prepSpecies,
+        substances: prepSubstances,
+        uskvblHolderName: matchedPrep?.holder_name ? String(matchedPrep.holder_name) : undefined,
+        uskvblSpcUrl: prepSpcUrl,
+        uskvblSpcExtension: matchedPrep?.spc_extension ? String(matchedPrep.spc_extension) : undefined,
+        uskvblCancelledInfo: matchedPrep?.cancelled_info ? String(matchedPrep.cancelled_info) : undefined,
         isActive: Boolean(r.is_active),
         updatedAt: String(r.updated_at),
       };
@@ -2282,10 +2362,131 @@ export function registerCoreRoutes(router: ApiRouter): void {
         substances: JSON.parse(String(r.substances_json)),
         atc: JSON.parse(String(r.atc_json)),
         cancelledInfo: r.cancelled_info ? String(r.cancelled_info) : undefined,
+        spcId: r.spc_id ? String(r.spc_id) : undefined,
+        spcExtension: r.spc_extension ? String(r.spc_extension) : undefined,
+        spcUrl: buildUskvblSpcUrl(
+          r.spc_id ? String(r.spc_id) : undefined,
+          r.spc_extension ? String(r.spc_extension) : undefined
+        ),
         packages: pkgs,
       };
     });
     sendJson(ctx.res, 200, { preparations });
+  });
+
+  router.add('GET', '/api/v1/uskvbl/preparations/:preparationId/spc', async (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+
+    const prep = ctx.db
+      .prepare('SELECT * FROM uskvbl_preparations WHERE preparation_id = ? LIMIT 1')
+      .get(ctx.params.preparationId) as Record<string, unknown> | undefined;
+    if (!prep) {
+      return sendJson(ctx.res, 404, { error: 'Přípravek nebyl v registru ÚSKVBL nalezen.' });
+    }
+
+    const pkgs = ctx.db
+      .prepare(
+        'SELECT package_code, package_size, issue_class_name, package_invalid_date FROM uskvbl_packages WHERE preparation_id = ? ORDER BY package_code LIMIT 25'
+      )
+      .all(ctx.params.preparationId) as Array<Record<string, unknown>>;
+
+    const spcExtension = prep.spc_extension
+      ? String(prep.spc_extension).replace(/^\./, '').toLowerCase()
+      : undefined;
+    const spcUrl = buildUskvblSpcUrl(
+      prep.spc_id ? String(prep.spc_id) : undefined,
+      spcExtension
+    );
+    const refresh = ctx.query.get('refresh') === '1';
+    const offline = ctx.query.get('offline') === '1';
+
+    let spcStatus: UskvblSpcDetail['spcStatus'] = 'unavailable';
+    let spcNote: string | undefined;
+    let sections: UskvblSpcSection[] = [];
+    let fullText: string | undefined;
+    let fetchedAt: string | undefined;
+
+    const cached = !refresh
+      ? (ctx.db
+          .prepare('SELECT * FROM uskvbl_spc_cache WHERE preparation_id = ? LIMIT 1')
+          .get(ctx.params.preparationId) as Record<string, unknown> | undefined)
+      : undefined;
+
+    if (cached) {
+      spcStatus = String(cached.status) as UskvblSpcDetail['spcStatus'];
+      spcNote = cached.note ? String(cached.note) : undefined;
+      sections = safeJsonArray<UskvblSpcSection>(cached.sections_json) ?? [];
+      fullText = cached.full_text ? String(cached.full_text) : undefined;
+      fetchedAt = cached.fetched_at ? String(cached.fetched_at) : undefined;
+    } else if (!spcUrl) {
+      spcStatus = 'unavailable';
+      spcNote = 'Tento přípravek nemá v registru ÚSKVBL připojený dokument SPC / příbalového letáku.';
+    } else if (offline) {
+      spcStatus = 'external_only';
+      spcNote = 'Offline režim náhledu – zobrazují se uložená metadata z lokálního registru ÚSKVBL.';
+    } else {
+      const parsed = await fetchAndParseUskvblSpc(spcUrl, spcExtension);
+      spcStatus = parsed.status;
+      spcNote = parsed.note;
+      sections = parsed.sections;
+      fullText = parsed.fullText;
+      fetchedAt = new Date().toISOString();
+
+      if (parsed.status === 'parsed' || parsed.status === 'external_only') {
+        ctx.db
+          .prepare(
+            `INSERT INTO uskvbl_spc_cache
+             (preparation_id, spc_url, spc_extension, status, note, sections_json, full_text, fetched_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(preparation_id) DO UPDATE SET
+               spc_url = excluded.spc_url,
+               spc_extension = excluded.spc_extension,
+               status = excluded.status,
+               note = excluded.note,
+               sections_json = excluded.sections_json,
+               full_text = excluded.full_text,
+               fetched_at = excluded.fetched_at`
+          )
+          .run(
+            ctx.params.preparationId,
+            spcUrl,
+            spcExtension ?? null,
+            spcStatus,
+            spcNote ?? null,
+            JSON.stringify(sections),
+            fullText ?? null,
+            fetchedAt
+          );
+      }
+    }
+
+    const detail: UskvblSpcDetail = {
+      preparationId: String(prep.preparation_id),
+      name: String(prep.name),
+      registrationNumber: prep.registration_number ? String(prep.registration_number) : undefined,
+      holderName: prep.holder_name ? String(prep.holder_name) : undefined,
+      registrationDate: prep.registration_date ? String(prep.registration_date) : undefined,
+      targetSpecies: safeJsonArray<string>(prep.target_species_json) ?? [],
+      substances: safeJsonArray<string>(prep.substances_json) ?? [],
+      atc: safeJsonArray<string>(prep.atc_json) ?? [],
+      cancelledInfo: prep.cancelled_info ? String(prep.cancelled_info) : undefined,
+      packages: pkgs.map((p) => ({
+        packageCode: String(p.package_code),
+        packageSize: p.package_size ? String(p.package_size) : undefined,
+        issueClassName: p.issue_class_name ? String(p.issue_class_name) : undefined,
+        packageInvalidDate: p.package_invalid_date ? String(p.package_invalid_date) : null,
+      })),
+      spcUrl,
+      spcExtension,
+      spcStatus,
+      spcNote,
+      sections,
+      fullText,
+      fetchedAt,
+    };
+
+    sendJson(ctx.res, 200, detail);
   });
 
   // Calendar events (Core timeline)

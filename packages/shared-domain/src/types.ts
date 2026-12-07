@@ -394,8 +394,45 @@ export interface CatalogItem {
   dispensingMode?: DispensingMode;
   activeSubstance?: string;
   atcVet?: string;
+  targetSpecies?: string[];
+  substances?: string[];
+  uskvblHolderName?: string;
+  uskvblSpcUrl?: string;
+  uskvblSpcExtension?: string;
+  uskvblCancelledInfo?: string;
   isActive: boolean;
   updatedAt: string;
+}
+
+export interface UskvblSpcSection {
+  key: string;
+  title: string;
+  content: string;
+}
+
+export interface UskvblSpcDetail {
+  preparationId: string;
+  name: string;
+  registrationNumber?: string;
+  holderName?: string;
+  registrationDate?: string;
+  targetSpecies: string[];
+  substances: string[];
+  atc: string[];
+  cancelledInfo?: string;
+  packages: Array<{
+    packageCode: string;
+    packageSize?: string;
+    issueClassName?: string;
+    packageInvalidDate?: string | null;
+  }>;
+  spcUrl?: string;
+  spcExtension?: string;
+  spcStatus: 'parsed' | 'external_only' | 'unavailable';
+  spcNote?: string;
+  sections: UskvblSpcSection[];
+  fullText?: string;
+  fetchedAt?: string;
 }
 
 export type CalendarLayer =

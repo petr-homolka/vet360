@@ -272,3 +272,14 @@ CREATE TABLE IF NOT EXISTS uskvbl_packages (
 
 CREATE INDEX IF NOT EXISTS idx_uskvbl_prep_name ON uskvbl_preparations(name);
 CREATE INDEX IF NOT EXISTS idx_uskvbl_pkg_prep ON uskvbl_packages(preparation_id);
+
+CREATE TABLE IF NOT EXISTS uskvbl_spc_cache (
+  preparation_id TEXT PRIMARY KEY,
+  spc_url TEXT,
+  spc_extension TEXT,
+  status TEXT NOT NULL,
+  note TEXT,
+  sections_json TEXT NOT NULL DEFAULT '[]',
+  full_text TEXT,
+  fetched_at TEXT NOT NULL
+);
