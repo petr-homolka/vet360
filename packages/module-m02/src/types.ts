@@ -48,6 +48,7 @@ export interface RouteStopInput {
 export interface OptimizedRouteStop extends RouteStopInput {
   order: number;
   distanceKmFromPrev: number;
+  distanceFromBaseKm?: number;
   travelMinutesFromPrev: number;
   sharedFeeFactor: number;
 }

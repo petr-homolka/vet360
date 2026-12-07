@@ -585,6 +585,7 @@ export function registerM02Module(
       waypoints?: Array<{ lat: number; lng: number }>;
       departureHour?: number;
       defaultVisitMinutes?: number;
+      orderedStopIds?: string[];
     };
     const defaultVisitMin = Math.max(5, Math.min(480, Number(b.defaultVisitMinutes) || 30));
     const dateFilter = b.date?.trim();
@@ -772,10 +773,28 @@ export function registerM02Module(
       }
     }
 
-    const opts = { waypoints: b.waypoints, departureHour: b.departureHour };
+    const hasCustomOrder = Array.isArray(b.orderedStopIds) && b.orderedStopIds.length > 0;
+    let finalStops = stops;
+    if (hasCustomOrder) {
+      const orderIdx = new Map(b.orderedStopIds!.map((id, idx) => [id, idx]));
+      finalStops = [...stops].sort((a, z) => {
+        const ia = orderIdx.get(a.id);
+        const iz = orderIdx.get(z.id);
+        if (ia !== undefined && iz !== undefined) return ia - iz;
+        if (ia !== undefined) return -1;
+        if (iz !== undefined) return 1;
+        return 0;
+      });
+    }
+
+    const opts = {
+      waypoints: b.waypoints,
+      departureHour: b.departureHour,
+      preserveOrder: hasCustomOrder,
+    };
     const result = b.offline
-      ? optimizeRouteOffline(base, stops, opts)
-      : await optimizeRouteWithOsrm(base, stops, opts);
+      ? optimizeRouteOffline(base, finalStops, opts)
+      : await optimizeRouteWithOsrm(base, finalStops, opts);
 
     sendJson(ctx.res, 200, result);
   });

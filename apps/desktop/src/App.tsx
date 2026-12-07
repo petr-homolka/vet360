@@ -8,6 +8,7 @@ import {
   PawPrint,
   Plus,
   Receipt,
+  Route,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -274,7 +275,10 @@ export const App: React.FC = () => {
       ? [{ id: 'm01', label: 'Návštěvy', icon: <Stethoscope size={19} strokeWidth={1.6} /> }]
       : []),
     ...(modules.M02
-      ? [{ id: 'm02', label: 'Kalendář & Trasy', icon: <Calendar size={19} strokeWidth={1.6} /> }]
+      ? [
+          { id: 'm02', label: 'Kalendář', icon: <Calendar size={19} strokeWidth={1.6} /> },
+          { id: 'm02-routes', label: 'Plánování cesty', icon: <Route size={19} strokeWidth={1.6} /> },
+        ]
       : []),
     ...(modules.M03
       ? [{ id: 'm03', label: 'Sklad léčiv', icon: <Package size={19} strokeWidth={1.6} /> }]
@@ -529,7 +533,7 @@ export const App: React.FC = () => {
               </h2>
               {modules.M02 && (
                 <Button variant="tertiary" size="sm" onClick={() => setTab('m02')}>
-                  Celý kalendář & trasa <ArrowRight size={14} />
+                  Celý kalendář <ArrowRight size={14} />
                 </Button>
               )}
             </div>
@@ -614,6 +618,7 @@ export const App: React.FC = () => {
       )}
       {tab === 'm02' && modules.M02 && (
         <CalendarRoutesWorkspace
+          mode="calendar"
           api={api}
           clients={clients}
           patients={patients}
@@ -622,6 +627,28 @@ export const App: React.FC = () => {
           onOpenPatient={(p) => {
             setSelectedPatient(p);
             setTab('patients');
+          }}
+          onOpenClient={(c) => {
+            setSelectedClient(c);
+            setTab('clients');
+          }}
+        />
+      )}
+      {tab === 'm02-routes' && modules.M02 && (
+        <CalendarRoutesWorkspace
+          mode="routes"
+          api={api}
+          clients={clients}
+          patients={patients}
+          calendar={calendar}
+          onRefreshCore={loadData}
+          onOpenPatient={(p) => {
+            setSelectedPatient(p);
+            setTab('patients');
+          }}
+          onOpenClient={(c) => {
+            setSelectedClient(c);
+            setTab('clients');
           }}
         />
       )}

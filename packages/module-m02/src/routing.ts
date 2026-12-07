@@ -40,25 +40,33 @@ export function estimateTrafficDelay(
 export function optimizeRouteOffline(
   start: { lat: number; lng: number },
   rawStops: RouteStopInput[],
-  options?: { waypoints?: Array<{ lat: number; lng: number }>; departureHour?: number }
+  options?: {
+    waypoints?: Array<{ lat: number; lng: number }>;
+    departureHour?: number;
+    preserveOrder?: boolean;
+  }
 ): RouteOptimizationResult {
-  const remaining = [...rawStops];
   const ordered: RouteStopInput[] = [];
-  let cursor = start;
+  if (options?.preserveOrder) {
+    ordered.push(...rawStops);
+  } else {
+    const remaining = [...rawStops];
+    let cursor = start;
 
-  while (remaining.length > 0) {
-    let bestIdx = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const d = haversineKm(cursor, remaining[i]);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
+    while (remaining.length > 0) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const d = haversineKm(cursor, remaining[i]);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
       }
+      const [picked] = remaining.splice(bestIdx, 1);
+      ordered.push(picked);
+      cursor = picked;
     }
-    const [picked] = remaining.splice(bestIdx, 1);
-    ordered.push(picked);
-    cursor = picked;
   }
 
   // Count how many stops share the same stable/location group
@@ -83,10 +91,13 @@ export function optimizeRouteOffline(
     const key = s.stableGroupKey ?? `${s.lat.toFixed(4)},${s.lng.toFixed(4)}`;
     const groupSize = groupCounts.get(key) ?? 1;
 
+    const baseKm = Number((haversineKm(start, s) * 1.25).toFixed(1));
+
     return {
       ...s,
       order: idx + 1,
       distanceKmFromPrev: km,
+      distanceFromBaseKm: baseKm,
       travelMinutesFromPrev: mins,
       sharedFeeFactor: Number((1 / groupSize).toFixed(2)),
     };
@@ -132,6 +143,7 @@ export async function optimizeRouteWithOsrm(
   options?: {
     waypoints?: Array<{ lat: number; lng: number }>;
     departureHour?: number;
+    preserveOrder?: boolean;
   }
 ): Promise<RouteOptimizationResult> {
   if (rawStops.length === 0) {

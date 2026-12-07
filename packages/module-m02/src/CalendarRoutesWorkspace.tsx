@@ -50,6 +50,7 @@ import {
   type createApiClient,
 } from '@vet360/ui';
 import { RouteMap } from './RouteMap.js';
+import { RouteStopTable } from './RouteStopTable.js';
 import type {
   BusinessHours,
   OptimizedRouteStop,
@@ -192,7 +193,18 @@ export const CalendarRoutesWorkspace: React.FC<{
   calendar: CalendarEvent[];
   onRefreshCore: () => Promise<void>;
   onOpenPatient?: (patient: Patient) => void;
-}> = ({ api, clients, patients = [], calendar, onRefreshCore, onOpenPatient }) => {
+  onOpenClient?: (client: Client) => void;
+  mode?: 'calendar' | 'routes' | 'all';
+}> = ({
+  api,
+  clients,
+  patients = [],
+  calendar,
+  onRefreshCore,
+  onOpenPatient,
+  onOpenClient,
+  mode = 'all',
+}) => {
   const todayYmd = useMemo(() => toYmd(new Date()), []);
   const [requests, setRequests] = useState<VisitRequest[]>([]);
   const [unavailable, setUnavailable] = useState<UnavailableDate[]>([]);
@@ -210,6 +222,7 @@ export const CalendarRoutesWorkspace: React.FC<{
   const [extraClientIds, setExtraClientIds] = useState<string[]>([]);
   const [excludedClientIds, setExcludedClientIds] = useState<string[]>([]);
   const [waypoints, setWaypoints] = useState<Array<{ lat: number; lng: number }>>([]);
+  const [customStopOrder, setCustomStopOrder] = useState<string[] | null>(null);
   const [departureTime, setDepartureTime] = useState<string>('08:00');
   const [defaultVisitMin, setDefaultVisitMin] = useState<number>(() => {
     if (typeof window === 'undefined') return 30;
@@ -222,6 +235,13 @@ export const CalendarRoutesWorkspace: React.FC<{
       ? 'icons'
       : 'names';
   });
+  const [travelFeeMode, setTravelFeeMode] = useState<'base100' | 'custom'>(() => {
+    if (typeof window === 'undefined') return 'base100';
+    return window.localStorage.getItem('vet360:route-travel-fee-mode') === 'custom'
+      ? 'custom'
+      : 'base100';
+  });
+  const [stopFeeShares, setStopFeeShares] = useState<Record<string, number>>({});
   const [stopDurationOverrides, setStopDurationOverrides] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -236,9 +256,23 @@ export const CalendarRoutesWorkspace: React.FC<{
     }
   }, [speciesDisplayMode]);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('vet360:route-travel-fee-mode', travelFeeMode);
+    }
+  }, [travelFeeMode]);
+
   const [subTab, setSubTab] = useState<'calendar' | 'requests' | 'route' | 'google' | 'unavailable'>(
-    'calendar'
+    mode === 'routes' ? 'route' : 'calendar'
   );
+
+  useEffect(() => {
+    if (mode === 'routes') {
+      setSubTab('route');
+    } else if (mode === 'calendar') {
+      setSubTab((prev) => (prev === 'route' ? 'calendar' : prev));
+    }
+  }, [mode]);
   const [viewMode, setViewMode] = useState<CalendarViewMode>('week');
   const [focusDate, setFocusDate] = useState<string>(todayYmd);
   const [miniMonthDate, setMiniMonthDate] = useState<{ year: number; month: number }>(() => {
@@ -333,7 +367,7 @@ export const CalendarRoutesWorkspace: React.FC<{
     void loadAll();
   }, [loadAll]);
 
-  // Auto-calculate route whenever Optimalizace trasy tab is open or route controls change
+  // Auto-calculate route whenever Plánování cesty or route controls change
   const computeRoute = useCallback(async () => {
     setRouteLoading(true);
     try {
@@ -344,6 +378,7 @@ export const CalendarRoutesWorkspace: React.FC<{
         extraClientIds,
         excludedClientIds,
         waypoints,
+        orderedStopIds: customStopOrder ?? undefined,
         departureHour: Number.isFinite(depHr) ? depHr : 8,
         defaultVisitMinutes: defaultVisitMin,
       });
@@ -356,6 +391,7 @@ export const CalendarRoutesWorkspace: React.FC<{
     }
   }, [
     api,
+    customStopOrder,
     defaultVisitMin,
     departureTime,
     excludedClientIds,
@@ -366,10 +402,10 @@ export const CalendarRoutesWorkspace: React.FC<{
   ]);
 
   useEffect(() => {
-    if (subTab === 'route') {
+    if (mode === 'routes' || subTab === 'route') {
       void computeRoute();
     }
-  }, [subTab, computeRoute]);
+  }, [mode, subTab, computeRoute]);
 
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const patientMap = useMemo(() => new Map(patients.map((p) => [p.id, p])), [patients]);
@@ -1171,19 +1207,33 @@ export const CalendarRoutesWorkspace: React.FC<{
   return (
     <div>
       <PageHeader
-        title="Kalendáře & Trasy"
+        title={
+          mode === 'routes'
+            ? 'Plánování cesty'
+            : mode === 'calendar'
+              ? 'Kalendář'
+              : 'Kalendáře & Trasy'
+        }
         actions={
-          <>
-            <Button variant="secondary" onClick={() => handleDownloadIcs()}>
-              <Download size={16} /> Export .ics
-            </Button>
-            <Button variant="secondary" onClick={() => setBlockDrawerOpen(true)}>
-              <CalendarOff size={16} /> Blokovat volno
-            </Button>
-            <Button onClick={() => openCreateDrawer()}>
-              <Plus size={16} /> Nová událost
-            </Button>
-          </>
+          mode === 'routes' ? (
+            <>
+              <Button onClick={() => openCreateDrawer({ kind: 'field_visit' })}>
+                <Plus size={16} /> Nový výjezd
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => handleDownloadIcs()}>
+                <Download size={16} /> Export .ics
+              </Button>
+              <Button variant="secondary" onClick={() => setBlockDrawerOpen(true)}>
+                <CalendarOff size={16} /> Blokovat volno
+              </Button>
+              <Button onClick={() => openCreateDrawer()}>
+                <Plus size={16} /> Nová událost
+              </Button>
+            </>
+          )
         }
       />
 
@@ -1215,17 +1265,19 @@ export const CalendarRoutesWorkspace: React.FC<{
         </div>
       )}
 
-      <UnderlineTabs
-        activeId={subTab}
-        onChange={(id) => setSubTab(id as any)}
-        tabs={[
-          { id: 'calendar', label: 'Kalendář', count: filteredEvents.length },
-          { id: 'requests', label: 'Žádosti o výjezd', count: pendingReqCount || undefined },
-          { id: 'route', label: 'Optimalizace trasy' },
-          { id: 'google', label: 'Google Kalendář & Sync' },
-          { id: 'unavailable', label: 'Nedostupnost', count: unavailable.length },
-        ]}
-      />
+      {mode !== 'routes' && (
+        <UnderlineTabs
+          activeId={subTab}
+          onChange={(id) => setSubTab(id as any)}
+          tabs={[
+            { id: 'calendar', label: 'Kalendář', count: filteredEvents.length },
+            { id: 'requests', label: 'Žádosti o výjezd', count: pendingReqCount || undefined },
+            ...(mode === 'all' ? [{ id: 'route', label: 'Optimalizace trasy' }] : []),
+            { id: 'google', label: 'Google Kalendář & Sync' },
+            { id: 'unavailable', label: 'Nedostupnost', count: unavailable.length },
+          ]}
+        />
+      )}
 
       {subTab === 'calendar' && (
         <div className="vet-gcal-shell">
@@ -1834,7 +1886,7 @@ export const CalendarRoutesWorkspace: React.FC<{
         />
       )}
 
-      {subTab === 'route' && (
+      {(mode === 'routes' || (mode !== 'calendar' && subTab === 'route')) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <Card>
             {/* Top concise toolbar + auto-calculated alternatives & traffic */}
@@ -2010,6 +2062,7 @@ export const CalendarRoutesWorkspace: React.FC<{
               onRemoveClientStop={(cid) => {
                 setExtraClientIds((prev) => prev.filter((id) => id !== cid));
                 setExcludedClientIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+                setCustomStopOrder((prev) => (prev ? prev.filter((id) => id !== cid) : null));
               }}
             />
 
@@ -2025,221 +2078,131 @@ export const CalendarRoutesWorkspace: React.FC<{
                     marginBottom: 12,
                   }}
                 >
-                  <div style={{ fontSize: 16, fontWeight: 600 }}>
-                    Pořadí zastávek a časový rozvrh ({routeSchedule.rows.length})
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: 16, fontWeight: 600 }}>
+                      Pořadí zastávek a časový rozvrh ({routeSchedule.rows.length})
+                    </div>
+                    {customStopOrder && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setCustomStopOrder(null)}
+                      >
+                        Obnovit optimální pořadí
+                      </Button>
+                    )}
                   </div>
-                  <div
-                    role="group"
-                    aria-label="Zobrazení druhu zvířat v tabulce trasy"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: 4,
-                      borderRadius: 12,
-                      border: '1px solid var(--vet-border)',
-                      background: 'var(--vet-surface)',
-                    }}
-                  >
-                    {(
-                      [
-                        ['names', 'Názvy druhů'],
-                        ['icons', 'Ikony'],
-                      ] as const
-                    ).map(([modeKey, modeLabel]) => {
-                      const active = speciesDisplayMode === modeKey;
-                      return (
-                        <button
-                          key={modeKey}
-                          type="button"
-                          onClick={() => setSpeciesDisplayMode(modeKey)}
-                          aria-pressed={active}
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: 8,
-                            border: 'none',
-                            background: active ? '#efeefc' : 'transparent',
-                            color: active ? '#6358de' : 'var(--vet-text)',
-                            fontFamily: 'inherit',
-                            fontSize: 14,
-                            fontWeight: active ? 600 : 500,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {modeLabel}
-                        </button>
-                      );
-                    })}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div
+                      role="group"
+                      aria-label="Režim výjezdného v tabulce trasy"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: 4,
+                        borderRadius: 12,
+                        border: '1px solid var(--vet-border)',
+                        background: 'var(--vet-surface)',
+                      }}
+                    >
+                      {(
+                        [
+                          ['base100', '100 % ze základny'],
+                          ['custom', 'Vlastní podíl'],
+                        ] as const
+                      ).map(([feeKey, feeLabel]) => {
+                        const active = travelFeeMode === feeKey;
+                        return (
+                          <button
+                            key={feeKey}
+                            type="button"
+                            onClick={() => setTravelFeeMode(feeKey)}
+                            aria-pressed={active}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: 8,
+                              border: 'none',
+                              background: active ? '#efeefc' : 'transparent',
+                              color: active ? '#6358de' : 'var(--vet-text)',
+                              fontFamily: 'inherit',
+                              fontSize: 14,
+                              fontWeight: active ? 600 : 500,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {feeLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Zobrazení druhu zvířat v tabulce trasy"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: 4,
+                        borderRadius: 12,
+                        border: '1px solid var(--vet-border)',
+                        background: 'var(--vet-surface)',
+                      }}
+                    >
+                      {(
+                        [
+                          ['names', 'Názvy druhů'],
+                          ['icons', 'Ikony'],
+                        ] as const
+                      ).map(([modeKey, modeLabel]) => {
+                        const active = speciesDisplayMode === modeKey;
+                        return (
+                          <button
+                            key={modeKey}
+                            type="button"
+                            onClick={() => setSpeciesDisplayMode(modeKey)}
+                            aria-pressed={active}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: 8,
+                              border: 'none',
+                              background: active ? '#efeefc' : 'transparent',
+                              color: active ? '#6358de' : 'var(--vet-text)',
+                              fontFamily: 'inherit',
+                              fontSize: 14,
+                              fontWeight: active ? 600 : 500,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {modeLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-                <DataTable
+                <RouteStopTable
                   rows={routeSchedule.rows}
-                  rowKey={(s) => s.id}
-                  columns={[
-                    {
-                      key: 'ord',
-                      header: 'Pořadí',
-                      numeric: true,
-                      render: (s) => <strong>{s.order}.</strong>,
-                    },
-                    {
-                      key: 'type',
-                      header: 'Typ zastávky',
-                      render: (s) =>
-                        s.stopType === 'private' ? (
-                          <Badge tone="warning">Soukromá zastávka</Badge>
-                        ) : (
-                          <Badge tone="info">Výjezd ke klientovi</Badge>
-                        ),
-                    },
-                    {
-                      key: 'eta',
-                      header: 'Čas',
-                      render: (s) => (
-                        <div>
-                          <strong style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                            {s.arrivalTime} – {s.departureTime}
-                          </strong>
-                          {s.travelMinutesFromPrev > 0 && (
-                            <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                              +{s.travelMinutesFromPrev} min jízda
-                            </div>
-                          )}
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'lbl',
-                      header: 'Zastávka',
-                      render: (s) => {
-                        const visitedPatients = getVisitedPatientsForStop(s);
-                        return (
-                          <div>
-                            <strong>{s.label}</strong>
-                            {visitedPatients.length > 0 && speciesDisplayMode === 'names' && (
-                              <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                                {visitedPatients
-                                  .map((p) => `${p.name} (${shortSpecies(p.speciesName)})`)
-                                  .join(', ')}
-                              </div>
-                            )}
-                            {visitedPatients.length > 0 && speciesDisplayMode === 'icons' && (
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  flexWrap: 'wrap',
-                                  gap: '4px 12px',
-                                  alignItems: 'center',
-                                  marginTop: 2,
-                                }}
-                              >
-                                {visitedPatients.map((p) => (
-                                  <span
-                                    key={p.id}
-                                    title={`${p.name} — ${p.speciesName}`}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 5,
-                                      fontSize: 14.5,
-                                      color: 'var(--vet-text-muted)',
-                                    }}
-                                  >
-                                    <span
-                                      style={{ fontSize: 22, lineHeight: 1 }}
-                                      role="img"
-                                      aria-label={p.speciesName}
-                                    >
-                                      {getSpeciesIcon(p)}
-                                    </span>
-                                    <span>{p.name}</span>
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                            {visitedPatients.length === 0 && s.stopType !== 'private' && (
-                              <div style={{ fontSize: 13.5, color: 'var(--vet-text-subtle)' }}>
-                                Bez pacienta v kalendáři
-                              </div>
-                            )}
-                          </div>
-                        );
-                      },
-                    },
-                    {
-                      key: 'km',
-                      header: 'Úsek',
-                      numeric: true,
-                      render: (s) => (
-                        <span style={{ whiteSpace: 'nowrap' }}>{s.distanceKmFromPrev} km</span>
-                      ),
-                    },
-                    {
-                      key: 'visitDur',
-                      header: 'Návštěva',
-                      numeric: true,
-                      render: (s) => (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <input
-                            type="number"
-                            min={5}
-                            max={480}
-                            step={5}
-                            value={s.durationMin}
-                            aria-label={`Délka návštěvy ${s.label}`}
-                            onChange={(e) => {
-                              const next = Math.max(5, Math.min(480, Number(e.target.value) || 5));
-                              setStopDurationOverrides((prev) => ({ ...prev, [s.id]: next }));
-                            }}
-                            style={{
-                              width: 66,
-                              height: 34,
-                              padding: '4px 8px',
-                              borderRadius: 10,
-                              border: '1px solid var(--vet-border)',
-                              background: 'var(--vet-surface)',
-                              color: 'var(--vet-text)',
-                              fontFamily: 'inherit',
-                              fontSize: 15,
-                              textAlign: 'right',
-                            }}
-                          />
-                          <span style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>min</span>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'share',
-                      header: 'Podíl výjezdného',
-                      numeric: true,
-                      render: (s) =>
-                        s.stopType === 'private' ? (
-                          <span style={{ color: 'var(--vet-text-muted)' }}>—</span>
-                        ) : (
-                          `${Math.round(s.sharedFeeFactor * 100)} %`
-                        ),
-                    },
-                    {
-                      key: 'act',
-                      header: 'Akce',
-                      render: (s) =>
-                        s.clientId ? (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() =>
-                              setExcludedClientIds((prev) =>
-                                prev.includes(s.clientId!) ? prev : [...prev, s.clientId!]
-                              )
-                            }
-                          >
-                            Odebrat
-                          </Button>
-                        ) : (
-                          <span style={{ color: 'var(--vet-text-subtle)' }}>—</span>
-                        ),
-                    },
-                  ]}
+                  speciesDisplayMode={speciesDisplayMode}
+                  travelFeeMode={travelFeeMode}
+                  stopFeeShares={stopFeeShares}
+                  getVisitedPatients={getVisitedPatientsForStop}
+                  getSpeciesIcon={getSpeciesIcon}
+                  shortSpecies={shortSpecies}
+                  clientMap={clientMap}
+                  onChangeDuration={(stopId, minutes) =>
+                    setStopDurationOverrides((prev) => ({ ...prev, [stopId]: minutes }))
+                  }
+                  onChangeFeeShare={(stopId, percent) =>
+                    setStopFeeShares((prev) => ({ ...prev, [stopId]: percent }))
+                  }
+                  onReorderStops={(orderedIds) => setCustomStopOrder(orderedIds)}
+                  onRemoveClient={(cid) => {
+                    setExtraClientIds((prev) => prev.filter((id) => id !== cid));
+                    setExcludedClientIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+                    setCustomStopOrder((prev) => (prev ? prev.filter((id) => id !== cid) : null));
+                  }}
+                  onOpenClient={onOpenClient}
                 />
               </div>
             )}

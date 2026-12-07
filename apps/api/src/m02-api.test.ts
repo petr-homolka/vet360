@@ -277,5 +277,19 @@ describe('M02 Calendars, availability blocking, visit requests, and route optimi
     expect(evaStop).toBeDefined();
     expect(evaStop.visitDurationMinutes).toBe(45);
     expect(evaStop.scheduledPatientIds).toEqual(['pat_1', 'pat_2']);
+    expect(typeof evaStop.distanceFromBaseKm).toBe('number');
+    expect(evaStop.distanceFromBaseKm).toBeGreaterThanOrEqual(0);
+
+    const routeCustomOrder = await jsonReq(baseUrl, 'POST', '/api/v1/m02/optimize-route', vetToken, {
+      offline: true,
+      departureHour: 8,
+      orderedStopIds: ['cli_2', 'cli_1'],
+    });
+    expect(routeCustomOrder.status).toBe(200);
+    expect(routeCustomOrder.data.stops[0].id).toBe('cli_2');
+    expect(routeCustomOrder.data.stops[0].order).toBe(1);
+    expect(routeCustomOrder.data.stops[1].id).toBe('cli_1');
+    expect(routeCustomOrder.data.stops[1].order).toBe(2);
+    expect(typeof routeCustomOrder.data.stops[1].distanceFromBaseKm).toBe('number');
   });
 });
