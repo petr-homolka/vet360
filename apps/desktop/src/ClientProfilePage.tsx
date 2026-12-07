@@ -6,6 +6,7 @@ import {
   FileText,
   Mail,
   PawPrint,
+  Pencil,
   Phone,
   Plus,
   Search,
@@ -34,6 +35,7 @@ import {
   RichTextSlashEditor,
   UnderlineTabs,
 } from '@vet360/ui';
+import { ClientFormDrawer } from './ClientFormDrawer.js';
 import type { PatientVisitRecord } from './PatientProfilePage.js';
 
 export interface ClientBillingDoc {
@@ -88,6 +90,7 @@ export const ClientProfilePage: React.FC<{
   calendarEvents: CalendarEvent[];
   m01Enabled: boolean;
   m04Enabled: boolean;
+  existingCities?: string[];
   api: ReturnType<typeof createApiClient>;
   onBack: () => void;
   onUpdated: (client: Client) => void;
@@ -100,6 +103,7 @@ export const ClientProfilePage: React.FC<{
   calendarEvents,
   m01Enabled,
   m04Enabled,
+  existingCities = [],
   api,
   onBack,
   onUpdated,
@@ -109,6 +113,7 @@ export const ClientProfilePage: React.FC<{
 }) => {
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [infoExpanded, setInfoExpanded] = useState(true);
+  const [editDrawerOpen, setEditDrawerOpen] = useState(false);
 
   const [notesDraft, setNotesDraft] = useState(client.notes ?? '');
   const [savingNotes, setSavingNotes] = useState(false);
@@ -375,6 +380,16 @@ export const ClientProfilePage: React.FC<{
           <button
             type="button"
             className="vet-profile-quick-btn"
+            onClick={() => setEditDrawerOpen(true)}
+          >
+            <span className="vet-profile-quick-icon">
+              <Pencil size={17} />
+            </span>
+            <span>Upravit</span>
+          </button>
+          <button
+            type="button"
+            className="vet-profile-quick-btn"
             onClick={() => setActiveTab('notes')}
           >
             <span className="vet-profile-quick-icon">
@@ -472,22 +487,64 @@ export const ClientProfilePage: React.FC<{
                     <span className="vet-attr-label">Telefon</span>
                     <span className="vet-attr-value">{client.phone || '—'}</span>
                   </div>
+                  {client.phoneSecondary && (
+                    <div className="vet-attr-row">
+                      <span className="vet-attr-label">Další telefon</span>
+                      <span className="vet-attr-value">{client.phoneSecondary}</span>
+                    </div>
+                  )}
                   <div className="vet-attr-row">
                     <span className="vet-attr-label">E-mail</span>
                     <span className="vet-attr-value">{client.email || 'Neuveden'}</span>
                   </div>
+                  {client.fax && (
+                    <div className="vet-attr-row">
+                      <span className="vet-attr-label">Fax</span>
+                      <span className="vet-attr-value">{client.fax}</span>
+                    </div>
+                  )}
+                  {client.dataBoxId && (
+                    <div className="vet-attr-row">
+                      <span className="vet-attr-label">Datová schránka</span>
+                      <span className="vet-attr-value tabular-nums">{client.dataBoxId}</span>
+                    </div>
+                  )}
+                  {client.website && (
+                    <div className="vet-attr-row">
+                      <span className="vet-attr-label">Web</span>
+                      <span className="vet-attr-value">
+                        <a
+                          href={client.website.startsWith('http') ? client.website : `https://${client.website}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: 'var(--vet-iris)', textDecoration: 'none' }}
+                        >
+                          {client.website}
+                        </a>
+                      </span>
+                    </div>
+                  )}
                   <div className="vet-attr-row">
                     <span className="vet-attr-label">Fakturační adresa</span>
                     <span className="vet-attr-value">
-                      {client.billingAddress.street}, {client.billingAddress.zip}{' '}
-                      {client.billingAddress.city}
+                      {[
+                        client.billingAddress.street,
+                        [client.billingAddress.zip, client.billingAddress.city].filter(Boolean).join(' '),
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || '—'}
                     </span>
                   </div>
                   {client.fieldAddress && (
                     <div className="vet-attr-row">
                       <span className="vet-attr-label">Adresa výjezdu / stáje</span>
                       <span className="vet-attr-value">
-                        {client.fieldAddress.street}, {client.fieldAddress.city}
+                        {[
+                          client.fieldAddress.street,
+                          [client.fieldAddress.zip, client.fieldAddress.city].filter(Boolean).join(' '),
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
                       </span>
                     </div>
                   )}
@@ -504,6 +561,30 @@ export const ClientProfilePage: React.FC<{
                     <div className="vet-attr-row">
                       <span className="vet-attr-label">Číslo hospodářství (ÚEHz)</span>
                       <span className="vet-attr-value tabular-nums">{client.farmNumber}</span>
+                    </div>
+                  )}
+                  {client.bankAccount && (
+                    <div className="vet-attr-row">
+                      <span className="vet-attr-label">Bankovní účet</span>
+                      <span className="vet-attr-value tabular-nums">{client.bankAccount}</span>
+                    </div>
+                  )}
+                  {client.dueDays !== undefined && (
+                    <div className="vet-attr-row">
+                      <span className="vet-attr-label">Splatnost faktur</span>
+                      <span className="vet-attr-value tabular-nums">{client.dueDays} dnů</span>
+                    </div>
+                  )}
+                  {client.tags && client.tags.length > 0 && (
+                    <div className="vet-attr-row">
+                      <span className="vet-attr-label">CRM štítky</span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                        {client.tags.map((t) => (
+                          <Badge key={t} tone="info">
+                            {t}
+                          </Badge>
+                        ))}
+                      </div>
                     </div>
                   )}
                   {client.arrivalNote && (
@@ -630,8 +711,103 @@ export const ClientProfilePage: React.FC<{
             </Card>
           </div>
 
-          {/* RIGHT: Associated Animals + Unpaid Invoices */}
+          {/* RIGHT: Contact Persons + Associated Animals + Unpaid Invoices */}
           <div className="vet-profile-col vet-profile-col-right">
+            <Card
+              title={`Kontaktní osoby (${client.contactPersons?.length ?? 0})`}
+              action={
+                <button
+                  type="button"
+                  className="vet-rt-tool-btn"
+                  title="Přidat nebo upravit kontaktní osoby"
+                  onClick={() => setEditDrawerOpen(true)}
+                >
+                  <Plus size={15} />
+                </button>
+              }
+            >
+              {!client.contactPersons || client.contactPersons.length === 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                    Zatím bez evidovaných kontaktních osob.
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setEditDrawerOpen(true)}
+                  >
+                    + Přidat kontakt
+                  </Button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {client.contactPersons.map((cp) => (
+                    <div
+                      key={cp.id}
+                      style={{
+                        padding: 12,
+                        borderRadius: 10,
+                        border: '1px solid var(--vet-border-subtle)',
+                        background: '#fafafa',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: 14.5 }}>{cp.fullName}</strong>
+                        {cp.isPrimary && <Badge tone="info">Hlavní</Badge>}
+                      </div>
+                      {cp.role && (
+                        <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', fontWeight: 500 }}>
+                          {cp.role}
+                        </div>
+                      )}
+                      {cp.phone && (
+                        <a
+                          href={`tel:${cp.phone}`}
+                          style={{ fontSize: 13.5, color: 'var(--vet-iris)', textDecoration: 'none' }}
+                        >
+                          {cp.phone}
+                        </a>
+                      )}
+                      {cp.phoneSecondary && (
+                        <a
+                          href={`tel:${cp.phoneSecondary}`}
+                          style={{ fontSize: 13, color: 'var(--vet-text-muted)', textDecoration: 'none' }}
+                        >
+                          {cp.phoneSecondary}
+                        </a>
+                      )}
+                      {cp.email && (
+                        <a
+                          href={`mailto:${cp.email}`}
+                          style={{ fontSize: 13, color: 'var(--vet-iris)', textDecoration: 'none' }}
+                        >
+                          {cp.email}
+                        </a>
+                      )}
+                      {cp.notes && (
+                        <div
+                          style={{
+                            marginTop: 4,
+                            paddingTop: 6,
+                            borderTop: '1px solid var(--vet-border-subtle)',
+                            fontSize: 12.5,
+                            color: 'var(--vet-text-muted)',
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          {cp.notes}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+
             <Card
               title={`Zvířata majitele (${ownerPatients.length})`}
               action={
@@ -1001,6 +1177,17 @@ export const ClientProfilePage: React.FC<{
           </Card>
         </div>
       )}
+      <ClientFormDrawer
+        open={editDrawerOpen}
+        onClose={() => setEditDrawerOpen(false)}
+        existingCities={existingCities}
+        api={api}
+        initialClient={client}
+        onSaved={(updated) => {
+          onUpdated(updated);
+          setNotesDraft(updated.notes ?? '');
+        }}
+      />
     </div>
   );
 };

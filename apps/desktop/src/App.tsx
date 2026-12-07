@@ -71,6 +71,7 @@ import {
   type NavItem,
   type VetTheme,
 } from '@vet360/ui';
+import { ClientFormDrawer } from './ClientFormDrawer.js';
 import { ClientProfilePage } from './ClientProfilePage.js';
 import { PatientProfilePage } from './PatientProfilePage.js';
 import { SettingsPage } from './SettingsPage.js';
@@ -672,6 +673,9 @@ export const App: React.FC = () => {
             calendarEvents={calendar}
             m01Enabled={Boolean(modules.M01)}
             m04Enabled={Boolean(modules.M04)}
+            existingCities={Array.from(
+              new Set(clients.map((c) => c.billingAddress.city).filter(Boolean))
+            )}
             api={api}
             onBack={() => setSelectedClient(null)}
             onUpdated={(updated) => {
@@ -1260,14 +1264,16 @@ export const App: React.FC = () => {
         />
       )}
 
-      <NewClientDrawer
+      <ClientFormDrawer
         open={clientDrawerOpen}
         onClose={() => setClientDrawerOpen(false)}
         existingCities={Array.from(
           new Set(clients.map((c) => c.billingAddress.city).filter(Boolean))
         )}
         api={api}
-        onCreated={loadData}
+        onSaved={async () => {
+          await loadData();
+        }}
       />
       <NewPatientDrawer
         open={patientDrawerOpen}
@@ -1284,126 +1290,6 @@ export const App: React.FC = () => {
       />
     </SidebarLayout>
     </DictationProvider>
-  );
-};
-
-const NewClientDrawer: React.FC<{
-  open: boolean;
-  onClose: () => void;
-  existingCities: string[];
-  api: ReturnType<typeof createApiClient>;
-  onCreated: () => Promise<void>;
-}> = ({ open, onClose, existingCities, api, onCreated }) => {
-  const [displayName, setDisplayName] = useState('');
-  const [ico, setIco] = useState('');
-  const [phone, setPhone] = useState('');
-  const [city, setCity] = useState('');
-  const [type, setType] = useState<ClientType>('person');
-
-  const cityOptions = useMemo(() => {
-    const merged = Array.from(
-      new Set([...existingCities, 'Benešov', 'Vlašim', 'Říčany', 'Praha', 'Sedlčany', 'Tábor'])
-    );
-    return merged.map((c) => ({ value: c }));
-  }, [existingCities]);
-
-  const lookupAres = async () => {
-    if (ico.replace(/\D/g, '').length !== 8) return;
-    const res = await api.get<any>(`/api/v1/ares/${ico.replace(/\D/g, '')}`);
-    if (res.displayName) setDisplayName(res.displayName);
-    if (res.address?.city) setCity(res.address.city);
-  };
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await api.post('/api/v1/clients', {
-      type,
-      displayName,
-      ico: ico || undefined,
-      phone,
-      billingAddress: { street: '', city, zip: '', country: 'CZ' },
-    });
-    setDisplayName('');
-    setIco('');
-    setPhone('');
-    setCity('');
-    onClose();
-    await onCreated();
-  };
-
-  return (
-    <SlideoutDrawer
-      open={open}
-      title="Nový klient"
-      width={480}
-      onClose={onClose}
-      footer={
-        <>
-          <Button type="button" variant="tertiary" onClick={onClose}>
-            Zrušit
-          </Button>
-          <Button type="submit" form="new-client-form">
-            Uložit
-          </Button>
-        </>
-      }
-    >
-      <form
-        id="new-client-form"
-        onSubmit={submit}
-        style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
-      >
-        <Field label="Typ">
-          <Select
-            allowCreate
-            listKey="core-client-types"
-            value={type}
-            onChange={(e) => setType(e.target.value as ClientType)}
-          >
-            <option value="person">Fyzická osoba</option>
-            <option value="company">Firma / Stáj</option>
-            <option value="farm">Farma (ÚEHz)</option>
-            <option value="municipality">Obec / Město</option>
-            <option value="rescue_station">Záchranná stanice</option>
-          </Select>
-        </Field>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
-          <div style={{ flex: 1 }}>
-            <Field label="IČO">
-              <Input value={ico} onChange={(e) => setIco(e.target.value)} placeholder="12345678" />
-            </Field>
-          </div>
-          <Button type="button" variant="secondary" onClick={lookupAres}>
-            ARES
-          </Button>
-        </div>
-        <Field label="Název" required>
-          <Input
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Jan Novák / Stáj Podlesí"
-            required
-          />
-        </Field>
-        <Field label="Telefon" required>
-          <Input
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+420 777 123 456"
-            required
-          />
-        </Field>
-        <Field label="Obec">
-          <AutocompleteInput
-            listKey="core-cities"
-            value={city}
-            onChange={setCity}
-            options={cityOptions}
-            placeholder="Benešov"
-          />
-        </Field>
-      </form>
-    </SlideoutDrawer>
   );
 };
 

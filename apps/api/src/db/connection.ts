@@ -51,6 +51,22 @@ export function openDatabase(dbPath: string): DatabaseSync {
   ensureCalCol('external_uid', 'TEXT');
   ensureCalCol('sync_source', "TEXT NOT NULL DEFAULT 'vet360'");
 
+  const clientCols = db.prepare('PRAGMA table_info(clients)').all() as Array<{ name: string }>;
+  const ensureClientCol = (name: string, ddl: string) => {
+    if (!clientCols.some((c) => c.name === name)) {
+      db.exec(`ALTER TABLE clients ADD COLUMN ${name} ${ddl};`);
+    }
+  };
+  ensureClientCol('phone_secondary', 'TEXT');
+  ensureClientCol('fax', 'TEXT');
+  ensureClientCol('data_box_id', 'TEXT');
+  ensureClientCol('website', 'TEXT');
+  ensureClientCol('bank_account', 'TEXT');
+  ensureClientCol('preferred_payment_method', 'TEXT');
+  ensureClientCol('due_days', 'INTEGER');
+  ensureClientCol('tags_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureClientCol('contacts_json', "TEXT NOT NULL DEFAULT '[]'");
+
   return db;
 }
 
