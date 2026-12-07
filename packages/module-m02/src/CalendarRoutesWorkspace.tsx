@@ -1557,7 +1557,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                         return (
                           <div>
                             <div style={{ fontWeight: 600 }}>
-                              {matched.map((p) => `${getSpeciesIcon(p)} ${p.name}`).join(', ')}
+                              {matched.map((p) => p.name).join(', ')}
                             </div>
                             <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
                               {Array.from(new Set(matched.map((p) => shortSpecies(p.speciesName)))).join(', ')}
@@ -1843,8 +1843,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                           <div>
                             <strong>{s.label}</strong>
                             {cPats.length > 0 && (
-                              <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                                {cPats.map((p) => `${getSpeciesIcon(p)} ${p.name}`).join(', ')}
+                              <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                                {cPats.map((p) => `${p.name} (${shortSpecies(p.speciesName)})`).join(', ')}
                               </div>
                             )}
                           </div>
@@ -1855,13 +1855,17 @@ export const CalendarRoutesWorkspace: React.FC<{
                       key: 'km',
                       header: 'Úsek',
                       numeric: true,
-                      render: (s) => `${s.distanceKmFromPrev} km`,
+                      render: (s) => (
+                        <span style={{ whiteSpace: 'nowrap' }}>{s.distanceKmFromPrev} km</span>
+                      ),
                     },
                     {
                       key: 'min',
                       header: 'Doba jízdy',
                       numeric: true,
-                      render: (s) => `${s.travelMinutesFromPrev} min`,
+                      render: (s) => (
+                        <span style={{ whiteSpace: 'nowrap' }}>{s.travelMinutesFromPrev} min</span>
+                      ),
                     },
                     {
                       key: 'share',
