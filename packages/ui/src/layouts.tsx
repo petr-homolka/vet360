@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LogOut, PanelLeftClose, PanelLeftOpen, Stethoscope } from 'lucide-react';
+import { LogOut, PanelLeftClose, PanelLeftOpen, RefreshCw, Stethoscope } from 'lucide-react';
 import type { Patient } from '@vet360/shared-domain';
 import { Button, Card, Field, Input } from './components.js';
 import {
@@ -327,32 +327,38 @@ export const SidebarLayout: React.FC<{
 
 export const MobileShell: React.FC<{
   title: string;
+  subtitle?: string;
   navItems: NavItem[];
   activeId: string;
   onNavigate: (id: string) => void;
   online: boolean;
   pendingCount: number;
   onSync?: () => void;
+  headerAction?: React.ReactNode;
   onLogout: () => void;
   children: React.ReactNode;
 }> = ({
   title,
+  subtitle,
   navItems,
   activeId,
   onNavigate,
   online,
   pendingCount,
   onSync,
+  headerAction,
   onLogout,
   children,
 }) => (
   <div
+    className="vet-mobile-shell"
     style={{
       minHeight: '100vh',
-      paddingBottom: 80,
       maxWidth: 540,
       margin: '0 auto',
       background: 'var(--vet-bg)',
+      display: 'flex',
+      flexDirection: 'column',
     }}
   >
     <header
@@ -360,48 +366,183 @@ export const MobileShell: React.FC<{
       style={{
         position: 'sticky',
         top: 0,
-        zIndex: 20,
+        zIndex: 30,
         background: 'var(--vet-sidebar-bg)',
-        borderBottom: '2px solid var(--vet-sidebar-border)',
-        padding: '12px 16px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
+        borderBottom: '1px solid var(--vet-border)',
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div
+        style={{
+          minHeight: 56,
+          padding: '10px 14px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 10,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
           <span
             style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
+              width: 30,
+              height: 30,
+              borderRadius: 9,
               background: 'var(--vet-brand-green)',
               color: '#ffffff',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
+              flexShrink: 0,
             }}
           >
-            <Stethoscope size={15} />
+            <Stethoscope size={16} strokeWidth={2} />
           </span>
-          <strong className="vet-heading" style={{ fontSize: '1.05rem', color: 'var(--vet-text)' }}>
-            {title}
-          </strong>
+          <div style={{ minWidth: 0 }}>
+            <div
+              className="vet-heading"
+              style={{
+                fontSize: 16,
+                lineHeight: '20px',
+                fontWeight: 600,
+                color: 'var(--vet-text)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {title}
+            </div>
+            {subtitle && (
+              <div
+                style={{
+                  fontSize: 12,
+                  lineHeight: '16px',
+                  color: 'var(--vet-text-muted)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {subtitle}
+              </div>
+            )}
+          </div>
         </div>
-        <Button variant="secondary" size="sm" onClick={onLogout}>
-          Odhlásit
-        </Button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          {headerAction}
+          <button
+            type="button"
+            onClick={pendingCount > 0 && onSync ? onSync : undefined}
+            disabled={!(pendingCount > 0 && onSync)}
+            aria-label={online ? 'Stav připojení: Online' : 'Stav připojení: Offline'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              height: 32,
+              padding: '0 10px',
+              borderRadius: 999,
+              border: `1px solid ${online ? '#c7f9b8' : '#f5c26b'}`,
+              background: online ? '#e8fedf' : '#fef3c7',
+              color: online ? '#056b4c' : '#92400e',
+              fontSize: 12.5,
+              fontWeight: 600,
+              fontFamily: 'inherit',
+              cursor: pendingCount > 0 && onSync ? 'pointer' : 'default',
+            }}
+          >
+            <span
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: online ? '#0b996f' : '#d97706',
+                flexShrink: 0,
+              }}
+            />
+            <span>{online ? 'Online' : 'Offline'}</span>
+            {pendingCount > 0 && <span className="tabular-nums">· {pendingCount}</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Odhlásit se"
+            title="Odhlásit se"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              border: '1px solid var(--vet-border)',
+              background: '#ffffff',
+              color: 'var(--vet-text)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <LogOut size={16} strokeWidth={1.8} />
+          </button>
+        </div>
       </div>
-      <OfflineStatusBar online={online} pendingCount={pendingCount} onSync={onSync} />
+
+      {pendingCount > 0 && (
+        <div
+          style={{
+            background: '#efeefc',
+            borderTop: '1px solid #dbd9f7',
+            color: '#4539c4',
+            padding: '6px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <span>
+            {online
+              ? `Čeká ${pendingCount} ${pendingCount === 1 ? 'záznam' : pendingCount < 5 ? 'záznamy' : 'záznamů'} na odeslání`
+              : `Offline fronta: ${pendingCount} čeká`}
+          </span>
+          {onSync && online && (
+            <button
+              type="button"
+              onClick={onSync}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                height: 28,
+                padding: '0 10px',
+                borderRadius: 8,
+                border: '1px solid #6358de',
+                background: '#ffffff',
+                color: '#4539c4',
+                fontSize: 12.5,
+                fontWeight: 600,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+              }}
+            >
+              <RefreshCw size={13} />
+              Synchronizovat ({pendingCount})
+            </button>
+          )}
+        </div>
+      )}
     </header>
 
-    <main style={{ padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <main style={{ padding: '14px 14px 96px', display: 'flex', flexDirection: 'column', gap: 14, flex: 1 }}>
       {children}
     </main>
 
     <nav
-      className="no-print"
+      className="no-print vet-mobile-bottom-nav"
       style={{
         position: 'fixed',
         bottom: 0,
@@ -409,42 +550,82 @@ export const MobileShell: React.FC<{
         transform: 'translateX(-50%)',
         width: '100%',
         maxWidth: 540,
-        background: 'var(--vet-sidebar-bg)',
-        borderTop: '2px solid var(--vet-sidebar-border)',
+        background: '#ffffff',
+        borderTop: '1px solid var(--vet-border)',
+        boxShadow: '0 -2px 12px rgba(27, 27, 27, 0.06)',
         display: 'grid',
-        gridTemplateColumns: `repeat(${Math.max(1, navItems.length)}, 1fr)`,
-        padding: '6px 8px',
+        gridTemplateColumns: `repeat(${Math.max(1, navItems.length)}, minmax(0, 1fr))`,
+        padding: '6px 6px max(8px, env(safe-area-inset-bottom))',
         gap: 4,
-        zIndex: 30,
+        zIndex: 35,
       }}
     >
       {navItems.map((item) => {
         const active = item.id === activeId;
+        const hasBadge =
+          item.badge !== undefined &&
+          item.badge !== '' &&
+          (typeof item.badge !== 'number' || item.badge > 0);
         return (
           <button
             key={item.id}
             type="button"
             onClick={() => onNavigate(item.id)}
+            aria-current={active ? 'page' : undefined}
             style={{
-              minHeight: 54,
+              position: 'relative',
+              minHeight: 50,
               border: 'none',
-              borderRadius: 14,
-              background: active ? 'var(--vet-sidebar-active)' : 'transparent',
-              color: active ? 'var(--vet-text)' : 'var(--vet-text-muted)',
+              borderRadius: 12,
+              background: active ? '#efeefc' : 'transparent',
+              color: active ? '#6358de' : '#696969',
               fontWeight: active ? 600 : 500,
-              fontSize: 12.5,
+              fontSize: 11.5,
+              lineHeight: '14px',
               fontFamily: 'inherit',
               cursor: 'pointer',
-              padding: '6px 4px',
+              padding: '5px 2px',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 4,
+              gap: 3,
+              minWidth: 0,
             }}
           >
             {item.icon}
-            <span>{item.label}</span>
+            <span
+              style={{
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: '100%',
+              }}
+            >
+              {item.label}
+            </span>
+            {hasBadge && (
+              <span
+                className="tabular-nums"
+                style={{
+                  position: 'absolute',
+                  top: 3,
+                  right: 6,
+                  minWidth: 17,
+                  height: 17,
+                  padding: '0 4px',
+                  borderRadius: 999,
+                  background: active ? '#6358de' : '#b51d37',
+                  color: '#ffffff',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  lineHeight: '17px',
+                  textAlign: 'center',
+                }}
+              >
+                {item.badge}
+              </span>
+            )}
           </button>
         );
       })}

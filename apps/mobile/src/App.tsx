@@ -1,11 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, MapPin, Navigation, Phone, QrCode } from 'lucide-react';
 import {
-  applyCzechTypography,
-  type CalendarEvent,
-  type Client,
-  type Patient,
-  type User,
+  PawPrint,
+  QrCode,
+  Route as RouteIcon,
+  Stethoscope,
+  Truck,
+} from 'lucide-react';
+import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
+import type {
+  CalendarEvent,
+  CatalogItem,
+  Client,
+  LineItemInput,
+  Location,
+  Patient,
+  Practice,
+  PracticeModuleFlags,
+  User,
+  UskvblSpcDetail,
 } from '@vet360/shared-domain';
 import {
   createDefaultStorage,
@@ -13,320 +25,590 @@ import {
   useOnlineStatus,
 } from '@vet360/offline-sync';
 import {
-  Badge,
-  Button,
-  Card,
+  ApiError,
   createApiClient,
-  Field,
-  formatCalendarLayer,
-  Input,
+  DictationProvider,
   LoginCard,
   MobileShell,
-  PatientQrCard,
-  Textarea,
 } from '@vet360/ui';
+import { BillingAlertsTab } from './BillingAlertsTab.js';
+import { getBatchStatus, todayIso } from './helpers.js';
+import { PatientsTab } from './PatientsTab.js';
+import { StockTab } from './StockTab.js';
+import { TodayTab } from './TodayTab.js';
+import type {
+  BillingSubTab,
+  MobileAdviceTemplate,
+  MobileBatch,
+  MobileCacheSnapshot,
+  MobileDocument,
+  MobileLedgerEntry,
+  MobileOverdueReview,
+  MobileTabId,
+  MobileVisit,
+  QuickBillPrefill,
+} from './types.js';
+import { VisitTab } from './VisitTab.js';
 
 const TOKEN_KEY = 'vet360_mobile_token';
+const CACHE_KEY = 'vet360:mobile:cache';
 
 export const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<User | null>(null);
-  const [tab, setTab] = useState('route');
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [practice, setPractice] = useState<Practice | null>(null);
+  const [modules, setModules] = useState<PracticeModuleFlags>(DEFAULT_MODULE_FLAGS);
+
+  const [tab, setTab] = useState<MobileTabId>('today');
+  const [billingSubTab, setBillingSubTab] = useState<BillingSubTab>('checkout');
+  const [prefillVisitPatientId, setPrefillVisitPatientId] = useState<string | undefined>(undefined);
+  const [prefillDispensePatientId, setPrefillDispensePatientId] = useState<string | undefined>(
+    undefined
+  );
+  const [billPrefill, setBillPrefill] = useState<QuickBillPrefill | null>(null);
+
   const [clients, setClients] = useState<Client[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
-  const [uidSearch, setUidSearch] = useState('');
-  const [activePatient, setActivePatient] = useState<Patient | null>(null);
-  const [fieldNote, setFieldNote] = useState('');
-  const [pendingCount, setPendingCount] = useState(0);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [locations, setLocations] = useState<Location[]>([]);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
+  const [visits, setVisits] = useState<MobileVisit[]>([]);
+  const [adviceTemplates, setAdviceTemplates] = useState<MobileAdviceTemplate[]>([]);
+  const [overdueReviews, setOverdueReviews] = useState<MobileOverdueReview[]>([]);
+  const [batches, setBatches] = useState<MobileBatch[]>([]);
+  const [ledger, setLedger] = useState<MobileLedgerEntry[]>([]);
+  const [documents, setDocuments] = useState<MobileDocument[]>([]);
 
   const online = useOnlineStatus();
-  const storage = useMemo(() => createDefaultStorage(), []);
-  const outbox = useMemo(() => new OutboxQueue(storage, 'mobile'), [storage]);
+  const offlineStorage = useMemo(() => createDefaultStorage(), []);
+  const outbox = useMemo(() => new OutboxQueue(offlineStorage, 'mobile'), [offlineStorage]);
+  const [pendingCount, setPendingCount] = useState(0);
 
   const api = useMemo(
     () =>
       createApiClient({
-        baseUrl: (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:3001',
-        getToken: () => token,
+        getToken: () => localStorage.getItem(TOKEN_KEY),
       }),
-    [token]
+    []
   );
 
+  // Enforce Brevo Design System globally on mobile root
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', 'brevo');
+  }, []);
+
+  const hydrateFromCache = useCallback(async () => {
+    const raw = await offlineStorage.getItem(CACHE_KEY);
+    if (!raw) return;
+    try {
+      const snap = JSON.parse(raw) as MobileCacheSnapshot;
+      if (snap.user) setUser(snap.user);
+      if (snap.practice) setPractice(snap.practice);
+      if (snap.modules) setModules(snap.modules);
+      setClients(snap.clients ?? []);
+      setPatients(snap.patients ?? []);
+      setLocations(snap.locations ?? []);
+      setCatalog(snap.catalog ?? []);
+      setCalendar(snap.calendar ?? []);
+      setVisits(snap.visits ?? []);
+      setAdviceTemplates(snap.adviceTemplates ?? []);
+      setOverdueReviews(snap.overdueReviews ?? []);
+      setBatches(snap.batches ?? []);
+      setLedger(snap.ledger ?? []);
+      setDocuments(snap.documents ?? []);
+    } catch {
+      // ignore corrupted cache JSON
+    }
+  }, [offlineStorage]);
+
   const loadAll = useCallback(async () => {
-    const q = await outbox.list();
-    setPendingCount(q.length);
     if (!token) return;
     try {
-      const me = await api.get<{ user: User }>('/api/v1/auth/me');
-      setUser(me.user);
-      const [ev, cl, pa] = await Promise.all([
-        api.get<{ events: CalendarEvent[] }>('/api/v1/calendar'),
+      const [me, modRes, cliRes, patRes, locRes, catRes, calRes] = await Promise.all([
+        api.get<{ user: User; practice: Practice }>('/api/v1/auth/me'),
+        api.get<{ modules: PracticeModuleFlags }>('/api/v1/modules'),
         api.get<{ clients: Client[] }>('/api/v1/clients'),
         api.get<{ patients: Patient[] }>('/api/v1/patients'),
+        api.get<{ locations: Location[] }>('/api/v1/locations'),
+        api.get<{ items: CatalogItem[] }>('/api/v1/catalog'),
+        api.get<{ events: CalendarEvent[] }>('/api/v1/calendar'),
       ]);
-      setEvents(ev.events);
-      setClients(cl.clients);
-      setPatients(pa.patients);
-      await storage.setItem(
-        'vet360:mobile:cache',
-        JSON.stringify({ clients: cl.clients, patients: pa.patients })
-      );
-    } catch {
-      const cached = await storage.getItem('vet360:mobile:cache');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        setClients(parsed.clients ?? []);
-        setPatients(parsed.patients ?? []);
+
+      setUser(me.user);
+      setPractice(me.practice);
+      setModules(modRes.modules);
+      setClients(cliRes.clients);
+      setPatients(patRes.patients);
+      setLocations(locRes.locations);
+      setCatalog(catRes.items);
+      setCalendar(calRes.events);
+
+      let nextVisits: MobileVisit[] = [];
+      let nextTemplates: MobileAdviceTemplate[] = [];
+      let nextOverdue: MobileOverdueReview[] = [];
+      let nextBatches: MobileBatch[] = [];
+      let nextLedger: MobileLedgerEntry[] = [];
+      let nextDocs: MobileDocument[] = [];
+
+      const optionalCalls: Promise<void>[] = [];
+      if (modRes.modules.M01) {
+        optionalCalls.push(
+          api.get<{ visits: MobileVisit[] }>('/api/v1/m01/visits').then((r) => {
+            nextVisits = r.visits ?? [];
+          }),
+          api.get<{ templates: MobileAdviceTemplate[] }>('/api/v1/m01/advice-templates').then((r) => {
+            nextTemplates = r.templates ?? [];
+          }),
+          api.get<{ overdue: MobileOverdueReview[] }>('/api/v1/m01/overdue-reviews').then((r) => {
+            nextOverdue = r.overdue ?? [];
+          })
+        );
       }
+      if (modRes.modules.M03) {
+        optionalCalls.push(
+          api.get<{ batches: MobileBatch[] }>('/api/v1/m03/batches').then((r) => {
+            nextBatches = r.batches ?? [];
+          }),
+          api.get<{ entries: MobileLedgerEntry[] }>('/api/v1/m03/ledger').then((r) => {
+            nextLedger = r.entries ?? [];
+          })
+        );
+      }
+      if (modRes.modules.M04) {
+        optionalCalls.push(
+          api.get<{ documents: MobileDocument[] }>('/api/v1/m04/documents').then((r) => {
+            nextDocs = r.documents ?? [];
+          })
+        );
+      }
+
+      await Promise.all(optionalCalls);
+      setVisits(nextVisits);
+      setAdviceTemplates(nextTemplates);
+      setOverdueReviews(nextOverdue);
+      setBatches(nextBatches);
+      setLedger(nextLedger);
+      setDocuments(nextDocs);
+
+      const snapshot: MobileCacheSnapshot = {
+        user: me.user,
+        practice: me.practice,
+        modules: modRes.modules,
+        clients: cliRes.clients,
+        patients: patRes.patients,
+        locations: locRes.locations,
+        catalog: catRes.items,
+        calendar: calRes.events,
+        visits: nextVisits,
+        adviceTemplates: nextTemplates,
+        overdueReviews: nextOverdue,
+        batches: nextBatches,
+        ledger: nextLedger,
+        documents: nextDocs,
+        updatedAt: new Date().toISOString(),
+      };
+      await offlineStorage.setItem(CACHE_KEY, JSON.stringify(snapshot));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        setToken(null);
+        setUser(null);
+        return;
+      }
+      await hydrateFromCache();
     }
-  }, [api, outbox, storage, token]);
+  }, [api, hydrateFromCache, offlineStorage, token]);
+
+  const flushOutbox = useCallback(async () => {
+    const queue = await outbox.list();
+    setPendingCount(queue.length);
+    if (!online || !token || queue.length === 0) return;
+
+    await outbox.flush(async (mutation) => {
+      try {
+        if (mutation.method === 'POST') {
+          await api.post(mutation.path, mutation.body);
+        } else if (mutation.method === 'PATCH') {
+          await api.patch(mutation.path, mutation.body);
+        } else if (mutation.method === 'DELETE') {
+          await api.del(mutation.path);
+        }
+        return { ok: true, status: 200 };
+      } catch (err) {
+        if (err instanceof ApiError) {
+          return { ok: false, status: err.status, error: err.message };
+        }
+        return {
+          ok: false,
+          status: 0,
+          error: err instanceof Error ? err.message : 'Síťová chyba',
+        };
+      }
+    });
+    const remaining = await outbox.list();
+    setPendingCount(remaining.length);
+    await loadAll();
+  }, [api, loadAll, online, outbox, token]);
+
+  useEffect(() => {
+    void hydrateFromCache();
+  }, [hydrateFromCache]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
-  const handleLogin = async (email: string, password: string) => {
-    const res = await api.post<{ token: string }>('/api/v1/auth/login', {
-      email,
-      password,
-      deviceLabel: 'mobile-field-pwa',
-    });
-    localStorage.setItem(TOKEN_KEY, res.token);
-    setToken(res.token);
-  };
-
-  const handleSync = async () => {
-    const res = await outbox.flush(async (mut) => {
-      try {
-        await api.post(mut.path, mut.body);
-        return { ok: true, status: 201 };
-      } catch (err: any) {
-        return { ok: false, status: err?.status ?? 500, error: err?.message };
-      }
-    });
-    setStatusNotice(`Synchronizováno: ${res.syncedCount}, zbývá: ${res.failedCount}`);
-    await loadAll();
-  };
-
-  const handleQuickFind = (e: React.FormEvent) => {
-    e.preventDefault();
-    const term = uidSearch.trim().toLowerCase();
-    const found = patients.find(
-      (p) =>
-        p.uid.toLowerCase() === term ||
-        p.name.toLowerCase().includes(term) ||
-        JSON.stringify(p.externalIds).toLowerCase().includes(term)
-    );
-    setActivePatient(found ?? null);
-    if (!found) setStatusNotice('Pacient nenalezen v aktuálním seznamu.');
-  };
-
-  const handleSaveOfflineNote = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activePatient || !fieldNote.trim()) return;
-    const now = new Date();
-    const payload = {
-      layer: 'patient_timeline',
-      title: `Terénní záznam: ${activePatient.name}`,
-      description: fieldNote.trim(),
-      startAt: now.toISOString(),
-      endAt: new Date(now.getTime() + 30 * 60000).toISOString(),
-      patientId: activePatient.id,
-      clientId: activePatient.clientId,
-    };
-
+  useEffect(() => {
     if (online) {
-      try {
-        await api.post('/api/v1/calendar', payload);
-        setStatusNotice('Záznam uložen na server.');
-      } catch {
-        await outbox.enqueue({ method: 'POST', path: '/api/v1/calendar', body: payload });
-        setStatusNotice('Server nedostupný – uloženo do offline fronty.');
-      }
+      void flushOutbox();
     } else {
-      await outbox.enqueue({ method: 'POST', path: '/api/v1/calendar', body: payload });
-      setStatusNotice('Offline režim – uloženo bezpečně v mobilu.');
+      void outbox.list().then((items) => setPendingCount(items.length));
     }
-    setFieldNote('');
-    await loadAll();
-  };
+  }, [online, flushOutbox, outbox]);
 
-  if (!token || !user) {
+  const handleAiPolish = useCallback(
+    async (text: string, fieldHint?: string) => {
+      return api.post<{ text: string; source?: string }>('/api/v1/m11/polish-text', {
+        text,
+        fieldHint,
+      });
+    },
+    [api]
+  );
+
+  const vanLocationIds = useMemo(
+    () => new Set(locations.filter((l) => l.type === 'mobile_van').map((l) => l.id)),
+    [locations]
+  );
+  const today = todayIso();
+
+  const openedVanCount = useMemo(
+    () =>
+      batches.filter(
+        (b) =>
+          Boolean(b.openedAt) &&
+          b.stockQty > 0 &&
+          (vanLocationIds.size === 0 || vanLocationIds.has(b.locationId))
+      ).length,
+    [batches, vanLocationIds]
+  );
+
+  const calendarAlerts = useMemo(
+    () =>
+      calendar.filter(
+        (ev) => ev.status === 'alert' || ev.layer === 'inventory_expiry' || ev.layer === 'legislation'
+      ),
+    [calendar]
+  );
+
+  const totalAlertsCount = useMemo(() => {
+    const batchAlerts = batches.filter((b) => {
+      if (b.stockQty <= 0) return false;
+      const st = getBatchStatus(b, today);
+      return st.isExpired || st.isExpiringSoon || st.isOpenedExpired;
+    }).length;
+    return batchAlerts + overdueReviews.length + calendarAlerts.length;
+  }, [batches, calendarAlerts.length, overdueReviews.length, today]);
+
+  if (!token) {
     return (
       <LoginCard
         title="Vet360 Terén"
-        subtitle="Mobilní terénní aplikace pro ovládání jednou rukou"
-        onLogin={handleLogin}
+        subtitle="Mobilní aplikace pro výjezdního veterináře"
+        onLogin={async (email, password) => {
+          const res = await api.post<{ token: string; user: User }>('/api/v1/auth/login', {
+            email,
+            password,
+          });
+          localStorage.setItem(TOKEN_KEY, res.token);
+          setToken(res.token);
+          setUser(res.user);
+        }}
       />
     );
   }
 
-  const clientMap = new Map(clients.map((c) => [c.id, c]));
-  const workStops = events.filter((e) => e.layer === 'vet_work');
+  const handleStartVisit = (patientId?: string) => {
+    if (patientId) setPrefillVisitPatientId(patientId);
+    setTab('visit');
+  };
+
+  const handleCreateCalendarNote = async (input: {
+    clientId?: string;
+    title: string;
+    description?: string;
+  }) => {
+    const now = new Date();
+    const end = new Date(now.getTime() + 30 * 60_000);
+    const body = {
+      layer: 'vet_work',
+      eventKind: 'field_visit',
+      clientId: input.clientId,
+      title: input.title,
+      description: input.description,
+      startAt: now.toISOString(),
+      endAt: end.toISOString(),
+      includeInRoute: true,
+    };
+
+    if (online) {
+      try {
+        await api.post('/api/v1/calendar', body);
+        await loadAll();
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+          throw err;
+        }
+      }
+    }
+
+    await outbox.enqueue({ method: 'POST', path: '/api/v1/calendar', body });
+    const q = await outbox.list();
+    setPendingCount(q.length);
+  };
+
+  const handleCompleteStop = async (eventId: string) => {
+    const path = `/api/v1/calendar/${eventId}`;
+    const body = { status: 'completed', isCompleted: true };
+    if (online) {
+      try {
+        await api.patch(path, body);
+        await loadAll();
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+          throw err;
+        }
+      }
+    }
+    await outbox.enqueue({ method: 'PATCH', path, body });
+    setCalendar((prev) =>
+      prev.map((ev) => (ev.id === eventId ? { ...ev, status: 'completed', isCompleted: true } : ev))
+    );
+    const q = await outbox.list();
+    setPendingCount(q.length);
+  };
+
+  const handleSaveVisit = async (payload: {
+    patientId: string;
+    diagnosisText: string;
+    anamnesis: string;
+    clinicalFindings: string;
+    therapySummary: string;
+    clientInstructions: string;
+    privateNotes: string;
+    locationId?: string;
+    prescriptions: Array<{
+      medicineName: string;
+      dosage: string;
+      frequency: string;
+      duration: string;
+      batchId?: string;
+      catalogItemId?: string;
+      quantity?: number;
+    }>;
+  }) => {
+    if (online) {
+      const res = await api.post<{ visit: { id: string; visitNumber: string } }>(
+        '/api/v1/m01/visits',
+        payload
+      );
+      await loadAll();
+      return { queued: false, visitId: res.visit.id, visitNumber: res.visit.visitNumber };
+    }
+    await outbox.enqueue({ method: 'POST', path: '/api/v1/m01/visits', body: payload });
+    const q = await outbox.list();
+    setPendingCount(q.length);
+    return { queued: true };
+  };
+
+  const handleOpenBatch = async (
+    batchId: string,
+    openedAt: string,
+    openedShelfLifeDays: number
+  ) => {
+    const path = `/api/v1/m03/batches/${batchId}`;
+    const body = { openedAt, openedShelfLifeDays };
+    if (online) {
+      await api.patch(path, body);
+      await loadAll();
+      return;
+    }
+    await outbox.enqueue({ method: 'PATCH', path, body });
+    setBatches((prev) =>
+      prev.map((b) => (b.id === batchId ? { ...b, openedAt, openedShelfLifeDays } : b))
+    );
+    const q = await outbox.list();
+    setPendingCount(q.length);
+  };
+
+  const handleDispenseBatch = async (input: {
+    batchId: string;
+    patientId: string;
+    quantity: number;
+  }) => {
+    await api.post('/api/v1/m03/dispense', input);
+    await loadAll();
+  };
+
+  const handleTransferBatch = async (input: {
+    batchId: string;
+    toLocationId: string;
+    quantity: number;
+    note?: string;
+  }) => {
+    await api.post('/api/v1/m03/transfer', input);
+    await loadAll();
+  };
+
+  const handleWriteOffBatch = async (input: {
+    batchId: string;
+    quantity: number;
+    reason: string;
+    note?: string;
+  }) => {
+    await api.post('/api/v1/m03/write-off', input);
+    await loadAll();
+  };
+
+  const handleLoadSpc = async (preparationId: string): Promise<UskvblSpcDetail> => {
+    return api.get<UskvblSpcDetail>(
+      `/api/v1/uskvbl/preparations/${encodeURIComponent(preparationId)}/spc`
+    );
+  };
+
+  const handleCreateDocument = async (payload: {
+    docType: 'receipt' | 'invoice';
+    clientId: string;
+    patientId?: string;
+    visitId?: string;
+    paymentMethod: 'cash' | 'card' | 'qr' | 'bank_transfer';
+    items: LineItemInput[];
+  }) => {
+    const res = await api.post<{ document: MobileDocument }>('/api/v1/m04/documents', {
+      ...payload,
+      isContactPayment: payload.paymentMethod !== 'bank_transfer',
+      eetMode: 'STANDARD',
+      offline: !online,
+    });
+    await loadAll();
+    return res.document;
+  };
 
   return (
-    <MobileShell
-      title="Vet360 Terén"
-      navItems={[
-        { id: 'route', label: 'Dnešní trasa', icon: <MapPin size={18} strokeWidth={1.7} /> },
-        { id: 'scan', label: 'QR / Pacient', icon: <QrCode size={18} strokeWidth={1.7} /> },
-        { id: 'alerts', label: 'Hlídání', icon: <Bell size={18} strokeWidth={1.7} /> },
-      ]}
-      activeId={tab}
-      onNavigate={setTab}
-      online={online}
-      pendingCount={pendingCount}
-      onSync={handleSync}
-      onLogout={() => {
-        localStorage.removeItem(TOKEN_KEY);
-        setToken(null);
-        setUser(null);
-      }}
-    >
-      {statusNotice && (
-        <Card tone="mint">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontWeight: 600, fontSize: 14 }}>{statusNotice}</span>
-            <Button variant="tertiary" size="sm" onClick={() => setStatusNotice(null)}>
-              OK
-            </Button>
-          </div>
-        </Card>
-      )}
+    <DictationProvider aiEnabled={Boolean(modules.M11)} onAiPolish={handleAiPolish}>
+      <MobileShell
+        title="Vet360 Terén"
+        subtitle={user ? `${user.fullName}${practice ? ` · ${practice.name}` : ''}` : practice?.name}
+        online={online}
+        pendingCount={pendingCount}
+        onSync={flushOutbox}
+        onLogout={() => {
+          localStorage.removeItem(TOKEN_KEY);
+          setToken(null);
+          setUser(null);
+        }}
+        activeId={tab}
+        onNavigate={(id) => setTab(id as MobileTabId)}
+        navItems={[
+          { id: 'today', label: 'Dnes', icon: <RouteIcon size={18} /> },
+          { id: 'patients', label: 'Pacienti', icon: <PawPrint size={18} /> },
+          { id: 'visit', label: 'Návštěva', icon: <Stethoscope size={18} /> },
+          { id: 'stock', label: 'Auto', icon: <Truck size={18} />, badge: openedVanCount },
+          { id: 'billing', label: 'Pokladna', icon: <QrCode size={18} />, badge: totalAlertsCount },
+        ]}
+      >
+        {tab === 'today' && (
+          <TodayTab
+            calendar={calendar}
+            clients={clients}
+            patients={patients}
+            openedVanCount={openedVanCount}
+            alertsCount={totalAlertsCount}
+            vetName={user?.fullName ?? 'Veterinář'}
+            onStartVisit={(pId) => handleStartVisit(pId)}
+            onCompleteStop={handleCompleteStop}
+            onCreateNote={handleCreateCalendarNote}
+            onOpenStock={() => setTab('stock')}
+            onOpenAlerts={() => {
+              setBillingSubTab('alerts');
+              setTab('billing');
+            }}
+          />
+        )}
 
-      {tab === 'route' && (
-        <>
-          {workStops.map((stop) => {
-            const client = stop.clientId ? clientMap.get(stop.clientId) : undefined;
-            return (
-              <Card key={stop.id}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <strong className="tabular-nums vet-heading" style={{ fontSize: 18 }}>
-                    {stop.startAt.slice(11, 16)}
-                  </strong>
-                  <Badge tone={stop.priority === 'urgent' ? 'danger' : 'info'}>
-                    {stop.priority === 'urgent' ? 'Akutní výjezd' : 'Plánováno'}
-                  </Badge>
-                </div>
-                <div style={{ fontWeight: 600, fontSize: 16 }}>
-                  {applyCzechTypography(stop.title)}
-                </div>
-                {client && (
-                  <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginTop: 6 }}>
-                    {client.displayName} · {client.billingAddress.city}
-                    {client.arrivalNote && (
-                      <div style={{ marginTop: 4 }}>{applyCzechTypography(client.arrivalNote)}</div>
-                    )}
-                  </div>
-                )}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 14 }}>
-                  {client?.gpsLat && client?.gpsLng ? (
-                    <a
-                      className="vet-btn vet-btn-primary"
-                      style={{ height: 48 }}
-                      href={`https://maps.google.com/?q=${client.gpsLat},${client.gpsLng}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <Navigation size={16} /> Navigovat
-                    </a>
-                  ) : (
-                    <Button style={{ height: 48 }} disabled>
-                      Bez GPS
-                    </Button>
-                  )}
-                  {client?.phone ? (
-                    <a
-                      className="vet-btn vet-btn-secondary"
-                      style={{ height: 48 }}
-                      href={`tel:${client.phone}`}
-                    >
-                      <Phone size={16} /> Zavolat
-                    </a>
-                  ) : null}
-                </div>
-              </Card>
-            );
-          })}
-        </>
-      )}
+        {tab === 'patients' && (
+          <PatientsTab
+            patients={patients}
+            clients={clients}
+            visits={visits}
+            ledger={ledger}
+            onStartVisit={(pId) => handleStartVisit(pId)}
+            onDispenseForPatient={(pId) => {
+              setPrefillDispensePatientId(pId);
+              setTab('stock');
+            }}
+            onBillPatient={(cId, pId) => {
+              setBillPrefill({ clientId: cId, patientId: pId });
+              setBillingSubTab('checkout');
+              setTab('billing');
+            }}
+          />
+        )}
 
-      {tab === 'scan' && (
-        <>
-          <Card title="Rychlé načtení pacienta">
-            <form onSubmit={handleQuickFind} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <Input
-                value={uidSearch}
-                onChange={(e) => setUidSearch(e.target.value)}
-                placeholder="QR UID, číslo čipu nebo jméno (např. Bety)…"
-                style={{ height: 48 }}
-              />
-              <Button type="submit" style={{ height: 48 }}>
-                Otevřít kartu pacienta
-              </Button>
-            </form>
-          </Card>
+        {tab === 'visit' && (
+          <VisitTab
+            patients={patients}
+            clients={clients}
+            batches={batches}
+            locations={locations}
+            catalog={catalog}
+            adviceTemplates={adviceTemplates}
+            prefillPatientId={prefillVisitPatientId}
+            onSaveVisit={handleSaveVisit}
+            onProceedToBilling={(prefill) => {
+              setBillPrefill(prefill);
+              setBillingSubTab('checkout');
+              setTab('billing');
+            }}
+          />
+        )}
 
-          {activePatient && (
-            <>
-              <PatientQrCard
-                patient={activePatient}
-                ownerName={clientMap.get(activePatient.clientId)?.displayName}
-              />
-              {activePatient.clinicalAlerts.length > 0 && (
-                <Card tone="cream" title="Klinická upozornění">
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {activePatient.clinicalAlerts.map((a) => (
-                      <div
-                        key={a.id}
-                        className={`vet-badge ${a.severity === 'high' ? 'vet-badge-danger' : 'vet-badge-warning'}`}
-                        style={{ borderRadius: 10, padding: 10, whiteSpace: 'normal' }}
-                      >
-                        <strong>{a.label}:</strong> {a.detail}
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              )}
-              <Card title="Rychlý zápis v terénu">
-                <form onSubmit={handleSaveOfflineNote} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <Field label="Poznámka z vyšetření (funguje i offline)">
-                    <Textarea
-                      rows={4}
-                      value={fieldNote}
-                      onChange={(e) => setFieldNote(e.target.value)}
-                      placeholder="Teplota, nález, podaná injekce…"
-                    />
-                  </Field>
-                  <Button type="submit" style={{ height: 48 }}>
-                    Uložit záznam
-                  </Button>
-                </form>
-              </Card>
-            </>
-          )}
-        </>
-      )}
+        {tab === 'stock' && (
+          <StockTab
+            batches={batches}
+            locations={locations}
+            patients={patients}
+            prefillDispensePatientId={prefillDispensePatientId}
+            onOpenBatch={handleOpenBatch}
+            onDispenseBatch={handleDispenseBatch}
+            onTransferBatch={handleTransferBatch}
+            onWriteOffBatch={handleWriteOffBatch}
+            onLoadSpc={handleLoadSpc}
+          />
+        )}
 
-      {tab === 'alerts' && (
-        <>
-          {events
-            .filter((e) => e.status === 'alert')
-            .map((a) => (
-              <Card key={a.id} tone="cream">
-                <Badge tone="warning">{formatCalendarLayer(a.layer)}</Badge>
-                <div style={{ fontWeight: 600, marginTop: 8, fontSize: 15.5 }}>
-                  {applyCzechTypography(a.title)}
-                </div>
-                <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginTop: 4 }}>
-                  {a.description}
-                </div>
-              </Card>
-            ))}
-        </>
-      )}
-    </MobileShell>
+        {tab === 'billing' && (
+          <BillingAlertsTab
+            subTab={billingSubTab}
+            onSubTabChange={setBillingSubTab}
+            practice={practice}
+            clients={clients}
+            patients={patients}
+            catalog={catalog}
+            documents={documents}
+            batches={batches}
+            overdueReviews={overdueReviews}
+            calendarAlerts={calendarAlerts}
+            prefill={billPrefill}
+            onConsumePrefill={() => setBillPrefill(null)}
+            onCreateDocument={handleCreateDocument}
+            onStartVisit={(pId) => handleStartVisit(pId)}
+            onJumpToStock={() => setTab('stock')}
+          />
+        )}
+      </MobileShell>
+    </DictationProvider>
   );
 };
