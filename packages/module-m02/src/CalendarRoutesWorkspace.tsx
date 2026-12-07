@@ -11,13 +11,17 @@ import {
   ExternalLink,
   ListTodo,
   Lock,
+  Mail,
   MapPin,
   MoreVertical,
+  Navigation,
+  Phone,
   Plus,
   RefreshCw,
   Stethoscope,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   applyCzechTypography,
@@ -37,6 +41,7 @@ import {
   DatePicker,
   Field,
   formatCalendarLayer,
+  formatClientType,
   formatDateCz,
   formatPriority,
   formatRequestStatus,
@@ -44,13 +49,14 @@ import {
   PageHeader,
   Select,
   SlideoutDrawer,
+  SpeciesIcon,
   Switch,
   Textarea,
   UnderlineTabs,
   type createApiClient,
 } from '@vet360/ui';
 import { RouteMap } from './RouteMap.js';
-import { RouteStopTable } from './RouteStopTable.js';
+import { RouteStopTable, type ScheduledRouteStopRow } from './RouteStopTable.js';
 import type {
   BusinessHours,
   OptimizedRouteStop,
@@ -243,6 +249,33 @@ export const CalendarRoutesWorkspace: React.FC<{
   });
   const [stopFeeShares, setStopFeeShares] = useState<Record<string, number>>({});
   const [stopDurationOverrides, setStopDurationOverrides] = useState<Record<string, number>>({});
+
+  const [focusedStopState, setFocusedStopState] = useState<{
+    stop: ScheduledRouteStopRow;
+    lat: number;
+    lng: number;
+    nonce: number;
+  } | null>(null);
+  const [copiedField, setCopiedField] = useState<'address' | 'gps' | null>(null);
+  const [inspectClientState, setInspectClientState] = useState<{
+    client: Client;
+    stop?: OptimizedRouteStop;
+  } | null>(null);
+
+  // Dedicated route stop planner drawer ("Naplánovat zastávku do trasy")
+  const [routeStopDrawerOpen, setRouteStopDrawerOpen] = useState(false);
+  const [rsKind, setRsKind] = useState<'client' | 'private'>('client');
+  const [rsClientId, setRsClientId] = useState('');
+  const [rsPatientIds, setRsPatientIds] = useState<string[]>([]);
+  const [rsReason, setRsReason] = useState('');
+  const [rsDate, setRsDate] = useState(todayYmd);
+  const [rsTime, setRsTime] = useState('09:00');
+  const [rsDuration, setRsDuration] = useState<number>(defaultVisitMin);
+  const [rsAddress, setRsAddress] = useState('');
+  const [rsLat, setRsLat] = useState('');
+  const [rsLng, setRsLng] = useState('');
+  const [rsError, setRsError] = useState<string | null>(null);
+  const [rsSaving, setRsSaving] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1186,7 +1219,11 @@ export const CalendarRoutesWorkspace: React.FC<{
       };
     });
 
-    const totalFieldMin = Math.max(0, cursorMin - depStartMin);
+    const returnKm = activeAltObj?.returnKm ?? route?.returnKm ?? 0;
+    const returnMinutes = activeAltObj?.returnMinutes ?? route?.returnMinutes ?? 0;
+    totalDriveMin += returnMinutes;
+    const arrivalHomeMin = cursorMin + returnMinutes;
+    const totalFieldMin = Math.max(0, arrivalHomeMin - depStartMin);
     const fmtDur = (mins: number) => {
       if (mins < 60) return `${mins} min`;
       const h = Math.floor(mins / 60);
@@ -1194,15 +1231,152 @@ export const CalendarRoutesWorkspace: React.FC<{
       return m > 0 ? `${h} h ${m} min` : `${h} h`;
     };
 
+    const arrivalHomeStr = fmtMin(arrivalHomeMin);
+
     return {
       rows,
       totalDriveMin,
       totalVisitMin,
       totalFieldMin,
       totalFieldLabel: fmtDur(totalFieldMin),
-      endTime: fmtMin(cursorMin),
+      endTime: arrivalHomeStr,
+      returnLeg:
+        rows.length > 0
+          ? {
+              km: returnKm,
+              minutes: returnMinutes,
+              arrivalTime: arrivalHomeStr,
+              baseLabel: 'Návrat na základnu',
+            }
+          : undefined,
     };
-  }, [defaultVisitMin, departureTime, route, stopDurationOverrides]);
+  }, [
+    activeAltObj?.returnKm,
+    activeAltObj?.returnMinutes,
+    defaultVisitMin,
+    departureTime,
+    route,
+    stopDurationOverrides,
+  ]);
+
+  const openRouteStopDrawer = () => {
+    setRsKind('client');
+    setRsClientId('');
+    setRsPatientIds([]);
+    setRsReason('');
+    setRsDate(routeDateFilter || focusDate || todayYmd);
+    setRsTime(routeSchedule.rows.length > 0 ? routeSchedule.endTime : departureTime || '09:00');
+    setRsDuration(defaultVisitMin);
+    setRsAddress('');
+    setRsLat('');
+    setRsLng('');
+    setRsError(null);
+    setRouteStopDrawerOpen(true);
+  };
+
+  const handleSaveRouteStop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRsError(null);
+
+    if (rsKind === 'client' && !rsClientId) {
+      setRsError('Vyberte klienta / stáj pro zastávku v trase.');
+      return;
+    }
+    if (rsKind === 'private' && !rsReason.trim()) {
+      setRsError('Vyplňte název soukromé zastávky.');
+      return;
+    }
+
+    const dur = Math.max(15, rsDuration);
+    const [hh, mm] = (rsTime || '09:00').split(':').map((n) => Number(n));
+    const startTotal = (Number.isFinite(hh) ? hh : 9) * 60 + (Number.isFinite(mm) ? mm : 0);
+    const endTotal = startTotal + dur;
+    const endHh = String(Math.floor(endTotal / 60) % 24).padStart(2, '0');
+    const endMm = String(endTotal % 60).padStart(2, '0');
+
+    setRsSaving(true);
+    try {
+      const selectedCli = rsClientId ? clientMap.get(rsClientId) : undefined;
+      const selectedPatNames = rsPatientIds
+        .map((pid) => patientMap.get(pid)?.name)
+        .filter((x): x is string => Boolean(x));
+
+      const title =
+        rsKind === 'client'
+          ? rsReason.trim() ||
+            `Výjezd: ${
+              selectedPatNames.length > 0
+                ? selectedPatNames.join(', ')
+                : selectedCli?.displayName ?? 'Klient'
+            }`
+          : rsReason.trim();
+
+      const parsedLat = rsLat.trim() ? Number(rsLat) : undefined;
+      const parsedLng = rsLng.trim() ? Number(rsLng) : undefined;
+
+      await api.post('/api/v1/m02/events', {
+        layer: rsKind === 'private' ? 'personal' : 'vet_work',
+        eventKind: rsKind === 'private' ? 'private' : 'field_visit',
+        title,
+        clientId: rsKind === 'client' ? rsClientId : undefined,
+        patientId: rsKind === 'client' ? rsPatientIds[0] : undefined,
+        startAt: `${rsDate || todayYmd}T${rsTime || '09:00'}:00`,
+        endAt: `${rsDate || todayYmd}T${endHh}:${endMm}:00`,
+        allDay: false,
+        priority: 'normal',
+        isPrivate: rsKind === 'private',
+        includeInRoute: true,
+        address:
+          rsKind === 'private'
+            ? rsAddress.trim() || 'Benešov'
+            : selectedCli?.fieldAddress?.city || selectedCli?.billingAddress.city || undefined,
+        gpsLat:
+          rsKind === 'private'
+            ? Number.isFinite(parsedLat)
+              ? parsedLat
+              : 49.7815
+            : selectedCli?.gpsLat,
+        gpsLng:
+          rsKind === 'private'
+            ? Number.isFinite(parsedLng)
+              ? parsedLng
+              : 14.6869
+            : selectedCli?.gpsLng,
+      });
+
+      if (rsKind === 'client' && rsClientId) {
+        setExcludedClientIds((prev) => prev.filter((id) => id !== rsClientId));
+        setExtraClientIds((prev) => (prev.includes(rsClientId) ? prev : [...prev, rsClientId]));
+        setStopDurationOverrides((prev) => ({ ...prev, [rsClientId]: dur }));
+      }
+      if (rsKind === 'private') {
+        setRouteIncludePrivate(true);
+      }
+
+      setRouteStopDrawerOpen(false);
+      await onRefreshCore();
+      void computeRoute();
+      setNotice('Zastávka byla přidána a trasa přepočítána.');
+    } catch (err) {
+      setRsError(err instanceof Error ? err.message : 'Nepodařilo se uložit zastávku.');
+    } finally {
+      setRsSaving(false);
+    }
+  };
+
+  const handleCopyText = async (field: 'address' | 'gps', text: string) => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(text);
+      }
+      setCopiedField(field);
+      window.setTimeout(() => {
+        setCopiedField((cur) => (cur === field ? null : cur));
+      }, 2000);
+    } catch {
+      // Ignore clipboard failures in restricted environments
+    }
+  };
 
   return (
     <div>
@@ -1217,8 +1391,8 @@ export const CalendarRoutesWorkspace: React.FC<{
         actions={
           mode === 'routes' ? (
             <>
-              <Button onClick={() => openCreateDrawer({ kind: 'field_visit' })}>
-                <Plus size={16} /> Nový výjezd
+              <Button onClick={openRouteStopDrawer}>
+                <Plus size={16} /> Naplánovat zastávku
               </Button>
             </>
           ) : (
@@ -1999,7 +2173,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                       Návštěvy: {routeSchedule.totalVisitMin} min
                     </Badge>
                     <Badge tone="success">
-                      Celkem v terénu: {routeSchedule.totalFieldLabel} · konec {routeSchedule.endTime}
+                      Celkem v terénu: {routeSchedule.totalFieldLabel} · návrat domů {routeSchedule.endTime}
                     </Badge>
                     {(activeAltObj?.trafficMinutes ?? route.trafficMinutes ?? 0) > 0 && (
                       <Badge tone={route.trafficLevel === 'heavy' ? 'danger' : 'warning'}>
@@ -2040,6 +2214,136 @@ export const CalendarRoutesWorkspace: React.FC<{
               </div>
             )}
 
+            {focusedStopState && (() => {
+              const fs = focusedStopState.stop;
+              const cli = fs.clientId ? clientMap.get(fs.clientId) : undefined;
+              const addressText =
+                fs.address ||
+                (cli
+                  ? [
+                      cli.fieldAddress?.street ?? cli.billingAddress.street,
+                      cli.fieldAddress?.city ?? cli.billingAddress.city,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')
+                  : '') ||
+                `${focusedStopState.lat.toFixed(5)}, ${focusedStopState.lng.toFixed(5)}`;
+              const gpsText = `${focusedStopState.lat.toFixed(5)}, ${focusedStopState.lng.toFixed(5)}`;
+              return (
+                <div
+                  role="region"
+                  aria-label={`Navigace na zastávku ${fs.label}`}
+                  style={{
+                    marginBottom: 14,
+                    padding: '12px 16px',
+                    borderRadius: 14,
+                    border: '1.5px solid #dbd9f7',
+                    background: '#f7f6fe',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Navigation size={16} color="#6358de" />
+                      <strong style={{ fontSize: 15.5, color: '#1b1b1b' }}>
+                        {fs.order}. {fs.label}
+                      </strong>
+                      <Badge tone="info">
+                        {fs.distanceKmFromPrev} km · {fs.travelMinutesFromPrev} min jízdy
+                      </Badge>
+                    </div>
+                    <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                      {addressText} · <span className="tabular-nums">GPS: {gpsText}</span>
+                    </div>
+                    {cli?.arrivalNote && (
+                      <div
+                        style={{
+                          marginTop: 4,
+                          padding: '6px 10px',
+                          borderRadius: 8,
+                          background: '#fffbeb',
+                          border: '1px solid #fde68a',
+                          fontSize: 13.5,
+                          color: '#78350f',
+                        }}
+                      >
+                        <strong>Příjezd a brána:</strong> {applyCzechTypography(cli.arrivalNote)}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleCopyText('address', addressText)}
+                      >
+                        <Copy size={14} />{' '}
+                        {copiedField === 'address' ? 'Adresa zkopírována' : 'Kopírovat adresu'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleCopyText('gps', gpsText)}
+                      >
+                        <MapPin size={14} />{' '}
+                        {copiedField === 'gps' ? 'GPS zkopírováno' : 'Kopírovat GPS'}
+                      </Button>
+                      <a
+                        href={`https://mapy.cz/zakladni?x=${focusedStopState.lng}&y=${focusedStopState.lat}&z=15`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="vet-btn vet-btn-tertiary vet-btn-sm"
+                        style={{ textDecoration: 'none' }}
+                      >
+                        Mapy.cz <ExternalLink size={12} />
+                      </a>
+                      <a
+                        href={`https://waze.com/ul?ll=${focusedStopState.lat},${focusedStopState.lng}&navigate=yes`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="vet-btn vet-btn-tertiary vet-btn-sm"
+                        style={{ textDecoration: 'none' }}
+                      >
+                        Waze <ExternalLink size={12} />
+                      </a>
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${focusedStopState.lat},${focusedStopState.lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="vet-btn vet-btn-tertiary vet-btn-sm"
+                        style={{ textDecoration: 'none' }}
+                      >
+                        Google Maps <ExternalLink size={12} />
+                      </a>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Zavřít panel navigace"
+                    onClick={() => setFocusedStopState(null)}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      border: '1px solid var(--vet-border)',
+                      background: '#ffffff',
+                      color: 'var(--vet-text-muted)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              );
+            })()}
+
             <RouteMap
               homeBase={{ lat: 49.7815, lng: 14.6869 }}
               route={route}
@@ -2048,6 +2352,16 @@ export const CalendarRoutesWorkspace: React.FC<{
               clients={clients}
               patients={patients}
               waypoints={waypoints}
+              focusedStop={
+                focusedStopState
+                  ? {
+                      id: focusedStopState.stop.id,
+                      lat: focusedStopState.lat,
+                      lng: focusedStopState.lng,
+                      nonce: focusedStopState.nonce,
+                    }
+                  : null
+              }
               onAddWaypoint={(pt) => setWaypoints((prev) => [...prev, pt])}
               onMoveWaypoint={(idx, pt) =>
                 setWaypoints((prev) => prev.map((w, i) => (i === idx ? pt : w)))
@@ -2183,6 +2497,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                 </div>
                 <RouteStopTable
                   rows={routeSchedule.rows}
+                  returnLeg={routeSchedule.returnLeg}
                   speciesDisplayMode={speciesDisplayMode}
                   travelFeeMode={travelFeeMode}
                   stopFeeShares={stopFeeShares}
@@ -2202,6 +2517,16 @@ export const CalendarRoutesWorkspace: React.FC<{
                     setExcludedClientIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
                     setCustomStopOrder((prev) => (prev ? prev.filter((id) => id !== cid) : null));
                   }}
+                  onFocusStop={(stop) => {
+                    setCopiedField(null);
+                    setFocusedStopState({
+                      stop,
+                      lat: stop.lat,
+                      lng: stop.lng,
+                      nonce: Date.now(),
+                    });
+                  }}
+                  onInspectClient={(c, stop) => setInspectClientState({ client: c, stop })}
                   onOpenClient={onOpenClient}
                 />
               </div>
@@ -3156,6 +3481,504 @@ export const CalendarRoutesWorkspace: React.FC<{
             />
           </Field>
         </form>
+      </SlideoutDrawer>
+
+      {/* SlideoutDrawer: Dedicated Route Stop Planner ("Naplánovat zastávku do trasy") */}
+      <SlideoutDrawer
+        open={routeStopDrawerOpen}
+        title="Naplánovat zastávku do trasy"
+        width={500}
+        onClose={() => setRouteStopDrawerOpen(false)}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="tertiary"
+              onClick={() => setRouteStopDrawerOpen(false)}
+              disabled={rsSaving}
+            >
+              Zrušit
+            </Button>
+            <Button type="submit" form="m02-route-stop-form" disabled={rsSaving}>
+              {rsSaving ? 'Plánuji…' : 'Přidat do trasy'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="m02-route-stop-form"
+          onSubmit={(e) => void handleSaveRouteStop(e)}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          {rsError && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 12,
+                background: '#ffecee',
+                color: '#b51d37',
+                fontSize: 14,
+                fontWeight: 500,
+              }}
+            >
+              {rsError}
+            </div>
+          )}
+
+          <div
+            role="group"
+            aria-label="Typ plánované zastávky"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 6,
+              padding: 4,
+              borderRadius: 12,
+              background: '#f4f5f7',
+              border: '1px solid var(--vet-border)',
+            }}
+          >
+            {(
+              [
+                ['client', 'Výjezd ke klientovi'],
+                ['private', 'Soukromá zastávka'],
+              ] as const
+            ).map(([k, label]) => {
+              const active = rsKind === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    setRsKind(k);
+                    setRsError(null);
+                  }}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: active ? '#ffffff' : 'transparent',
+                    color: active ? '#6358de' : 'var(--vet-text-muted)',
+                    fontFamily: 'inherit',
+                    fontSize: 14.5,
+                    fontWeight: active ? 600 : 500,
+                    boxShadow: active ? '0 1px 2px rgba(27,27,27,0.08)' : 'none',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {rsKind === 'client' ? (
+            <>
+              <Field label="Klient" required>
+                <Select
+                  searchable
+                  clearable
+                  searchPlaceholder="Hledat klienta nebo obec…"
+                  value={rsClientId}
+                  onChange={(e) => {
+                    setRsClientId(e.target.value);
+                    setRsPatientIds([]);
+                    if (rsError) setRsError(null);
+                  }}
+                >
+                  <option value="">Vyberte klienta…</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.displayName}
+                      {c.billingAddress.city ? ` — ${c.billingAddress.city}` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              {rsClientId && (() => {
+                const cliPatients = patients.filter((p) => p.clientId === rsClientId);
+                if (cliPatients.length === 0) return null;
+                return (
+                  <Field label="Pacienti pro tento výjezd">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {cliPatients.map((p) => {
+                        const checked = rsPatientIds.includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() =>
+                              setRsPatientIds((prev) =>
+                                prev.includes(p.id)
+                                  ? prev.filter((id) => id !== p.id)
+                                  : [...prev, p.id]
+                              )
+                            }
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              padding: '9px 12px',
+                              borderRadius: 10,
+                              border: `1px solid ${checked ? '#6358de' : 'var(--vet-border)'}`,
+                              background: checked ? '#efeefc' : '#ffffff',
+                              textAlign: 'left',
+                              fontFamily: 'inherit',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <SpeciesIcon patient={p} size={18} />
+                              <div>
+                                <div style={{ fontSize: 14.5, fontWeight: 600, color: '#1b1b1b' }}>
+                                  {p.name}
+                                </div>
+                                <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                                  {shortSpecies(p.speciesName)} · {p.uid}
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              style={{
+                                width: 20,
+                                height: 20,
+                                borderRadius: 6,
+                                border: checked ? '1px solid #6358de' : '1px solid #d1d5db',
+                                background: checked ? '#6358de' : '#ffffff',
+                                color: '#ffffff',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              {checked && <Check size={13} />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </Field>
+                );
+              })()}
+
+              <Field label="Účel / důvod výjezdu">
+                <Input
+                  value={rsReason}
+                  onChange={(e) => setRsReason(e.target.value)}
+                  placeholder="Např. Pravidelná kontrola, očkování, kolika…"
+                />
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label="Název zastávky" required>
+                <Input
+                  value={rsReason}
+                  onChange={(e) => setRsReason(e.target.value)}
+                  placeholder="Např. Vyzvednutí balíku, servis vozu…"
+                />
+              </Field>
+
+              <Field label="Adresa / Město" required>
+                <Input
+                  value={rsAddress}
+                  onChange={(e) => setRsAddress(e.target.value)}
+                  placeholder="Např. Benešov – Táborská"
+                />
+              </Field>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <Field label="GPS šířka (volitelné)">
+                  <Input
+                    value={rsLat}
+                    onChange={(e) => setRsLat(e.target.value)}
+                    placeholder="49.7815"
+                  />
+                </Field>
+                <Field label="GPS délka (volitelné)">
+                  <Input
+                    value={rsLng}
+                    onChange={(e) => setRsLng(e.target.value)}
+                    placeholder="14.6869"
+                  />
+                </Field>
+              </div>
+            </>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Field label="Datum">
+              <DatePicker value={rsDate} onChange={setRsDate} />
+            </Field>
+            <Field label="Čas příjezdu">
+              <Input
+                type="time"
+                value={rsTime}
+                onChange={(e) => setRsTime(e.target.value || '09:00')}
+              />
+            </Field>
+          </div>
+
+          <Field label="Délka zastávky / návštěvy">
+            <Select
+              value={String(rsDuration)}
+              onChange={(e) => setRsDuration(Number(e.target.value) || 30)}
+            >
+              {[15, 30, 45, 60, 75, 90, 120, 150, 180, 240].map((m) => (
+                <option key={m} value={m}>
+                  {m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </form>
+      </SlideoutDrawer>
+
+      {/* SlideoutDrawer: Client Summary Sidebar ("Souhrn klienta" without leaving route) */}
+      <SlideoutDrawer
+        open={Boolean(inspectClientState)}
+        title={inspectClientState?.client.displayName ?? 'Souhrn klienta'}
+        subtitle={
+          inspectClientState
+            ? `${formatClientType(inspectClientState.client.type)}${
+                inspectClientState.client.billingAddress.city
+                  ? ` · ${inspectClientState.client.billingAddress.city}`
+                  : ''
+              }`
+            : undefined
+        }
+        width={480}
+        onClose={() => setInspectClientState(null)}
+        footer={
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              width: '100%',
+              gap: 10,
+            }}
+          >
+            <Button
+              type="button"
+              variant="tertiary"
+              onClick={() => setInspectClientState(null)}
+            >
+              Zavřít
+            </Button>
+            {inspectClientState && onOpenClient && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const target = inspectClientState.client;
+                  setInspectClientState(null);
+                  onOpenClient(target);
+                }}
+              >
+                Otevřít celý profil →
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {inspectClientState && (() => {
+          const c = inspectClientState.client;
+          const stopPatIds = new Set(inspectClientState.stop?.scheduledPatientIds ?? []);
+          const cliPatients = patients.filter((p) => p.clientId === c.id);
+          const cleanNotes = c.notes
+            ? c.notes.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+            : '';
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {c.phone && (
+                  <a
+                    href={`tel:${c.phone}`}
+                    className="vet-btn vet-btn-secondary vet-btn-sm"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <Phone size={14} /> {c.phone}
+                  </a>
+                )}
+                {c.email && (
+                  <a
+                    href={`mailto:${c.email}`}
+                    className="vet-btn vet-btn-secondary vet-btn-sm"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <Mail size={14} /> {c.email}
+                  </a>
+                )}
+              </div>
+
+              <div className="vet-attr-list">
+                <div className="vet-attr-row">
+                  <span className="vet-attr-label">Adresa výjezdu / stáje</span>
+                  <span className="vet-attr-value">
+                    {[
+                      c.fieldAddress?.street ?? c.billingAddress.street,
+                      [
+                        c.fieldAddress?.zip ?? c.billingAddress.zip,
+                        c.fieldAddress?.city ?? c.billingAddress.city,
+                      ]
+                        .filter(Boolean)
+                        .join(' '),
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || '—'}
+                  </span>
+                </div>
+                {c.gpsLat !== undefined && c.gpsLng !== undefined && (
+                  <div className="vet-attr-row">
+                    <span className="vet-attr-label">GPS</span>
+                    <span className="vet-attr-value tabular-nums">
+                      {c.gpsLat.toFixed(5)}, {c.gpsLng.toFixed(5)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {c.arrivalNote && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    fontSize: 14,
+                    color: '#78350f',
+                    lineHeight: 1.45,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      letterSpacing: '0.04em',
+                      textTransform: 'uppercase',
+                      marginBottom: 2,
+                    }}
+                  >
+                    Příjezd a brána
+                  </div>
+                  {applyCzechTypography(c.arrivalNote)}
+                </div>
+              )}
+
+              {c.contactPersons && c.contactPersons.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>
+                    Kontaktní osoby ({c.contactPersons.length})
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {c.contactPersons.map((cp) => (
+                      <div
+                        key={cp.id}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          border: '1px solid var(--vet-border-subtle)',
+                          background: '#fafafa',
+                          fontSize: 13.5,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong>{cp.fullName}</strong>
+                          {cp.role && <span style={{ color: 'var(--vet-text-muted)' }}>· {cp.role}</span>}
+                          {cp.isPrimary && <Badge tone="info">Hlavní</Badge>}
+                        </div>
+                        {cp.phone && (
+                          <div style={{ color: 'var(--vet-iris)', marginTop: 2 }}>{cp.phone}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>
+                  Pacienti klienta ({cliPatients.length})
+                </div>
+                {cliPatients.length === 0 ? (
+                  <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                    Žádní evidovaní pacienti.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {cliPatients.map((p) => {
+                      const inStop = stopPatIds.has(p.id);
+                      return (
+                        <div
+                          key={p.id}
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            border: `1px solid ${inStop ? '#dbd9f7' : 'var(--vet-border)'}`,
+                            background: inStop ? '#f7f6fe' : '#ffffff',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <SpeciesIcon patient={p} size={18} />
+                              <strong style={{ fontSize: 14.5 }}>{p.name}</strong>
+                            </div>
+                            {inStop && <Badge tone="info">V této zastávce</Badge>}
+                          </div>
+                          <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                            {p.speciesName}
+                            {p.breed ? ` · ${p.breed}` : ''} ·{' '}
+                            <span className="tabular-nums">{p.uid}</span>
+                          </div>
+                          {p.clinicalAlerts.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                              {p.clinicalAlerts.map((a) => (
+                                <Badge
+                                  key={a.id}
+                                  tone={a.severity === 'high' ? 'danger' : 'warning'}
+                                >
+                                  {a.label}: {a.detail}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {cleanNotes && (
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>
+                    Poznámka ke klientovi
+                  </div>
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      border: '1px solid var(--vet-border-subtle)',
+                      background: '#fafafa',
+                      fontSize: 13.5,
+                      color: 'var(--vet-text-muted)',
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    {cleanNotes}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </SlideoutDrawer>
     </div>
   );

@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   GripVertical,
+  Home,
   Minus,
   Navigation,
   Plus,
@@ -244,6 +245,12 @@ const BrevoMenuSelect: React.FC<BrevoMenuSelectProps> = ({
 
 export interface RouteStopTableProps {
   rows: ScheduledRouteStopRow[];
+  returnLeg?: {
+    km: number;
+    minutes: number;
+    arrivalTime: string;
+    baseLabel: string;
+  };
   speciesDisplayMode: 'names' | 'icons';
   travelFeeMode: 'base100' | 'custom';
   stopFeeShares: Record<string, number>;
@@ -255,11 +262,14 @@ export interface RouteStopTableProps {
   onChangeFeeShare: (stopId: string, percent: number) => void;
   onReorderStops: (orderedIds: string[]) => void;
   onRemoveClient: (clientId: string) => void;
+  onFocusStop?: (stop: ScheduledRouteStopRow) => void;
+  onInspectClient?: (client: Client, stop: OptimizedRouteStop) => void;
   onOpenClient?: (client: Client) => void;
 }
 
 export const RouteStopTable: React.FC<RouteStopTableProps> = ({
   rows,
+  returnLeg,
   speciesDisplayMode,
   travelFeeMode,
   stopFeeShares,
@@ -271,6 +281,8 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
   onChangeFeeShare,
   onReorderStops,
   onRemoveClient,
+  onFocusStop,
+  onInspectClient,
   onOpenClient,
 }) => {
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -491,11 +503,12 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                   if (el) rowRefs.current.set(s.id, el);
                   else rowRefs.current.delete(s.id);
                 }}
+                className="vet-route-stop-row"
                 onPointerDown={(e) => startDrag(e, s.id)}
                 data-stop-id={s.id}
                 style={{
                   borderBottom:
-                    visualIdx === orderedRows.length - 1
+                    visualIdx === orderedRows.length - 1 && !returnLeg
                       ? 'none'
                       : '1px solid var(--vet-border-subtle)',
                   background: isDragging ? '#f6f5ff' : 'var(--vet-surface)',
@@ -540,33 +553,10 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                   )}
                 </td>
 
-                {/* 3. Wide multi-line Stop + inline type badge + scheduled animals */}
+                {/* 3. Wide multi-line Stop + scheduled animals (no stop-type pill clutter) */}
                 <td style={{ padding: '12px 16px', verticalAlign: 'middle' }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      flexWrap: 'wrap',
-                    }}
-                  >
+                  <div>
                     <strong style={{ fontSize: 16, lineHeight: 1.35 }}>{s.label}</strong>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        lineHeight: 1.3,
-                        background: s.stopType === 'private' ? '#fff7ed' : '#efeefc',
-                        color: s.stopType === 'private' ? '#b45309' : '#6358de',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {s.stopType === 'private' ? 'Soukromé' : 'Výjezd'}
-                    </span>
                   </div>
 
                   {visitedPatients.length > 0 && speciesDisplayMode === 'names' && (
@@ -738,12 +728,11 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                 {/* 7. Action icon buttons */}
                 <td style={{ padding: '12px 16px 12px 12px', verticalAlign: 'middle' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, width: '100%' }}>
-                    <a
-                      href={`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Navigovat na místo"
-                      aria-label={`Navigovat na ${s.label}`}
+                    <button
+                      type="button"
+                      title="Zaměřit na mapě a navigace"
+                      aria-label={`Zaměřit zastávku ${s.label} na mapě`}
+                      onClick={() => onFocusStop?.(s)}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -754,17 +743,21 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                         border: '1px solid var(--vet-border)',
                         background: 'var(--vet-surface)',
                         color: 'var(--vet-text)',
-                        textDecoration: 'none',
+                        cursor: 'pointer',
                       }}
                     >
                       <Navigation size={15} />
-                    </a>
-                    {s.clientId && clientObj && onOpenClient && (
+                    </button>
+                    {s.clientId && clientObj && (onInspectClient || onOpenClient) && (
                       <button
                         type="button"
-                        title="Otevřít kartu klienta"
-                        aria-label={`Otevřít kartu klienta ${s.label}`}
-                        onClick={() => onOpenClient(clientObj)}
+                        title="Rychlý souhrn klienta"
+                        aria-label={`Zobrazit souhrn klienta ${s.label}`}
+                        onClick={() =>
+                          onInspectClient
+                            ? onInspectClient(clientObj, s)
+                            : onOpenClient?.(clientObj)
+                        }
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -808,6 +801,65 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
               </tr>
             );
           })}
+          {returnLeg && orderedRows.length > 0 && (
+            <tr
+              data-return-row="true"
+              style={{
+                background: '#f8fbf9',
+                borderTop: '1px solid var(--vet-border)',
+              }}
+            >
+              <td style={{ padding: '12px 10px 12px 14px', verticalAlign: 'middle' }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#0b996f',
+                  }}
+                  title="Návrat domů / ukončení okruhu"
+                >
+                  <Home size={16} />
+                </span>
+              </td>
+              <td style={{ padding: '12px', verticalAlign: 'middle' }}>
+                <div style={{ whiteSpace: 'nowrap', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                  {returnLeg.arrivalTime}
+                </div>
+                {returnLeg.minutes > 0 && (
+                  <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', lineHeight: 1.3 }}>
+                    +{returnLeg.minutes} min návrat
+                  </div>
+                )}
+              </td>
+              <td style={{ padding: '12px 16px', verticalAlign: 'middle' }}>
+                <div style={{ fontWeight: 600, fontSize: 15.5, color: '#0b996f' }}>
+                  {returnLeg.baseLabel}
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                  Návrat domů (ukončení okruhu)
+                </div>
+              </td>
+              <td
+                style={{
+                  padding: '12px 10px',
+                  verticalAlign: 'middle',
+                  textAlign: 'left',
+                  whiteSpace: 'nowrap',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {returnLeg.km} km
+              </td>
+              <td style={{ padding: '12px', verticalAlign: 'middle', color: 'var(--vet-text-muted)' }}>
+                —
+              </td>
+              <td style={{ padding: '12px', verticalAlign: 'middle', color: 'var(--vet-text-muted)' }}>
+                —
+              </td>
+              <td style={{ padding: '12px 16px 12px 12px', verticalAlign: 'middle' }} />
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

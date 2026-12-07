@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Stethoscope,
+  Trash2,
 } from 'lucide-react';
 import {
   applyCzechTypography,
@@ -17,6 +18,7 @@ import {
   formatCzk,
   type CalendarEvent,
   type Client,
+  type ClientContactPerson,
   type Patient,
 } from '@vet360/shared-domain';
 import {
@@ -39,6 +41,7 @@ import {
   type ProfileBlockDef,
 } from '@vet360/ui';
 import { ClientFormDrawer, htmlToPlainText } from './ClientFormDrawer.js';
+import { ContactPersonDrawer } from './ContactPersonDrawer.js';
 import type { PatientVisitRecord } from './PatientProfilePage.js';
 
 export interface ClientBillingDoc {
@@ -132,10 +135,25 @@ export const ClientProfilePage: React.FC<{
   >('all');
   const [editDrawerOpen, setEditDrawerOpen] = useState(false);
   const [editDrawerFocus, setEditDrawerFocus] = useState<'general' | 'contacts'>('general');
+  const [contactDrawerOpen, setContactDrawerOpen] = useState(false);
+  const [editingContact, setEditingContact] = useState<ClientContactPerson | null>(null);
 
   const openEditDrawer = (focus: 'general' | 'contacts' = 'general') => {
     setEditDrawerFocus(focus);
     setEditDrawerOpen(true);
+  };
+
+  const openContactDrawer = (contact: ClientContactPerson | null = null) => {
+    setEditingContact(contact);
+    setContactDrawerOpen(true);
+  };
+
+  const handleDeleteContact = async (contactId: string) => {
+    const nextContacts = (client.contactPersons ?? []).filter((cp) => cp.id !== contactId);
+    const res = await api.patch<{ client: Client }>(`/api/v1/clients/${client.id}`, {
+      contactPersons: nextContacts,
+    });
+    onUpdated(res.client);
   };
 
   const [quickNoteDraft, setQuickNoteDraft] = useState(() => htmlToPlainText(client.notes));
@@ -157,6 +175,8 @@ export const ClientProfilePage: React.FC<{
 
   useEffect(() => {
     setActiveTab('overview');
+    setContactDrawerOpen(false);
+    setEditingContact(null);
     setQuickNoteDraft(htmlToPlainText(client.notes));
     setNotesDraft(client.notes ?? '');
     setNoteStatus(null);
@@ -1291,8 +1311,9 @@ export const ClientProfilePage: React.FC<{
               <button
                 type="button"
                 className="vet-rt-tool-btn"
-                title="Přidat nebo upravit kontaktní osoby"
-                onClick={() => openEditDrawer('contacts')}
+                title="Přidat kontaktní osobu"
+                aria-label="Přidat kontaktní osobu"
+                onClick={() => openContactDrawer(null)}
               >
                 <Plus size={15} />
               </button>
@@ -1314,7 +1335,7 @@ export const ClientProfilePage: React.FC<{
                     type="button"
                     variant="tertiary"
                     size="sm"
-                    onClick={() => openEditDrawer('contacts')}
+                    onClick={() => openContactDrawer(null)}
                   >
                     + Přidat
                   </Button>
@@ -1334,9 +1355,39 @@ export const ClientProfilePage: React.FC<{
                         gap: 4,
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: 14.5 }}>{cp.fullName}</strong>
-                        {cp.isPrimary && <Badge tone="info">Hlavní</Badge>}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 14.5 }}>{cp.fullName}</strong>
+                          {cp.isPrimary && <Badge tone="info">Hlavní</Badge>}
+                        </div>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <button
+                            type="button"
+                            className="vet-rt-tool-btn"
+                            title={`Upravit ${cp.fullName}`}
+                            aria-label={`Upravit kontaktní osobu ${cp.fullName}`}
+                            onClick={() => openContactDrawer(cp)}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="vet-rt-tool-btn"
+                            title={`Odebrat ${cp.fullName}`}
+                            aria-label={`Odebrat kontaktní osobu ${cp.fullName}`}
+                            onClick={() => void handleDeleteContact(cp.id)}
+                            style={{ color: '#cf1a3b' }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
                       {cp.role && (
                         <div style={{ fontSize: 13, color: 'var(--vet-text-muted)', fontWeight: 500 }}>
@@ -1740,6 +1791,16 @@ export const ClientProfilePage: React.FC<{
           onUpdated(updated);
           setQuickNoteDraft(htmlToPlainText(updated.notes));
           setNotesDraft(updated.notes ?? '');
+        }}
+      />
+      <ContactPersonDrawer
+        open={contactDrawerOpen}
+        onClose={() => setContactDrawerOpen(false)}
+        client={client}
+        initialContact={editingContact}
+        api={api}
+        onSaved={(updated) => {
+          onUpdated(updated);
         }}
       />
     </div>

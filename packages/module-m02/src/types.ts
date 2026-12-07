@@ -58,6 +58,8 @@ export interface RouteAlternative {
   label: string;
   totalKm: number;
   totalMinutes: number;
+  returnKm?: number;
+  returnMinutes?: number;
   trafficMinutes: number;
   geometry: Array<[number, number]>;
 }
@@ -66,6 +68,8 @@ export interface RouteOptimizationResult {
   source: 'osrm-live' | 'haversine-offline';
   totalKm: number;
   totalMinutes: number;
+  returnKm?: number;
+  returnMinutes?: number;
   trafficMinutes?: number;
   trafficLevel?: 'low' | 'moderate' | 'heavy';
   geometry?: Array<[number, number]>;

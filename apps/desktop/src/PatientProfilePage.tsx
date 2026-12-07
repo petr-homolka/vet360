@@ -36,7 +36,6 @@ import {
   ProfileBlockBoard,
   RichTextSlashEditor,
   Select,
-  SpeciesIcon,
   UnderlineTabs,
   type ProfileBlockDef,
 } from '@vet360/ui';
@@ -486,9 +485,6 @@ export const PatientProfilePage: React.FC<{
           >
             <ArrowLeft size={20} />
           </button>
-          <div className="vet-species-icon-badge" title={patient.speciesName}>
-            <SpeciesIcon patient={patient} size={22} />
-          </div>
           <div style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>
               {patient.name}
