@@ -96,6 +96,12 @@ function formatSpeciesCz(species: string): string {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
+function formatDateTimeCz(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('cs-CZ', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 function diffDaysIso(fromIso: string, toIso: string): number {
   const a = new Date(`${fromIso.slice(0, 10)}T00:00:00Z`).getTime();
   const b = new Date(`${toIso.slice(0, 10)}T00:00:00Z`).getTime();
@@ -153,6 +159,7 @@ export const InventoryWorkspace: React.FC<{
   const [activeTab, setActiveTab] = useState<InventoryTab>('MEDICATION');
   const [filterLocation, setFilterLocation] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<StockStatusFilter>('ALL');
+  const [movementTypeFilter, setMovementTypeFilter] = useState<'ALL' | StockMovement['movementType']>('ALL');
   const [search, setSearch] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -205,6 +212,7 @@ export const InventoryWorkspace: React.FC<{
   const [actOffLabel, setActOffLabel] = useState(false);
   const [actOffLabelReason, setActOffLabelReason] = useState('');
   const [actWriteOffReason, setActWriteOffReason] = useState('Expirovaná šarže – likvidace');
+  const [actWriteOffNote, setActWriteOffNote] = useState('');
   const [actSaving, setActSaving] = useState(false);
   const [actError, setActError] = useState<string | null>(null);
 
@@ -569,6 +577,7 @@ export const InventoryWorkspace: React.FC<{
     setActWriteOffReason(
       b.expirationDate < today ? 'Expirovaná šarže – likvidace' : 'Poškozené nebo znehodnocené balení'
     );
+    setActWriteOffNote('');
     setActError(null);
   };
 
@@ -588,6 +597,7 @@ export const InventoryWorkspace: React.FC<{
           batchId: actionBatch.id,
           quantity: qtyNum,
           reason: actWriteOffReason.trim() || 'Odpis šarže',
+          note: actWriteOffNote.trim() || undefined,
         });
         setNotice(
           `Odepsáno ${qtyNum} ${actionBatch.unit} (${actionBatch.medicationName}, šarže ${actionBatch.batchNumber}).`
@@ -754,6 +764,51 @@ export const InventoryWorkspace: React.FC<{
           val,
           b.supplierName ?? '',
           b.documentRef ?? '',
+        ];
+      })
+    );
+  };
+
+  const visibleMovements = useMemo(
+    () =>
+      movementTypeFilter === 'ALL'
+        ? movements
+        : movements.filter((m) => m.movementType === movementTypeFilter),
+    [movementTypeFilter, movements]
+  );
+
+  const handleExportMovementsCsv = () => {
+    downloadCsvFile(
+      `audit-pohyb-sklad-${today}.csv`,
+      [
+        'Datum a čas',
+        'Pohyb',
+        'Položka',
+        'Šarže',
+        'Lokace',
+        'Množství',
+        'MJ',
+        'Hodnota bez DPH (Kč)',
+        'Provedl (audit)',
+        'Doklad / Poznámka',
+      ],
+      visibleMovements.map((m) => {
+        const cfg = MOVEMENT_LABELS[m.movementType] ?? { label: m.movementType };
+        const from = m.fromLocationId ? locMap.get(m.fromLocationId) ?? m.fromLocationId : '';
+        const to = m.toLocationId ? locMap.get(m.toLocationId) ?? m.toLocationId : '';
+        const loc = from && to && from !== to ? `${from} → ${to}` : to || from || '';
+        const val = m.unitCostNet !== undefined ? roundMoney(m.quantity * m.unitCostNet) : '';
+        return [
+          formatDateTimeCz(m.createdAt),
+          cfg.label,
+          m.medicationName ?? m.batchId,
+          m.batchNumber ?? '',
+          loc,
+          m.quantity,
+          m.unit ?? 'ks',
+          val,
+          m.actorName ?? '',
+          [m.documentRef, m.note].filter(Boolean).join(' · '),
         ];
       })
     );
@@ -1254,17 +1309,49 @@ export const InventoryWorkspace: React.FC<{
       )}
 
       {activeTab === 'movements' && (
-        <div style={{ marginTop: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ width: 220 }}>
+                <Select
+                  aria-label="Filtrovat podle typu pohybu"
+                  value={movementTypeFilter}
+                  onChange={(e) =>
+                    setMovementTypeFilter(e.target.value as 'ALL' | StockMovement['movementType'])
+                  }
+                >
+                  <option value="ALL">Všechny pohyby</option>
+                  <option value="receipt">Příjmy na sklad</option>
+                  <option value="transfer">Převodky</option>
+                  <option value="dispensation">Výdeje pacientům</option>
+                  <option value="write_off">Odpisy / likvidace</option>
+                  <option value="adjustment">Korekce stavu</option>
+                </Select>
+              </div>
+              <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', fontWeight: 500 }}>
+                {visibleMovements.length} záznamů
+              </span>
+            </div>
+
+            <Button size="sm" variant="secondary" onClick={handleExportMovementsCsv}>
+              <Download size={14} /> Export CSV (Audit pohybů)
+            </Button>
+          </div>
+
           <DataTable
-            rows={movements}
+            rows={visibleMovements}
             rowKey={(m) => m.id}
             emptyText="Zatím nebyly zaznamenány žádné pohyby na skladě."
             columns={[
               {
                 key: 'date',
-                header: 'Datum',
+                header: 'Datum a čas',
                 numeric: true,
-                render: (m) => formatDateCz(m.createdAt),
+                render: (m) => (
+                  <span className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+                    {formatDateTimeCz(m.createdAt)}
+                  </span>
+                ),
               },
               {
                 key: 'type',
@@ -1314,9 +1401,16 @@ export const InventoryWorkspace: React.FC<{
                     : '—',
               },
               {
+                key: 'actor',
+                header: 'Provedl (audit)',
+                render: (m) => (
+                  <span style={{ fontWeight: 500 }}>{m.actorName ?? '—'}</span>
+                ),
+              },
+              {
                 key: 'note',
                 header: 'Doklad / Poznámka',
-                render: (m) => [m.documentRef, m.note, m.actorName].filter(Boolean).join(' · ') || '—',
+                render: (m) => [m.documentRef, m.note].filter(Boolean).join(' · ') || '—',
               },
             ]}
           />
@@ -1770,11 +1864,7 @@ export const InventoryWorkspace: React.FC<{
       {/* Drawer 3: Výdej pacientovi / Odpis šarže */}
       <SlideoutDrawer
         open={Boolean(actionBatch)}
-        title={
-          actionMode === 'write_off'
-            ? `Odpis / likvidace · ${actionBatch?.medicationName ?? ''}`
-            : `Výdej ze skladu · ${actionBatch?.medicationName ?? ''}`
-        }
+        title={actionMode === 'write_off' ? 'Odpis / likvidace' : 'Výdej ze skladu'}
         width={480}
         onClose={() => setActionBatch(null)}
         footer={
@@ -1847,6 +1937,7 @@ export const InventoryWorkspace: React.FC<{
               )}
 
             <Card tone="mint">
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>{actionBatch.medicationName}</div>
               <div style={{ fontSize: 13.5 }}>
                 Šarže: <strong>{actionBatch.batchNumber}</strong> · Skladem:{' '}
                 <strong>{formatUnitQtyCz(actionBatch.stockQty, actionBatch.unit)}</strong> · Expirace:{' '}
@@ -1881,14 +1972,24 @@ export const InventoryWorkspace: React.FC<{
                 )}
               </>
             ) : (
-              <Field label="Důvod odpisu / likvidace" required>
-                <Input
-                  value={actWriteOffReason}
-                  onChange={(e) => setActWriteOffReason(e.target.value)}
-                  placeholder="Expirovaná šarže / rozbitá lahvička…"
-                  required
-                />
-              </Field>
+              <>
+                <Field label="Důvod odpisu / likvidace" required>
+                  <Input
+                    value={actWriteOffReason}
+                    onChange={(e) => setActWriteOffReason(e.target.value)}
+                    placeholder="Expirovaná šarže / rozbitá lahvička…"
+                    required
+                  />
+                </Field>
+                <Field label="Poznámka k odpisu / likvidaci">
+                  <Textarea
+                    rows={3}
+                    value={actWriteOffNote}
+                    onChange={(e) => setActWriteOffNote(e.target.value)}
+                    placeholder="Číslo protokolu o likvidaci, předání nebezpečného odpadu, doplňující popis…"
+                  />
+                </Field>
+              </>
             )}
 
             <Field label={`Množství (${actionBatch.unit})`} required>
@@ -1910,6 +2011,23 @@ export const InventoryWorkspace: React.FC<{
                 </Button>
               </div>
             </Field>
+
+            {actionMode === 'write_off' && (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: '#efeefc',
+                  border: '1px solid #dbd9f7',
+                  color: '#3f36a3',
+                  fontSize: 13,
+                  lineHeight: '18px',
+                }}
+              >
+                Odpis se zapíše do auditní stopy (<strong>Sklad → Pohyby</strong> i{' '}
+                <strong>Nastavení → Auditní log</strong>) se jménem uživatele, datem a přesným časem.
+              </div>
+            )}
           </form>
         )}
       </SlideoutDrawer>

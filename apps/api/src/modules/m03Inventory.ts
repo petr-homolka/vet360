@@ -1087,7 +1087,7 @@ export function registerM03Module(
   router.add('POST', '/api/v1/m03/write-off', (ctx) => {
     const s = requireClinicalStaff(ctx);
     if (!s || !checkM03Enabled(s.practiceId, ctx.res)) return;
-    const b = (ctx.body ?? {}) as { batchId?: string; quantity?: number; reason?: string };
+    const b = (ctx.body ?? {}) as { batchId?: string; quantity?: number; reason?: string; note?: string };
     if (!b.batchId) return sendJson(ctx.res, 400, { error: 'Chybí identifikátor šarže.' });
 
     const row = ctx.db
@@ -1107,6 +1107,8 @@ export function registerM03Module(
     const movId = `mov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const nextQty = Number((batch.stockQty - qty).toFixed(4));
     const reason = b.reason?.trim() || 'Odpis / likvidace šarže';
+    const extraNote = b.note?.trim();
+    const combinedNote = extraNote ? `${reason} — ${extraNote}` : reason;
 
     ctx.db.exec('BEGIN');
     try {
@@ -1126,7 +1128,7 @@ export function registerM03Module(
           batch.purchasePriceNet ?? null,
           batch.documentRef ?? null,
           s.fullName,
-          reason,
+          combinedNote,
           now
         );
       writeAuditLog(ctx.db, {
@@ -1136,7 +1138,7 @@ export function registerM03Module(
         entityType: 'medication_batch',
         entityId: batch.id,
         action: 'WRITE_OFF_BATCH',
-        summary: `Odpis ${qty} ${batch.unit} ${batch.medicationName} (${batch.batchNumber}): ${reason}.`,
+        summary: `Odpis / likvidace ${qty} ${batch.unit} ${batch.medicationName} (šarže ${batch.batchNumber}): ${combinedNote}.`,
       });
       ctx.db.exec('COMMIT');
     } catch (err) {

@@ -160,6 +160,7 @@ describe('M03 Inventory API + EventBus integration + strict independence', () =>
     const writeOffRes = await jsonReq(baseUrl, 'POST', '/api/v1/m03/write-off', token, {
       batchId: 'bat_3_exp',
       reason: 'Likvidace expirované šarže',
+      note: 'Předáno k likvidaci – protokol č. 42',
     });
     expect(writeOffRes.status).toBe(200);
     expect(writeOffRes.data.batch.stockQty).toBe(0);
@@ -194,7 +195,18 @@ describe('M03 Inventory API + EventBus integration + strict independence', () =>
 
     const movRes = await jsonReq(baseUrl, 'GET', '/api/v1/m03/movements', token);
     expect(movRes.status).toBe(200);
-    expect(movRes.data.movements.some((m: any) => m.movementType === 'write_off')).toBe(true);
+    const writeOffMov = movRes.data.movements.find((m: any) => m.movementType === 'write_off');
+    expect(writeOffMov).toBeDefined();
+    expect(writeOffMov.actorName).toContain('Jana');
+    expect(writeOffMov.note).toContain('protokol č. 42');
+    expect(writeOffMov.createdAt).toBeTruthy();
     expect(movRes.data.movements.some((m: any) => m.documentRef === 'DL-BB-999')).toBe(true);
+
+    const auditRes = await jsonReq(baseUrl, 'GET', '/api/v1/audit-logs', token);
+    expect(auditRes.status).toBe(200);
+    const writeOffAudit = auditRes.data.logs.find((a: any) => a.action === 'WRITE_OFF_BATCH');
+    expect(writeOffAudit).toBeDefined();
+    expect(writeOffAudit.actor_name).toContain('Jana');
+    expect(writeOffAudit.summary).toContain('protokol č. 42');
   });
 });
