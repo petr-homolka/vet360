@@ -92,9 +92,13 @@ export const App: React.FC = () => {
     []
   );
 
-  // Enforce Brevo Design System globally on mobile root
+  // Enforce Brevo Design System & mobile bottom-sheet mode on mobile root
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', 'brevo');
+    document.documentElement.setAttribute('data-vet-mobile', 'true');
+    return () => {
+      document.documentElement.removeAttribute('data-vet-mobile');
+    };
   }, []);
 
   const hydrateFromCache = useCallback(async () => {

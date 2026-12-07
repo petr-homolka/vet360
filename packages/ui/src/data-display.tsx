@@ -760,6 +760,7 @@ export const SlideoutDrawer: React.FC<{
 }> = ({
   open,
   title,
+  subtitle,
   onClose,
   footer,
   width = 480,
@@ -872,18 +873,38 @@ export const SlideoutDrawer: React.FC<{
             onDoubleClick={resetWidth}
           />
         )}
+        <div className="vet-drawer-sheet-handle" aria-hidden="true">
+          <span />
+        </div>
         <div className="vet-drawer-header">
-          <h2
-            style={{
-              margin: 0,
-              fontSize: 20,
-              fontWeight: 600,
-              lineHeight: 1.25,
-              color: 'var(--vet-text)',
-            }}
-          >
-            {title}
-          </h2>
+          <div style={{ minWidth: 0 }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: 20,
+                fontWeight: 600,
+                lineHeight: 1.25,
+                color: 'var(--vet-text)',
+              }}
+            >
+              {title}
+            </h2>
+            {subtitle && (
+              <div
+                style={{
+                  marginTop: 2,
+                  fontSize: 13,
+                  lineHeight: 1.35,
+                  color: 'var(--vet-text-muted)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {subtitle}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             className="vet-drawer-close"
