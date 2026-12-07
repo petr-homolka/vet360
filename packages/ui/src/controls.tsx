@@ -6,6 +6,7 @@ import { formatDateCz } from './labels.js';
 interface ParsedOption {
   value: string;
   label: string;
+  rightLabel?: string;
   disabled?: boolean;
 }
 
@@ -71,9 +72,11 @@ function collectOptions(children: React.ReactNode): ParsedOption[] {
           : React.Children.toArray(props.children)
               .map((c) => (typeof c === 'string' || typeof c === 'number' ? String(c) : ''))
               .join('');
+      const rawRight = (props as Record<string, unknown>)['data-right'];
       result.push({
         value: rawValue,
         label,
+        rightLabel: typeof rawRight === 'string' && rawRight.trim() ? rawRight.trim() : undefined,
         disabled: props.disabled,
       });
     } else if (child.type === React.Fragment) {
@@ -177,7 +180,11 @@ export const Select: React.FC<SelectProps> = ({
   const filteredOptions = useMemo(() => {
     if (!isSearchable || !query.trim()) return options;
     const q = normalizeSearch(query.trim());
-    return options.filter((o) => normalizeSearch(o.label).includes(q));
+    return options.filter(
+      (o) =>
+        normalizeSearch(o.label).includes(q) ||
+        (o.rightLabel ? normalizeSearch(o.rightLabel).includes(q) : false)
+    );
   }, [isSearchable, options, query]);
 
   const selectedOption = options.find((o) => o.value === currentValue) ?? options[0];
@@ -409,6 +416,19 @@ export const Select: React.FC<SelectProps> = ({
                       >
                         {opt.label}
                       </span>
+                      {opt.rightLabel && (
+                        <span
+                          style={{
+                            marginLeft: 'auto',
+                            color: 'var(--vet-text-muted)',
+                            fontSize: 13.5,
+                            flexShrink: 0,
+                            paddingLeft: 12,
+                          }}
+                        >
+                          {opt.rightLabel}
+                        </span>
+                      )}
                       {isSelected && (
                         <Check
                           size={15}

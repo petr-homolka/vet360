@@ -172,4 +172,94 @@ describe('M02 Calendars, availability blocking, visit requests, and route optimi
     const del = await jsonReq(baseUrl, 'DELETE', `/api/v1/calendar/${privId}`, vetToken);
     expect(del.status).toBe(200);
   });
+
+  it('manages custom calendars, weekly business hours, unavailability override, and route waypoints/exclusions', async () => {
+    const vet = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const vetToken = vet.data.token as string;
+
+    const client = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'klient@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const clientToken = client.data.token as string;
+
+    // Custom calendar CRUD
+    const createdCal = await jsonReq(baseUrl, 'POST', '/api/v1/m02/calendars', vetToken, {
+      name: 'Chirurgie & RTG',
+      color: '#0b996f',
+    });
+    expect(createdCal.status).toBe(201);
+    const calId = createdCal.data.calendar.id as string;
+
+    const renamedCal = await jsonReq(baseUrl, 'PATCH', `/api/v1/m02/calendars/${calId}`, vetToken, {
+      name: 'RTG a sono',
+      hidden: true,
+    });
+    expect(renamedCal.status).toBe(200);
+    expect(renamedCal.data.calendar.name).toBe('RTG a sono');
+    expect(renamedCal.data.calendar.hidden).toBe(true);
+
+    // System calendar cannot be deleted -> 400
+    const delSys = await jsonReq(baseUrl, 'DELETE', '/api/v1/m02/calendars/vet_work', vetToken);
+    expect(delSys.status).toBe(400);
+
+    const delCustom = await jsonReq(baseUrl, 'DELETE', `/api/v1/m02/calendars/${calId}`, vetToken);
+    expect(delCustom.status).toBe(200);
+
+    // Business hours GET / PUT + Saturday block check
+    const bhGet = await jsonReq(baseUrl, 'GET', '/api/v1/m02/business-hours', vetToken);
+    expect(bhGet.status).toBe(200);
+    expect(bhGet.data.hours).toHaveLength(7);
+
+    // Close Wednesday (dayOfWeek = 3)
+    const updatedHours = bhGet.data.hours.map((h: any) =>
+      h.dayOfWeek === 3 ? { ...h, isOpen: false } : h
+    );
+    const bhPut = await jsonReq(baseUrl, 'PUT', '/api/v1/m02/business-hours', vetToken, {
+      hours: updatedHours,
+    });
+    expect(bhPut.status).toBe(200);
+
+    // 2026-12-09 is a Wednesday -> closed day returns 409 for normal request
+    const closedReq = await jsonReq(baseUrl, 'POST', '/api/v1/m02/visit-requests', clientToken, {
+      patientId: 'pat_1',
+      preferredDate: '2026-12-09',
+      priority: 'normal',
+      reason: 'Kontrola',
+    });
+    expect(closedReq.status).toBe(409);
+
+    // Open Monday (1), then add unavailable block on Monday 2026-12-14 -> unavailability overrides open day
+    const unav = await jsonReq(baseUrl, 'POST', '/api/v1/m02/unavailable', vetToken, {
+      startDate: '2026-12-14',
+      endDate: '2026-12-14',
+      reason: 'Školení KVL',
+    });
+    expect(unav.status).toBe(201);
+    const unavBlock = await jsonReq(baseUrl, 'POST', '/api/v1/m02/visit-requests', clientToken, {
+      patientId: 'pat_1',
+      preferredDate: '2026-12-14',
+      priority: 'normal',
+      reason: 'Očkování',
+    });
+    expect(unavBlock.status).toBe(409);
+
+    const delUnav = await jsonReq(baseUrl, 'DELETE', `/api/v1/m02/unavailable/${unav.data.id}`, vetToken);
+    expect(delUnav.status).toBe(200);
+
+    // Route exclusions & traffic estimation + geometry
+    const routeFiltered = await jsonReq(baseUrl, 'POST', '/api/v1/m02/optimize-route', vetToken, {
+      offline: true,
+      excludedClientIds: ['cli_1', 'cli_2'],
+      waypoints: [{ lat: 49.8, lng: 14.7 }],
+      departureHour: 8,
+    });
+    expect(routeFiltered.status).toBe(200);
+    expect(routeFiltered.data.stops.length).toBe(3);
+    expect(routeFiltered.data.trafficMinutes).toBeGreaterThan(0);
+    expect(Array.isArray(routeFiltered.data.geometry)).toBe(true);
+  });
 });

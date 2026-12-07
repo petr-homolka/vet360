@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   CalendarOff,
   Car,
   Check,
@@ -11,8 +12,7 @@ import {
   ListTodo,
   Lock,
   MapPin,
-  Navigation,
-  PawPrint,
+  MoreVertical,
   Plus,
   RefreshCw,
   Stethoscope,
@@ -21,11 +21,10 @@ import {
 } from 'lucide-react';
 import {
   applyCzechTypography,
-  CATEGORY_SHORT_LABELS,
   type CalendarEvent,
   type CalendarEventKind,
-  type CalendarLayer,
   type Client,
+  type CustomCalendarDef,
   type GoogleCalendarSyncConfig,
   type Patient,
 } from '@vet360/shared-domain';
@@ -50,83 +49,15 @@ import {
   UnderlineTabs,
   type createApiClient,
 } from '@vet360/ui';
+import { RouteMap } from './RouteMap.js';
 import type {
+  BusinessHours,
   RouteOptimizationResult,
   UnavailableDate,
   VisitRequest,
 } from './types.js';
 
 type CalendarViewMode = 'day' | 'week' | 'month' | 'agenda';
-
-interface LayerStyleMeta {
-  label: string;
-  color: string;
-  bg: string;
-  border: string;
-}
-
-const LAYER_META: Record<CalendarLayer, LayerStyleMeta> = {
-  vet_work: {
-    label: 'Pracovní výjezdy',
-    color: '#4b40c9',
-    bg: '#efeefc',
-    border: '#6358de',
-  },
-  personal: {
-    label: 'Soukromé události',
-    color: '#b45309',
-    bg: '#fef3c7',
-    border: '#d97706',
-  },
-  tasks: {
-    label: 'Úkoly a připomínky',
-    color: '#02835c',
-    bg: '#effaf7',
-    border: '#0b996f',
-  },
-  team: {
-    label: 'Tým a kolegové',
-    color: '#1d4ed8',
-    bg: '#eff6ff',
-    border: '#3b82f6',
-  },
-  patient_timeline: {
-    label: 'Zvířata a lhůty',
-    color: '#0f766e',
-    bg: '#e8fedf',
-    border: '#0b996f',
-  },
-  client_portal: {
-    label: 'Klientský portál',
-    color: '#6d28d9',
-    bg: '#f5f3ff',
-    border: '#8b5cf6',
-  },
-  inventory_expiry: {
-    label: 'Sklad a expirace',
-    color: '#c2410c',
-    bg: '#fff4f0',
-    border: '#ea580c',
-  },
-  legislation: {
-    label: 'Legislativa a STK',
-    color: '#b51d37',
-    bg: '#ffecee',
-    border: '#cf1a3b',
-  },
-  mailorder: {
-    label: 'Opakované zásilky',
-    color: '#0d9488',
-    bg: '#f0fdfa',
-    border: '#14b8a6',
-  },
-  hospitalization: {
-    label: 'Hospitalizace',
-    color: '#475569',
-    bg: '#f1f5f9',
-    border: '#64748b',
-  },
-};
 
 const QUICK_CZ_PRESETS = [
   { label: 'Benešov – centrum', lat: 49.7815, lng: 14.6869 },
@@ -137,9 +68,28 @@ const QUICK_CZ_PRESETS = [
   { label: 'Tábor', lat: 49.4144, lng: 14.6578 },
 ];
 
+const CALENDAR_COLOR_PALETTE = [
+  { color: '#6358de', bg: '#efeefc' },
+  { color: '#0b996f', bg: '#effaf7' },
+  { color: '#d97706', bg: '#fef3c7' },
+  { color: '#2563eb', bg: '#eff6ff' },
+  { color: '#cf1a3b', bg: '#ffecee' },
+  { color: '#0d9488', bg: '#f0fdfa' },
+  { color: '#7c3aed', bg: '#f5f3ff' },
+];
+
 const HOURS = Array.from({ length: 14 }, (_, i) => i + 7); // 07:00 .. 20:00
 const HOUR_HEIGHT = 76;
 const DOW_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
+const DOW_FULL: Record<number, string> = {
+  1: 'Pondělí',
+  2: 'Úterý',
+  3: 'Středa',
+  4: 'Čtvrtek',
+  5: 'Pátek',
+  6: 'Sobota',
+  7: 'Neděle',
+};
 const MONTHS_CZ = [
   'Leden',
   'Únor',
@@ -175,7 +125,7 @@ function addDays(ymd: string, delta: number): string {
 
 function getMondayOfWeek(ymd: string): string {
   const d = parseYmd(ymd);
-  const dow = (d.getDay() + 6) % 7; // Monday = 0
+  const dow = (d.getDay() + 6) % 7;
   d.setDate(d.getDate() - dow);
   return toYmd(d);
 }
@@ -209,6 +159,31 @@ function formatNorm(s: string): string {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
+function shortSpecies(speciesName: string): string {
+  const clean = speciesName.split(/[/(]/)[0].trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  return words.slice(0, 2).join(' ');
+}
+
+function getSpeciesIcon(p: Patient): string {
+  const s = formatNorm(p.speciesName);
+  if (p.category === 'EQUINE' || s.includes('kun')) return '🐴';
+  if (s.includes('pes')) return '🐶';
+  if (s.includes('kock')) return '🐱';
+  if (p.category === 'LIVESTOCK') {
+    if (s.includes('ovc') || s.includes('koz')) return '🐑';
+    if (s.includes('prase')) return '🐷';
+    if (s.includes('kur') || s.includes('slep')) return '🐔';
+    return '🐄';
+  }
+  if (p.category === 'EXOTIC') {
+    if (s.includes('papous') || s.includes('ptak')) return '🦜';
+    return '🦎';
+  }
+  if (p.category === 'WILDLIFE') return '🦔';
+  return '🐾';
+}
+
 export const CalendarRoutesWorkspace: React.FC<{
   api: ReturnType<typeof createApiClient>;
   clients: Client[];
@@ -220,9 +195,20 @@ export const CalendarRoutesWorkspace: React.FC<{
   const todayYmd = useMemo(() => toYmd(new Date()), []);
   const [requests, setRequests] = useState<VisitRequest[]>([]);
   const [unavailable, setUnavailable] = useState<UnavailableDate[]>([]);
-  const [route, setRoute] = useState<RouteOptimizationResult | null>(null);
+  const [businessHours, setBusinessHours] = useState<BusinessHours[]>([]);
+  const [calendars, setCalendars] = useState<CustomCalendarDef[]>([]);
   const [syncConfig, setSyncConfig] = useState<GoogleCalendarSyncConfig | null>(null);
   const [feedBasePath, setFeedBasePath] = useState<string>('');
+
+  // Auto-calculated route + interactive map state
+  const [route, setRoute] = useState<RouteOptimizationResult | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [selectedAltId, setSelectedAltId] = useState('alt_0');
+  const [routeIncludePrivate, setRouteIncludePrivate] = useState(true);
+  const [routeDateFilter, setRouteDateFilter] = useState<string>('');
+  const [extraClientIds, setExtraClientIds] = useState<string[]>([]);
+  const [excludedClientIds, setExcludedClientIds] = useState<string[]>([]);
+  const [waypoints, setWaypoints] = useState<Array<{ lat: number; lng: number }>>([]);
 
   const [subTab, setSubTab] = useState<'calendar' | 'requests' | 'route' | 'google' | 'unavailable'>(
     'calendar'
@@ -234,25 +220,27 @@ export const CalendarRoutesWorkspace: React.FC<{
     return { year: now.getFullYear(), month: now.getMonth() };
   });
 
-  const [selectedPatientFilterId, setSelectedPatientFilterId] = useState<string>('');
-  const [activeLayers, setActiveLayers] = useState<Record<CalendarLayer, boolean>>({
-    vet_work: true,
-    personal: true,
-    tasks: true,
-    team: true,
-    patient_timeline: true,
-    client_portal: true,
-    inventory_expiry: true,
-    legislation: true,
-    mailorder: true,
-    hospitalization: false,
-  });
+  const [activeLayers, setActiveLayers] = useState<Record<string, boolean>>({});
+  const [activeAnimals, setActiveAnimals] = useState<Record<string, boolean>>({});
 
-  // Event drawer state (Create or Edit)
+  // Calendar settings / create / share drawers
+  const [calCreateOpen, setCalCreateOpen] = useState(false);
+  const [newCalName, setNewCalName] = useState('');
+  const [newCalColorIdx, setNewCalColorIdx] = useState(0);
+
+  const [calSettingsTarget, setCalSettingsTarget] = useState<CustomCalendarDef | null>(null);
+  const [editCalName, setEditCalName] = useState('');
+  const [editCalColor, setEditCalColor] = useState('#6358de');
+  const [editCalBg, setEditCalBg] = useState('#efeefc');
+  const [editCalHidden, setEditCalHidden] = useState(false);
+
+  const [animalShareTarget, setAnimalShareTarget] = useState<Patient | null>(null);
+
+  // Event drawer state
   const [eventDrawerOpen, setEventDrawerOpen] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [evKind, setEvKind] = useState<CalendarEventKind>('field_visit');
-  const [evLayer, setEvLayer] = useState<CalendarLayer>('vet_work');
+  const [evLayer, setEvLayer] = useState<string>('vet_work');
   const [evTitle, setEvTitle] = useState('');
   const [evDate, setEvDate] = useState(todayYmd);
   const [evStartTime, setEvStartTime] = useState('09:00');
@@ -271,17 +259,14 @@ export const CalendarRoutesWorkspace: React.FC<{
 
   // Unavailable drawer state
   const [blockDrawerOpen, setBlockDrawerOpen] = useState(false);
+  const [blockRangeMode, setBlockRangeMode] = useState(false);
   const [blockStart, setBlockStart] = useState('');
   const [blockEnd, setBlockEnd] = useState('');
   const [blockReason, setBlockReason] = useState('');
 
-  // Route optimization options
-  const [routeIncludePrivate, setRouteIncludePrivate] = useState(true);
-  const [routeDateFilter, setRouteDateFilter] = useState<string>('');
-
-  // Google Calendar & ICS import state
+  // Google & ICS state
   const [icsImportText, setIcsImportText] = useState('');
-  const [icsImportLayer, setIcsImportLayer] = useState<CalendarLayer>('personal');
+  const [icsImportLayer, setIcsImportLayer] = useState<string>('personal');
   const [copiedFeedKey, setCopiedFeedKey] = useState<string | null>(null);
   const [syncPatientSelectId, setSyncPatientSelectId] = useState('');
 
@@ -290,15 +275,28 @@ export const CalendarRoutesWorkspace: React.FC<{
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
-    const [reqRes, unRes, syncRes] = await Promise.all([
+    const [reqRes, unRes, bhRes, calDefRes, syncRes] = await Promise.all([
       api.get<{ requests: VisitRequest[] }>('/api/v1/m02/visit-requests'),
       api.get<{ unavailable: UnavailableDate[] }>('/api/v1/m02/unavailable'),
+      api.get<{ hours: BusinessHours[] }>('/api/v1/m02/business-hours'),
+      api.get<{ calendars: CustomCalendarDef[] }>('/api/v1/m02/calendars'),
       api
         .get<{ config: GoogleCalendarSyncConfig; feedBasePath: string }>('/api/v1/m02/google-sync')
         .catch(() => null),
     ]);
     setRequests(reqRes.requests);
     setUnavailable(unRes.unavailable);
+    setBusinessHours(bhRes.hours);
+    setCalendars(calDefRes.calendars);
+    setActiveLayers((prev) => {
+      const next = { ...prev };
+      for (const c of calDefRes.calendars) {
+        if (next[c.id] === undefined) {
+          next[c.id] = !c.hidden;
+        }
+      }
+      return next;
+    });
     if (syncRes) {
       setSyncConfig(syncRes.config);
       setFeedBasePath(syncRes.feedBasePath);
@@ -309,8 +307,36 @@ export const CalendarRoutesWorkspace: React.FC<{
     void loadAll();
   }, [loadAll]);
 
+  // Auto-calculate route whenever Optimalizace trasy tab is open or route controls change
+  const computeRoute = useCallback(async () => {
+    setRouteLoading(true);
+    try {
+      const res = await api.post<RouteOptimizationResult>('/api/v1/m02/optimize-route', {
+        includePrivate: routeIncludePrivate,
+        date: routeDateFilter || undefined,
+        extraClientIds,
+        excludedClientIds,
+        waypoints,
+        departureHour: new Date().getHours(),
+      });
+      setRoute(res);
+      if (res.alternatives && res.alternatives.length > 0) {
+        setSelectedAltId(res.alternatives[0].id);
+      }
+    } finally {
+      setRouteLoading(false);
+    }
+  }, [api, excludedClientIds, extraClientIds, routeDateFilter, routeIncludePrivate, waypoints]);
+
+  useEffect(() => {
+    if (subTab === 'route') {
+      void computeRoute();
+    }
+  }, [subTab, computeRoute]);
+
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const patientMap = useMemo(() => new Map(patients.map((p) => [p.id, p])), [patients]);
+  const calendarDefMap = useMemo(() => new Map(calendars.map((c) => [c.id, c])), [calendars]);
 
   const resolveEventPatients = useCallback(
     (ev: CalendarEvent): Patient[] => {
@@ -347,16 +373,30 @@ export const CalendarRoutesWorkspace: React.FC<{
     [patientMap, patients]
   );
 
+  // Animals that currently have >= 1 event -> shown automatically in Sidebar "Kalendáře zvířat"
+  const activeAnimalCalendars = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const ev of calendar) {
+      for (const p of resolveEventPatients(ev)) {
+        counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+      }
+    }
+    return patients
+      .filter((p) => (counts.get(p.id) ?? 0) > 0)
+      .map((p) => ({ patient: p, count: counts.get(p.id) ?? 0 }));
+  }, [calendar, patients, resolveEventPatients]);
+
   const filteredEvents = useMemo(() => {
     return calendar.filter((ev) => {
-      if (!activeLayers[ev.layer]) return false;
-      if (selectedPatientFilterId) {
-        const matched = resolveEventPatients(ev);
-        if (!matched.some((p) => p.id === selectedPatientFilterId)) return false;
+      if (activeLayers[ev.layer] === false) return false;
+      const matched = resolveEventPatients(ev);
+      if (matched.length > 0) {
+        const anyEnabled = matched.some((p) => activeAnimals[p.id] !== false);
+        if (!anyEnabled) return false;
       }
       return true;
     });
-  }, [calendar, activeLayers, selectedPatientFilterId, resolveEventPatients]);
+  }, [calendar, activeLayers, activeAnimals, resolveEventPatients]);
 
   const eventsByDay = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
@@ -370,12 +410,18 @@ export const CalendarRoutesWorkspace: React.FC<{
   }, [filteredEvents]);
 
   const layerCounts = useMemo(() => {
-    const counts: Partial<Record<CalendarLayer, number>> = {};
+    const counts: Record<string, number> = {};
     for (const ev of calendar) {
       counts[ev.layer] = (counts[ev.layer] ?? 0) + 1;
     }
     return counts;
   }, [calendar]);
+
+  const getCalStyle = (layerId: string) => {
+    const def = calendarDefMap.get(layerId);
+    if (def) return { color: def.color, bg: def.bg, name: def.name };
+    return { color: '#6358de', bg: '#efeefc', name: formatCalendarLayer(layerId) };
+  };
 
   const openCreateDrawer = (prefill?: {
     date?: string;
@@ -385,7 +431,13 @@ export const CalendarRoutesWorkspace: React.FC<{
     const kind = prefill?.kind ?? 'field_visit';
     setEditingEventId(null);
     setEvKind(kind);
-    setEvLayer(kind === 'private' ? 'personal' : kind === 'task' ? 'tasks' : 'vet_work');
+    setEvLayer(
+      kind === 'private'
+        ? 'personal'
+        : kind === 'task' || kind === 'reminder'
+          ? 'tasks'
+          : 'vet_work'
+    );
     setEvTitle('');
     setEvDate(prefill?.date ?? focusDate);
     const st = prefill?.startTime ?? '09:00';
@@ -394,7 +446,7 @@ export const CalendarRoutesWorkspace: React.FC<{
     setEvEndTime(`${String(startHr).padStart(2, '0')}:${st.slice(3, 5) || '00'}`);
     setEvAllDay(false);
     setEvClientId('');
-    setEvPatientId(selectedPatientFilterId || '');
+    setEvPatientId('');
     setEvPriority('normal');
     setEvTravelMin(kind === 'field_visit' ? '20' : '');
     setEvIncludeInRoute(kind === 'private');
@@ -416,7 +468,7 @@ export const CalendarRoutesWorkspace: React.FC<{
         : ev.layer === 'tasks'
           ? 'task'
           : ev.status === 'alert'
-            ? 'alert'
+            ? 'reminder'
             : 'field_visit');
     setEvKind(kind);
     setEvLayer(ev.layer);
@@ -468,14 +520,8 @@ export const CalendarRoutesWorkspace: React.FC<{
       };
       if (editingEventId) {
         await api.patch(`/api/v1/calendar/${editingEventId}`, payload);
-        setNotice('Událost kalendáře byla aktualizována.');
       } else {
         await api.post('/api/v1/calendar', payload);
-        setNotice(
-          evKind === 'private' && evIncludeInRoute
-            ? 'Soukromá událost byla uložena a započítána pro výpočet tras.'
-            : 'Událost byla přidána do kalendáře.'
-        );
       }
       setEventDrawerOpen(false);
       await onRefreshCore();
@@ -492,10 +538,7 @@ export const CalendarRoutesWorkspace: React.FC<{
     try {
       await api.del(`/api/v1/calendar/${editingEventId}`);
       setEventDrawerOpen(false);
-      setNotice('Událost byla odstraněna z kalendáře.');
       await onRefreshCore();
-    } catch (err: any) {
-      setErrorMsg(err?.message ?? 'Smazání události selhalo.');
     } finally {
       setSaving(false);
     }
@@ -507,22 +550,59 @@ export const CalendarRoutesWorkspace: React.FC<{
     await onRefreshCore();
   };
 
-  const handleDecision = async (id: string, status: 'approved' | 'rejected') => {
-    await api.patch(`/api/v1/m02/visit-requests/${id}`, { status });
-    setNotice(
-      status === 'approved'
-        ? 'Žádost o výjezd byla potvrzena a zapsána do kalendáře.'
-        : 'Žádost byla odmítnuta.'
-    );
-    await Promise.all([loadAll(), onRefreshCore()]);
+  const handleCreateCustomCalendar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCalName.trim()) return;
+    setSaving(true);
+    try {
+      const pal = CALENDAR_COLOR_PALETTE[newCalColorIdx] ?? CALENDAR_COLOR_PALETTE[0];
+      await api.post('/api/v1/m02/calendars', {
+        name: newCalName.trim(),
+        color: pal.color,
+        bg: pal.bg,
+      });
+      setNewCalName('');
+      setCalCreateOpen(false);
+      await loadAll();
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleOptimizeRoute = async () => {
-    const res = await api.post<RouteOptimizationResult>('/api/v1/m02/optimize-route', {
-      includePrivate: routeIncludePrivate,
-      date: routeDateFilter || undefined,
-    });
-    setRoute(res);
+  const handleSaveCalendarSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!calSettingsTarget) return;
+    setSaving(true);
+    try {
+      await api.patch(`/api/v1/m02/calendars/${calSettingsTarget.id}`, {
+        name: editCalName.trim() || calSettingsTarget.name,
+        color: editCalColor,
+        bg: editCalBg,
+        hidden: editCalHidden,
+      });
+      setCalSettingsTarget(null);
+      await loadAll();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteCustomCalendar = async () => {
+    if (!calSettingsTarget || calSettingsTarget.isSystem) return;
+    setSaving(true);
+    try {
+      await api.del(`/api/v1/m02/calendars/${calSettingsTarget.id}`);
+      setCalSettingsTarget(null);
+      await loadAll();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDecision = async (id: string, status: 'approved' | 'rejected') => {
+    await api.patch(`/api/v1/m02/visit-requests/${id}`, { status });
+    setNotice(status === 'approved' ? 'Žádost byla potvrzena.' : 'Žádost byla odmítnuta.');
+    await Promise.all([loadAll(), onRefreshCore()]);
   };
 
   const handleAddUnavailable = async (e: React.FormEvent) => {
@@ -530,26 +610,51 @@ export const CalendarRoutesWorkspace: React.FC<{
     if (!blockStart) return;
     await api.post('/api/v1/m02/unavailable', {
       startDate: blockStart,
-      endDate: blockEnd || blockStart,
-      reason: blockReason || 'Dovolená / nedostupnost',
+      endDate: blockRangeMode && blockEnd ? blockEnd : blockStart,
+      reason: blockReason || 'Nedostupnost',
     });
     setBlockStart('');
     setBlockEnd('');
     setBlockReason('');
     setBlockDrawerOpen(false);
-    setNotice('Blokace nedostupnosti byla uložena.');
+    setNotice('Nedostupnost byla uložena.');
     await loadAll();
   };
 
-  const handleDownloadIcs = async (patientId?: string) => {
-    const query = patientId ? `?patientId=${encodeURIComponent(patientId)}` : '';
-    const res = await api.get<{ ics: string }>(`/api/v1/m02/calendar.ics${query}`);
+  const handleDeleteUnavailable = async (id: string) => {
+    await api.del(`/api/v1/m02/unavailable/${id}`);
+    await loadAll();
+  };
+
+  const handleSaveBusinessHours = async () => {
+    setSaving(true);
+    try {
+      const res = await api.patch<{ hours: BusinessHours[] }>('/api/v1/m02/business-hours', {
+        hours: businessHours,
+      });
+      setBusinessHours(res.hours);
+      setNotice('Obvyklá provozní doba byla uložena.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDownloadIcs = async (patientId?: string, layer?: string) => {
+    const params = new URLSearchParams();
+    if (patientId) params.set('patientId', patientId);
+    if (layer) params.set('layer', layer);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await api.get<{ ics: string }>(`/api/v1/m02/calendar.ics${qs}`);
     const blob = new Blob([res.ics], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     const pat = patientId ? patientMap.get(patientId) : undefined;
-    a.download = pat ? `vet360-${formatNorm(pat.name).replace(/\s+/g, '-')}.ics` : 'vet360-kalendar.ics';
+    a.download = pat
+      ? `vet360-${formatNorm(pat.name).replace(/\s+/g, '-')}.ics`
+      : layer
+        ? `vet360-${layer}.ics`
+        : 'vet360-kalendar.ics';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -569,9 +674,7 @@ export const CalendarRoutesWorkspace: React.FC<{
         }
       );
       setIcsImportText('');
-      setNotice(
-        `Import .ics dokončen: ${res.importedCount} nových událostí přidáno, ${res.skippedCount} duplicit přeskočeno.`
-      );
+      setNotice(`Importováno ${res.importedCount} událostí (přeskočeno ${res.skippedCount}).`);
       await onRefreshCore();
     } catch (err: any) {
       setErrorMsg(err?.message ?? 'Import .ics selhal.');
@@ -590,7 +693,7 @@ export const CalendarRoutesWorkspace: React.FC<{
       );
       setSyncConfig(res.config);
       setFeedBasePath(res.feedBasePath);
-      setNotice('Konfigurace synchronizace s Google Kalendářem byla uložena.');
+      setNotice('Nastavení synchronizace uloženo.');
     } finally {
       setSaving(false);
     }
@@ -624,26 +727,18 @@ export const CalendarRoutesWorkspace: React.FC<{
   );
 
   const rangeHeading = useMemo(() => {
-    if (viewMode === 'day') {
-      return formatDateCz(focusDate);
-    }
-    if (viewMode === 'week') {
-      const first = weekDays[0];
-      const last = weekDays[6];
-      return `${formatDateCz(first)} – ${formatDateCz(last)}`;
-    }
+    if (viewMode === 'day') return formatDateCz(focusDate);
+    if (viewMode === 'week') return `${formatDateCz(weekDays[0])} – ${formatDateCz(weekDays[6])}`;
     const d = parseYmd(focusDate);
     return `${MONTHS_CZ[d.getMonth()]} ${d.getFullYear()}`;
   }, [viewMode, focusDate, weekDays]);
 
   const pendingReqCount = requests.filter((r) => r.status === 'pending').length;
-  const selectedFilterPatient = selectedPatientFilterId
-    ? patientMap.get(selectedPatientFilterId)
-    : undefined;
 
   const apiOrigin =
     typeof window !== 'undefined'
-      ? (import.meta as any).env?.VITE_API_URL ?? `${window.location.protocol}//${window.location.hostname}:3001`
+      ? (import.meta as any).env?.VITE_API_URL ??
+        `${window.location.protocol}//${window.location.hostname}:3001`
       : 'http://localhost:3001';
 
   const copyFeedUrl = async (key: string, url: string) => {
@@ -660,13 +755,13 @@ export const CalendarRoutesWorkspace: React.FC<{
         : ev.layer === 'tasks'
           ? 'task'
           : ev.status === 'alert'
-            ? 'alert'
+            ? 'reminder'
             : 'field_visit');
 
     if (kind === 'private') {
       return (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 600, whiteSpace: 'nowrap' }}>
-          <Lock size={11} /> {compact ? 'Soukr.' : ev.includeInRoute ? 'Soukromé · Trasa' : 'Soukromé'}
+          <Lock size={11} /> {compact ? 'Soukromé' : ev.includeInRoute ? 'Soukromé · Trasa' : 'Soukromé'}
         </span>
       );
     }
@@ -674,6 +769,13 @@ export const CalendarRoutesWorkspace: React.FC<{
       return (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 600, whiteSpace: 'nowrap' }}>
           <ListTodo size={11} /> Úkol
+        </span>
+      );
+    }
+    if (kind === 'reminder' || kind === 'alert') {
+      return (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 600, whiteSpace: 'nowrap' }}>
+          <Bell size={11} /> Připomínka
         </span>
       );
     }
@@ -728,7 +830,7 @@ export const CalendarRoutesWorkspace: React.FC<{
             return (
               <div key={ymd} className="vet-gcal-allday-cell">
                 {allDayEvs.map((ev) => {
-                  const meta = LAYER_META[ev.layer] ?? LAYER_META.vet_work;
+                  const st = getCalStyle(ev.layer);
                   return (
                     <button
                       key={ev.id}
@@ -736,9 +838,9 @@ export const CalendarRoutesWorkspace: React.FC<{
                       className="vet-gcal-chip"
                       onClick={() => openEditDrawer(ev)}
                       style={{
-                        background: meta.bg,
-                        color: meta.color,
-                        borderLeft: `3px solid ${meta.border}`,
+                        background: st.bg,
+                        color: st.color,
+                        borderLeft: `3px solid ${st.color}`,
                         fontWeight: 600,
                       }}
                       title={ev.title}
@@ -772,7 +874,6 @@ export const CalendarRoutesWorkspace: React.FC<{
                   <div
                     key={hr}
                     className="vet-gcal-hour-slot"
-                    title={`Přidat událost ${formatDateCz(ymd)} v ${String(hr).padStart(2, '0')}:00`}
                     onClick={() =>
                       openCreateDrawer({ date: ymd, startTime: `${String(hr).padStart(2, '0')}:00` })
                     }
@@ -784,11 +885,12 @@ export const CalendarRoutesWorkspace: React.FC<{
                   const endMin = Math.max(startMin + 30, getHourMinutes(ev.endAt));
                   const topPx = Math.max(0, ((startMin - 7 * 60) / 60) * HOUR_HEIGHT);
                   const heightPx = Math.max(54, ((endMin - startMin) / 60) * HOUR_HEIGHT);
-                  const meta = LAYER_META[ev.layer] ?? LAYER_META.vet_work;
+                  const st = getCalStyle(ev.layer);
                   const matchedPatients = resolveEventPatients(ev);
-                  const speciesText = Array.from(new Set(matchedPatients.map((p) => p.speciesName))).join(
-                    ', '
-                  );
+                  const speciesIcons = matchedPatients.map((p) => getSpeciesIcon(p)).join('');
+                  const speciesText = Array.from(
+                    new Set(matchedPatients.map((p) => shortSpecies(p.speciesName)))
+                  ).join(', ');
                   const travelMin = ev.travelMinutesBefore ?? 0;
                   const prevEndMin =
                     idx > 0
@@ -800,7 +902,10 @@ export const CalendarRoutesWorkspace: React.FC<{
                   const freeGapMin = idx > 0 ? Math.max(0, startMin - prevEndMin) : 999;
                   const drawTravelAbove = travelMin > 0 && freeGapMin >= 15 && topPx >= 18;
                   const travelPx = drawTravelAbove
-                    ? Math.min((freeGapMin / 60) * HOUR_HEIGHT - 2, Math.max(16, (travelMin / 60) * HOUR_HEIGHT))
+                    ? Math.min(
+                        (freeGapMin / 60) * HOUR_HEIGHT - 2,
+                        Math.max(16, (travelMin / 60) * HOUR_HEIGHT)
+                      )
                     : 0;
 
                   return (
@@ -823,8 +928,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                           top: topPx,
                           height: heightPx,
                           padding: isWeek ? '4px 6px' : '6px 10px',
-                          background: meta.bg,
-                          borderLeft: `4px solid ${meta.border}`,
+                          background: matchedPatients.length > 0 ? '#f6fbf9' : st.bg,
+                          borderLeft: `4px solid ${matchedPatients.length > 0 ? '#0b996f' : st.color}`,
                           color: '#1b1b1b',
                           opacity: ev.isCompleted ? 0.65 : 1,
                         }}
@@ -836,7 +941,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                             justifyContent: 'space-between',
                             gap: 4,
                             fontSize: 10.5,
-                            color: meta.color,
+                            color: st.color,
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                           }}
@@ -881,17 +986,18 @@ export const CalendarRoutesWorkspace: React.FC<{
                           <div
                             style={{
                               fontSize: 11,
-                              color: '#374151',
+                              color: '#065f46',
+                              fontWeight: 600,
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 3,
+                              gap: 4,
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
                             }}
                             title={speciesText}
                           >
-                            <PawPrint size={10} style={{ flexShrink: 0 }} />
+                            <span>{speciesIcons}</span>
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {speciesText}
                             </span>
@@ -922,14 +1028,15 @@ export const CalendarRoutesWorkspace: React.FC<{
     );
   };
 
+  const activeAltObj = route?.alternatives?.find((a) => a.id === selectedAltId) ?? route?.alternatives?.[0];
+
   return (
     <div>
       <PageHeader
         title="Kalendáře & Trasy"
-        subtitle="Interaktivní denní, týdenní i měsíční kalendář, zvířecí karty, soukromé zastávky v trasách a Google / .ics synchronizace."
         actions={
           <>
-            <Button variant="secondary" onClick={() => handleDownloadIcs(selectedPatientFilterId || undefined)}>
+            <Button variant="secondary" onClick={() => handleDownloadIcs()}>
               <Download size={16} /> Export .ics
             </Button>
             <Button variant="secondary" onClick={() => setBlockDrawerOpen(true)}>
@@ -943,7 +1050,7 @@ export const CalendarRoutesWorkspace: React.FC<{
       />
 
       {notice && (
-        <div style={{ marginBottom: 20 }}>
+        <div style={{ marginBottom: 16 }}>
           <Card tone="mint">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontWeight: 600, color: 'var(--vet-success)' }}>{notice}</span>
@@ -958,7 +1065,7 @@ export const CalendarRoutesWorkspace: React.FC<{
       {errorMsg && (
         <div
           style={{
-            marginBottom: 20,
+            marginBottom: 16,
             padding: '12px 16px',
             borderRadius: 12,
             background: '#ffecee',
@@ -976,7 +1083,7 @@ export const CalendarRoutesWorkspace: React.FC<{
         tabs={[
           { id: 'calendar', label: 'Kalendář', count: filteredEvents.length },
           { id: 'requests', label: 'Žádosti o výjezd', count: pendingReqCount || undefined },
-          { id: 'route', label: 'Optimalizace trasy (OSRM)' },
+          { id: 'route', label: 'Optimalizace trasy' },
           { id: 'google', label: 'Google Kalendář & Sync' },
           { id: 'unavailable', label: 'Nedostupnost', count: unavailable.length },
         ]}
@@ -984,19 +1091,43 @@ export const CalendarRoutesWorkspace: React.FC<{
 
       {subTab === 'calendar' && (
         <div className="vet-gcal-shell">
-          {/* Left Google Calendar Sidebar */}
+          {/* Left Calendar Sidebar */}
           <aside className="vet-gcal-sidebar">
+            {/* Concise top 5-kind quick actions */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <Button onClick={() => openCreateDrawer({ kind: 'field_visit' })} style={{ width: '100%' }}>
-                <Plus size={16} /> Nový výjezd / událost
+                <Plus size={16} /> Nová událost
               </Button>
-              <Button
-                variant="secondary"
-                onClick={() => openCreateDrawer({ kind: 'private' })}
-                style={{ width: '100%' }}
-              >
-                <Lock size={15} /> Soukromé se zastávkou
-              </Button>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {(
+                  [
+                    { kind: 'field_visit', label: 'Výjezd' },
+                    { kind: 'clinic', label: 'Ordinace' },
+                    { kind: 'private', label: 'Soukromé' },
+                    { kind: 'task', label: 'Úkol' },
+                    { kind: 'reminder', label: 'Připomínka' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.kind}
+                    type="button"
+                    onClick={() => openCreateDrawer({ kind: item.kind })}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      border: '1px solid var(--vet-border)',
+                      background: 'var(--vet-surface-subtle)',
+                      color: 'var(--vet-text)',
+                      fontFamily: 'inherit',
+                      fontSize: 12.5,
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    + {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Mini Month Calendar */}
@@ -1065,92 +1196,186 @@ export const CalendarRoutesWorkspace: React.FC<{
               </div>
             </div>
 
-            {/* Per-animal dedicated calendar filter */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--vet-text)' }}>
-                Kalendář konkrétního zvířete
-              </div>
-              <Select
-                searchable
-                clearable
-                searchPlaceholder="Hledat zvíře nebo druh…"
-                value={selectedPatientFilterId}
-                onChange={(e) => setSelectedPatientFilterId(e.target.value)}
+            {/* Dynamic Animal Calendars — ONLY animals that have >= 1 event, right checkboxes, species icon */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 2,
+                }}
               >
-                <option value="">Všechna zvířata</option>
-                {patients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {p.speciesName}
-                  </option>
-                ))}
-              </Select>
-              {selectedFilterPatient && (
-                <div
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    background: '#efeefc',
-                    fontSize: 13,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
-                  <div>
-                    <strong>{selectedFilterPatient.name}</strong> ({selectedFilterPatient.speciesName})
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleDownloadIcs(selectedFilterPatient.id)}
-                    >
-                      <Download size={13} /> .ics zvířete
-                    </Button>
-                    {onOpenPatient && (
-                      <Button
-                        size="sm"
-                        variant="tertiary"
-                        onClick={() => onOpenPatient(selectedFilterPatient)}
-                      >
-                        <ExternalLink size={13} /> Karta
-                      </Button>
-                    )}
-                  </div>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--vet-text)' }}>
+                  Kalendáře zvířat ({activeAnimalCalendars.length})
+                </span>
+              </div>
+              {activeAnimalCalendars.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', padding: '2px 0' }}>
+                  Žádný záznam v období
                 </div>
+              ) : (
+                activeAnimalCalendars.map(({ patient, count }) => {
+                  const checked = activeAnimals[patient.id] !== false;
+                  return (
+                    <div key={patient.id} className="vet-gcal-layer-row">
+                      <span style={{ fontSize: 15, flexShrink: 0 }} title={patient.speciesName}>
+                        {getSpeciesIcon(patient)}
+                      </span>
+                      <div
+                        style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}
+                        onClick={() =>
+                          setActiveAnimals((prev) => ({ ...prev, [patient.id]: !checked }))
+                        }
+                      >
+                        <div
+                          style={{
+                            fontSize: 13.5,
+                            fontWeight: 600,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {patient.name}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--vet-text-muted)' }}>
+                          {shortSpecies(patient.speciesName)} · {count}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="vet-gcal-layer-menu-btn"
+                        aria-label={`Nastavení a sdílení kalendáře ${patient.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAnimalShareTarget(patient);
+                        }}
+                      >
+                        <MoreVertical size={14} />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setActiveAnimals((prev) => ({ ...prev, [patient.id]: !checked }))
+                        }
+                        aria-label={`Zobrazit kalendář zvířete ${patient.name}`}
+                        style={{ width: 16, height: 16 }}
+                      />
+                    </div>
+                  );
+                })
               )}
             </div>
 
-            {/* Multi-layer checkboxes */}
+            {/* Moje kalendáře — right-aligned checkboxes + settings/share (⋮) + create (+) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--vet-text)', marginBottom: 4 }}>
-                Vrstvy kalendáře
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 2,
+                }}
+              >
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--vet-text)' }}>
+                  Moje kalendáře
+                </span>
+                <button
+                  type="button"
+                  className="vet-tabs-scroll-btn"
+                  aria-label="Přidat vlastní kalendář"
+                  title="Přidat vlastní kalendář"
+                  onClick={() => setCalCreateOpen(true)}
+                >
+                  <Plus size={14} />
+                </button>
               </div>
-              {(Object.keys(LAYER_META) as CalendarLayer[]).map((layer) => {
-                const meta = LAYER_META[layer];
-                const cnt = layerCounts[layer] ?? 0;
-                return (
-                  <label key={layer} className="vet-gcal-layer-row">
-                    <input
-                      type="checkbox"
-                      checked={activeLayers[layer]}
-                      onChange={() =>
-                        setActiveLayers((prev) => ({ ...prev, [layer]: !prev[layer] }))
-                      }
-                      style={{ width: 16, height: 16 }}
-                    />
-                    <span className="vet-gcal-layer-dot" style={{ background: meta.border }} />
-                    <span style={{ flex: 1, fontSize: 13.5 }}>{meta.label}</span>
-                    {cnt > 0 && (
-                      <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>{cnt}</span>
-                    )}
-                  </label>
-                );
-              })}
+              {calendars
+                .filter((cal) => !cal.hidden)
+                .map((cal) => {
+                  const checked = activeLayers[cal.id] !== false;
+                  const cnt = layerCounts[cal.id] ?? 0;
+                  return (
+                    <div key={cal.id} className="vet-gcal-layer-row">
+                      <span className="vet-gcal-layer-dot" style={{ background: cal.color }} />
+                      <span
+                        style={{
+                          flex: 1,
+                          fontSize: 13.5,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          cursor: 'pointer',
+                        }}
+                        onClick={() =>
+                          setActiveLayers((prev) => ({ ...prev, [cal.id]: !checked }))
+                        }
+                      >
+                        {cal.name}
+                      </span>
+                      {cnt > 0 && (
+                        <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>{cnt}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="vet-gcal-layer-menu-btn"
+                        aria-label={`Nastavení a sdílení kalendáře ${cal.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCalSettingsTarget(cal);
+                          setEditCalName(cal.name);
+                          setEditCalColor(cal.color);
+                          setEditCalBg(cal.bg);
+                          setEditCalHidden(Boolean(cal.hidden));
+                        }}
+                      >
+                        <MoreVertical size={14} />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setActiveLayers((prev) => ({ ...prev, [cal.id]: !checked }))
+                        }
+                        aria-label={`Zobrazit kalendář ${cal.name}`}
+                        style={{ width: 16, height: 16 }}
+                      />
+                    </div>
+                  );
+                })}
+              {calendars.some((c) => c.hidden) && (
+                <div style={{ marginTop: 4, fontSize: 12, color: 'var(--vet-text-muted)' }}>
+                  Skryté ({calendars.filter((c) => c.hidden).length}):{' '}
+                  {calendars
+                    .filter((c) => c.hidden)
+                    .map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={async () => {
+                          await api.patch(`/api/v1/m02/calendars/${c.id}`, { hidden: false });
+                          await loadAll();
+                        }}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#6358de',
+                          cursor: 'pointer',
+                          padding: '0 4px',
+                          fontSize: 12,
+                        }}
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                </div>
+              )}
             </div>
           </aside>
 
-          {/* Main Stage */}
+          {/* Full-Height Calendar Stage */}
           <div className="vet-gcal-stage">
             <div className="vet-gcal-toolbar">
               <div className="vet-gcal-toolbar-left">
@@ -1228,9 +1453,10 @@ export const CalendarRoutesWorkspace: React.FC<{
                         </span>
                       </div>
                       {evs.slice(0, 3).map((ev) => {
-                        const meta = LAYER_META[ev.layer] ?? LAYER_META.vet_work;
+                        const st = getCalStyle(ev.layer);
                         const matched = resolveEventPatients(ev);
-                        const sp = matched[0]?.speciesName;
+                        const icon = matched.map((p) => getSpeciesIcon(p)).join('');
+                        const sp = matched[0] ? shortSpecies(matched[0].speciesName) : '';
                         return (
                           <button
                             key={ev.id}
@@ -1241,15 +1467,15 @@ export const CalendarRoutesWorkspace: React.FC<{
                               openEditDrawer(ev);
                             }}
                             style={{
-                              background: meta.bg,
+                              background: matched.length > 0 ? '#f6fbf9' : st.bg,
                               color: '#1b1b1b',
-                              borderLeft: `3px solid ${meta.border}`,
+                              borderLeft: `3px solid ${matched.length > 0 ? '#0b996f' : st.color}`,
                             }}
                             title={`${ev.title}${sp ? ` (${sp})` : ''}`}
                           >
+                            {icon ? `${icon} ` : ''}
                             {ev.allDay ? '' : `${ev.startAt.slice(11, 16)} `}
                             <strong>{ev.title}</strong>
-                            {sp ? ` · ${sp}` : ''}
                           </button>
                         );
                       })}
@@ -1282,11 +1508,11 @@ export const CalendarRoutesWorkspace: React.FC<{
             )}
 
             {viewMode === 'agenda' && (
-              <div style={{ padding: 20 }}>
+              <div className="vet-gcal-agenda-wrap">
                 <DataTable
                   rows={filteredEvents}
                   rowKey={(e) => e.id}
-                  emptyText="Pro zvolené vrstvy a filtr nejsou naplánované žádné události."
+                  emptyText="Žádné události."
                   onRowClick={openEditDrawer}
                   columns={[
                     {
@@ -1322,21 +1548,19 @@ export const CalendarRoutesWorkspace: React.FC<{
                     },
                     {
                       key: 'species',
-                      header: 'Druh / Zvíře',
+                      header: 'Pacient / Druh',
                       render: (e) => {
                         const matched = resolveEventPatients(e);
                         if (matched.length === 0) {
                           return <span style={{ color: 'var(--vet-text-subtle)' }}>—</span>;
                         }
-                        const sp = Array.from(new Set(matched.map((p) => p.speciesName))).join(', ');
-                        const cats = Array.from(
-                          new Set(matched.map((p) => CATEGORY_SHORT_LABELS[p.category]))
-                        ).join(', ');
                         return (
                           <div>
-                            <div style={{ fontWeight: 600 }}>{sp}</div>
+                            <div style={{ fontWeight: 600 }}>
+                              {matched.map((p) => `${getSpeciesIcon(p)} ${p.name}`).join(', ')}
+                            </div>
                             <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                              {cats} · {matched.map((p) => p.name).join(', ')}
+                              {Array.from(new Set(matched.map((p) => shortSpecies(p.speciesName)))).join(', ')}
                             </div>
                           </div>
                         );
@@ -1344,15 +1568,15 @@ export const CalendarRoutesWorkspace: React.FC<{
                     },
                     {
                       key: 'layer',
-                      header: 'Kalendář & Typ',
+                      header: 'Kalendář',
                       render: (e) => (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                           <Badge tone={e.isPrivate ? 'warning' : 'info'}>
-                            {formatCalendarLayer(e.layer)}
+                            {getCalStyle(e.layer).name}
                           </Badge>
                           {e.includeInRoute && (
                             <span style={{ fontSize: 12, color: '#02835c', fontWeight: 600 }}>
-                              V trase (OSRM)
+                              V trase
                             </span>
                           )}
                         </div>
@@ -1387,7 +1611,7 @@ export const CalendarRoutesWorkspace: React.FC<{
         <DataTable
           rows={requests}
           rowKey={(r) => r.id}
-          emptyText="Žádné žádosti o výjezd z klientského portálu."
+          emptyText="Žádné žádosti o výjezd."
           columns={[
             {
               key: 'prio',
@@ -1415,7 +1639,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                   <div>
                     <div style={{ fontWeight: 600 }}>
                       {clientMap.get(r.clientId)?.displayName ?? r.clientId}
-                      {pat ? ` — ${pat.name} (${pat.speciesName})` : ''}
+                      {pat ? ` — ${getSpeciesIcon(pat)} ${pat.name} (${shortSpecies(pat.speciesName)})` : ''}
                     </div>
                     <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 3 }}>
                       {applyCzechTypography(r.reason)}
@@ -1473,119 +1697,216 @@ export const CalendarRoutesWorkspace: React.FC<{
       )}
 
       {subTab === 'route' && (
-        <Card
-          title="Optimalizace trasy výjezdů včetně soukromých zastávek"
-          subtitle="Výpočet pořadí zastávek (OSRM) se zahrnutím soukromých událostí označených „V trase“ a automatickým dělením výjezdného ve společné stáji."
-          action={
-            <Button onClick={handleOptimizeRoute}>
-              <Navigation size={15} /> Spočítat optimální trasu
-            </Button>
-          }
-        >
-          <div
-            style={{
-              display: 'flex',
-              gap: 20,
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              marginBottom: 20,
-              paddingBottom: 16,
-              borderBottom: '1px solid var(--vet-border-subtle)',
-            }}
-          >
-            <Switch
-              checked={routeIncludePrivate}
-              onChange={setRouteIncludePrivate}
-              label="Započítat soukromé události označené pro trasu"
-            />
-            <div style={{ width: 220 }}>
-              <DatePicker
-                value={routeDateFilter}
-                onChange={setRouteDateFilter}
-                placeholder="Všechny dny (nebo filtr data)"
-              />
-            </div>
-            {routeDateFilter && (
-              <Button size="sm" variant="tertiary" onClick={() => setRouteDateFilter('')}>
-                Zrušit filtr data
-              </Button>
-            )}
-          </div>
-
-          {route ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <Badge tone="info">
-                  Zdroj výpočtu:{' '}
-                  {route.source === 'osrm-live'
-                    ? 'OSRM silniční síť'
-                    : 'Vzdušná vzdálenost (offline odhad)'}
-                </Badge>
-                <Badge tone="success">
-                  Celkem: {route.totalKm} km · {route.totalMinutes} min jízdy
-                </Badge>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <Card>
+            {/* Top concise toolbar + auto-calculated alternatives & traffic */}
+            <div
+              style={{
+                display: 'flex',
+                gap: 16,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 16,
+              }}
+            >
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Switch
+                  checked={routeIncludePrivate}
+                  onChange={setRouteIncludePrivate}
+                  label="Včetně soukromých zastávek"
+                />
+                <div style={{ width: 196 }}>
+                  <DatePicker
+                    value={routeDateFilter}
+                    onChange={setRouteDateFilter}
+                    placeholder="Filtrovat den…"
+                  />
+                </div>
+                {routeDateFilter && (
+                  <Button size="sm" variant="tertiary" onClick={() => setRouteDateFilter('')}>
+                    Všechny dny
+                  </Button>
+                )}
+                {waypoints.length > 0 && (
+                  <Button size="sm" variant="secondary" onClick={() => setWaypoints([])}>
+                    Vymazat průjezdní body ({waypoints.length})
+                  </Button>
+                )}
               </div>
-              <DataTable
-                rows={route.stops}
-                rowKey={(s) => s.id}
-                columns={[
-                  { key: 'ord', header: 'Pořadí', numeric: true, render: (s) => <strong>{s.order}.</strong> },
-                  {
-                    key: 'type',
-                    header: 'Typ zastávky',
-                    render: (s) =>
-                      s.stopType === 'private' ? (
-                        <Badge tone="warning">Soukromá zastávka</Badge>
-                      ) : (
-                        <Badge tone="info">Výjezd ke klientovi</Badge>
-                      ),
-                  },
-                  {
-                    key: 'lbl',
-                    header: 'Zastávka',
-                    render: (s) => (
-                      <div>
-                        <strong>{s.label}</strong>
-                        {s.scheduledTime && (
-                          <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                            Čas v kalendáři: {s.scheduledTime}
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {routeLoading && <Badge tone="neutral">Počítám trasu…</Badge>}
+                {route && (
+                  <>
+                    <Badge tone="info">
+                      {route.source === 'osrm-live' ? 'Silniční síť' : 'Offline odhad'}
+                    </Badge>
+                    <Badge tone="success">
+                      {(activeAltObj?.totalKm ?? route.totalKm)} km ·{' '}
+                      {(activeAltObj?.totalMinutes ?? route.totalMinutes)} min
+                    </Badge>
+                    {(activeAltObj?.trafficMinutes ?? route.trafficMinutes ?? 0) > 0 && (
+                      <Badge tone={route.trafficLevel === 'heavy' ? 'danger' : 'warning'}>
+                        +{activeAltObj?.trafficMinutes ?? route.trafficMinutes} min provoz
+                      </Badge>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Route alternative selector pills */}
+            {route?.alternatives && route.alternatives.length > 1 && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+                {route.alternatives.map((alt) => {
+                  const active = alt.id === (activeAltObj?.id ?? 'alt_0');
+                  return (
+                    <button
+                      key={alt.id}
+                      type="button"
+                      onClick={() => setSelectedAltId(alt.id)}
+                      style={{
+                        padding: '7px 14px',
+                        borderRadius: 12,
+                        border: `1.5px solid ${active ? '#6358de' : 'var(--vet-border)'}`,
+                        background: active ? '#efeefc' : 'var(--vet-surface)',
+                        color: active ? '#6358de' : 'var(--vet-text)',
+                        fontFamily: 'inherit',
+                        fontSize: 13.5,
+                        fontWeight: active ? 600 : 500,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {alt.label}: {alt.totalKm} km · {alt.totalMinutes} min (+{alt.trafficMinutes} min provoz)
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <RouteMap
+              homeBase={{ lat: 49.7815, lng: 14.6869 }}
+              route={route}
+              selectedAltId={selectedAltId}
+              onSelectAlternative={setSelectedAltId}
+              clients={clients}
+              patients={patients}
+              waypoints={waypoints}
+              onAddWaypoint={(pt) => setWaypoints((prev) => [...prev, pt])}
+              onMoveWaypoint={(idx, pt) =>
+                setWaypoints((prev) => prev.map((w, i) => (i === idx ? pt : w)))
+              }
+              onRemoveWaypoint={(idx) =>
+                setWaypoints((prev) => prev.filter((_, i) => i !== idx))
+              }
+              onAddClientStop={(cid) => {
+                setExcludedClientIds((prev) => prev.filter((id) => id !== cid));
+                setExtraClientIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+              }}
+              onRemoveClientStop={(cid) => {
+                setExtraClientIds((prev) => prev.filter((id) => id !== cid));
+                setExcludedClientIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+              }}
+            />
+
+            {route && route.stops.length > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <DataTable
+                  rows={route.stops}
+                  rowKey={(s) => s.id}
+                  columns={[
+                    {
+                      key: 'ord',
+                      header: 'Pořadí',
+                      numeric: true,
+                      render: (s) => <strong>{s.order}.</strong>,
+                    },
+                    {
+                      key: 'type',
+                      header: 'Typ zastávky',
+                      render: (s) =>
+                        s.stopType === 'private' ? (
+                          <Badge tone="warning">Soukromá zastávka</Badge>
+                        ) : (
+                          <Badge tone="info">Výjezd ke klientovi</Badge>
+                        ),
+                    },
+                    {
+                      key: 'lbl',
+                      header: 'Zastávka',
+                      render: (s) => {
+                        const cPats = s.clientId
+                          ? patients.filter((p) => p.clientId === s.clientId)
+                          : [];
+                        return (
+                          <div>
+                            <strong>{s.label}</strong>
+                            {cPats.length > 0 && (
+                              <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+                                {cPats.map((p) => `${getSpeciesIcon(p)} ${p.name}`).join(', ')}
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    ),
-                  },
-                  { key: 'km', header: 'Úsek (km)', numeric: true, render: (s) => `${s.distanceKmFromPrev} km` },
-                  { key: 'min', header: 'Doba jízdy', numeric: true, render: (s) => `${s.travelMinutesFromPrev} min` },
-                  {
-                    key: 'share',
-                    header: 'Podíl výjezdného',
-                    numeric: true,
-                    render: (s) =>
-                      s.stopType === 'private' ? (
-                        <span style={{ color: 'var(--vet-text-muted)' }}>— (soukromé)</span>
-                      ) : (
-                        `${Math.round(s.sharedFeeFactor * 100)} %`
-                      ),
-                  },
-                ]}
-              />
-            </div>
-          ) : (
-            <div style={{ color: 'var(--vet-text-muted)', padding: '20px 0' }}>
-              Kliknutím na <strong>Spočítat optimální trasu</strong> vypočítáte pořadí veterinárních výjezdů i označených soukromých zastávek z výchozí základny v Benešově.
-            </div>
-          )}
-        </Card>
+                        );
+                      },
+                    },
+                    {
+                      key: 'km',
+                      header: 'Úsek',
+                      numeric: true,
+                      render: (s) => `${s.distanceKmFromPrev} km`,
+                    },
+                    {
+                      key: 'min',
+                      header: 'Doba jízdy',
+                      numeric: true,
+                      render: (s) => `${s.travelMinutesFromPrev} min`,
+                    },
+                    {
+                      key: 'share',
+                      header: 'Podíl výjezdného',
+                      numeric: true,
+                      render: (s) =>
+                        s.stopType === 'private' ? (
+                          <span style={{ color: 'var(--vet-text-muted)' }}>—</span>
+                        ) : (
+                          `${Math.round(s.sharedFeeFactor * 100)} %`
+                        ),
+                    },
+                    {
+                      key: 'act',
+                      header: 'Akce',
+                      render: (s) =>
+                        s.clientId ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              setExcludedClientIds((prev) =>
+                                prev.includes(s.clientId!) ? prev : [...prev, s.clientId!]
+                              )
+                            }
+                          >
+                            Odebrat
+                          </Button>
+                        ) : (
+                          <span style={{ color: 'var(--vet-text-subtle)' }}>—</span>
+                        ),
+                    },
+                  ]}
+                />
+              </div>
+            )}
+          </Card>
+        </div>
       )}
 
       {subTab === 'google' && (
         <div style={{ display: 'grid', gap: 24, maxWidth: 920 }}>
-          <Card
-            title="Živé odběrové kanály (Webcal / Google Calendar URL)"
-            subtitle="Vložte adresu do Google Kalendáře („Přidat kalendář → Z adresy URL“), Apple Kalendáře nebo Outlooku. Každé zvíře může mít vlastní samostatný kanál."
-          >
+          <Card title="Živé odběrové kanály (Google Calendar / .ics URL)">
             {syncConfig && feedBasePath ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div
                   style={{
                     padding: 14,
@@ -1599,7 +1920,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                   }}
                 >
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontWeight: 600 }}>Kompletní kalendář praxe (všechny vrstvy)</div>
+                    <div style={{ fontWeight: 600 }}>Kompletní kalendář praxe</div>
                     <code style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', wordBreak: 'break-all' }}>
                       {`${apiOrigin}${feedBasePath}`}
                     </code>
@@ -1628,7 +1949,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                 >
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontWeight: 600 }}>
-                      Sdílený týmový kanál (soukromé události skryté jako „Obsazeno“)
+                      Sdílený týmový kanál (soukromé události jako „Obsazeno“)
                     </div>
                     <code style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', wordBreak: 'break-all' }}>
                       {`${apiOrigin}${feedBasePath}?scope=work`}
@@ -1654,20 +1975,24 @@ export const CalendarRoutesWorkspace: React.FC<{
                     gap: 10,
                   }}
                 >
-                  <div style={{ fontWeight: 600 }}>Samostatný kalendář konkrétního zvířete</div>
+                  <div style={{ fontWeight: 600 }}>Samostatný kanál konkrétního pacienta</div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <div style={{ flex: 1, minWidth: 240 }}>
+                    <div style={{ flex: 1, minWidth: 260 }}>
                       <Select
                         searchable
                         clearable
-                        searchPlaceholder="Vyberte zvíře…"
+                        searchPlaceholder="Hledat pacienta…"
                         value={syncPatientSelectId}
                         onChange={(e) => setSyncPatientSelectId(e.target.value)}
                       >
-                        <option value="">Vyberte zvíře…</option>
+                        <option value="">Vyberte pacienta…</option>
                         {patients.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} — {p.speciesName}
+                          <option
+                            key={p.id}
+                            value={p.id}
+                            data-right={shortSpecies(p.speciesName)}
+                          >
+                            {p.name} ({p.uid})
                           </option>
                         ))}
                       </Select>
@@ -1685,12 +2010,9 @@ export const CalendarRoutesWorkspace: React.FC<{
                           }
                         >
                           {copiedFeedKey === 'pet' ? <Check size={14} /> : <Copy size={14} />}
-                          {copiedFeedKey === 'pet' ? 'Zkopírováno' : 'Kopírovat Webcal zvířete'}
+                          {copiedFeedKey === 'pet' ? 'Zkopírováno' : 'Kopírovat Webcal'}
                         </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => handleDownloadIcs(syncPatientSelectId)}
-                        >
+                        <Button size="sm" onClick={() => handleDownloadIcs(syncPatientSelectId)}>
                           <Download size={14} /> Stáhnout .ics
                         </Button>
                       </>
@@ -1703,10 +2025,7 @@ export const CalendarRoutesWorkspace: React.FC<{
             )}
           </Card>
 
-          <Card
-            title="Import z Google Kalendáře / souboru .ics"
-            subtitle="Nahrajte exportovaný soubor .ics z Google Kalendáře nebo vložte jeho obsah. Duplicity se automaticky přeskočí podle UID."
-          >
+          <Card title="Import z Google Kalendáře / souboru .ics">
             <form onSubmit={handleImportIcs} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                 <label
@@ -1738,43 +2057,41 @@ export const CalendarRoutesWorkspace: React.FC<{
                 <div style={{ width: 240 }}>
                   <Select
                     value={icsImportLayer}
-                    onChange={(e) => setIcsImportLayer(e.target.value as CalendarLayer)}
+                    onChange={(e) => setIcsImportLayer(e.target.value)}
                   >
-                    <option value="personal">Importovat jako: Soukromé události</option>
-                    <option value="vet_work">Importovat jako: Pracovní výjezdy</option>
-                    <option value="tasks">Importovat jako: Úkoly a připomínky</option>
-                    <option value="team">Importovat jako: Tým</option>
+                    {calendars.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Kalendář: {c.name}
+                      </option>
+                    ))}
                   </Select>
                 </div>
               </div>
 
-              <Field label="Obsah .ics (RFC 5545)">
+              <Field label="Obsah .ics">
                 <Textarea
                   value={icsImportText}
                   onChange={(e) => setIcsImportText(e.target.value)}
-                  placeholder="BEGIN:VCALENDAR&#10;VERSION:2.0&#10;BEGIN:VEVENT&#10;..."
+                  placeholder="BEGIN:VCALENDAR..."
                 />
               </Field>
               <div>
                 <Button type="submit" disabled={saving || !icsImportText.trim()}>
-                  <Upload size={15} /> Importovat události do kalendáře
+                  <Upload size={15} /> Importovat události
                 </Button>
               </div>
             </form>
           </Card>
 
           {syncConfig && (
-            <Card
-              title="Příprava na obousměrné živé OAuth2 napojení (Google Calendar API v3)"
-              subtitle="Uložte cílový kalendář a pravidla ochrany soukromí pro budoucí automatickou synchronizaci v pozadí."
-            >
+            <Card title="Obousměrná synchronizace Google Calendar API v3">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 560 }}>
                 <Switch
                   checked={syncConfig.enabled}
                   onChange={(val) => setSyncConfig((p) => (p ? { ...p, enabled: val } : p))}
                   label="Aktivovat přípravu na automatickou synchronizaci s Google Kalendářem"
                 />
-                <Field label="ID kalendáře v Google (např. primary nebo Ordinace@group.calendar.google.com)">
+                <Field label="ID kalendáře v Google">
                   <Input
                     value={syncConfig.calendarId}
                     onChange={(e) =>
@@ -1790,8 +2107,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                     }
                   >
                     <option value="two_way">Obousměrná (Vet360 ↔ Google Calendar)</option>
-                    <option value="export_only">Pouze odesílat z Vet360 do Google</option>
-                    <option value="import_only">Pouze číst soukromé blokace z Google</option>
+                    <option value="export_only">Pouze z Vet360 do Google</option>
+                    <option value="import_only">Pouze z Google do Vet360</option>
                   </Select>
                 </Field>
                 <Switch
@@ -1801,14 +2118,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                   }
                   label="Skrýt detaily soukromých událostí v týmovém exportu („Obsazeno“)"
                 />
-                <Switch
-                  checked={syncConfig.includePatientCalendars}
-                  onChange={(val) =>
-                    setSyncConfig((p) => (p ? { ...p, includePatientCalendars: val } : p))
-                  }
-                  label="Generovat samostatné .ics / Webcal kanály i pro jednotlivá zvířata"
-                />
-                <Field label="Google OAuth Client ID (volitelné, pro produkční nasazení)">
+                <Field label="Google OAuth Client ID (volitelné)">
                   <Input
                     value={syncConfig.oauthClientId ?? ''}
                     onChange={(e) =>
@@ -1829,22 +2139,368 @@ export const CalendarRoutesWorkspace: React.FC<{
       )}
 
       {subTab === 'unavailable' && (
-        <DataTable
-          rows={unavailable}
-          rowKey={(u) => u.id}
-          emptyText="Zatím nemáte naplánované žádné blokace volna či školení."
-          columns={[
-            { key: 'from', header: 'Od data', numeric: true, render: (u) => formatDateCz(u.startDate) },
-            { key: 'to', header: 'Do data', numeric: true, render: (u) => formatDateCz(u.endDate) },
-            { key: 'reason', header: 'Důvod', render: (u) => u.reason },
-          ]}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <Card
+            title="Obvyklá provozní doba praxe"
+            subtitle="Zadaná nedostupnost konkrétního dne nebo rozsahu dat má vždy přednost před provozní dobou."
+            action={
+              <Button onClick={handleSaveBusinessHours} disabled={saving}>
+                Uložit provozní dobu
+              </Button>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {businessHours.map((bh) => (
+                <div
+                  key={bh.dayOfWeek}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '140px 140px 1fr',
+                    gap: 16,
+                    alignItems: 'center',
+                    padding: '8px 0',
+                    borderBottom: '1px solid var(--vet-border-subtle)',
+                  }}
+                >
+                  <strong>{DOW_FULL[bh.dayOfWeek]}</strong>
+                  <Switch
+                    checked={bh.isOpen}
+                    onChange={(open) =>
+                      setBusinessHours((prev) =>
+                        prev.map((row) =>
+                          row.dayOfWeek === bh.dayOfWeek ? { ...row, isOpen: open } : row
+                        )
+                      )
+                    }
+                    label={bh.isOpen ? 'Otevřeno' : 'Zavřeno'}
+                  />
+                  {bh.isOpen ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: 280 }}>
+                      <Input
+                        type="time"
+                        value={bh.startTime}
+                        onChange={(e) =>
+                          setBusinessHours((prev) =>
+                            prev.map((row) =>
+                              row.dayOfWeek === bh.dayOfWeek
+                                ? { ...row, startTime: e.target.value }
+                                : row
+                            )
+                          )
+                        }
+                      />
+                      <span>–</span>
+                      <Input
+                        type="time"
+                        value={bh.endTime}
+                        onChange={(e) =>
+                          setBusinessHours((prev) =>
+                            prev.map((row) =>
+                              row.dayOfWeek === bh.dayOfWeek
+                                ? { ...row, endTime: e.target.value }
+                                : row
+                            )
+                          )
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <span style={{ color: 'var(--vet-text-muted)', fontSize: 14 }}>Zavřeno</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card
+            title="Nedostupnost podle data nebo rozsahu"
+            action={
+              <Button onClick={() => setBlockDrawerOpen(true)}>
+                <Plus size={16} /> Přidat nedostupnost
+              </Button>
+            }
+          >
+            <DataTable
+              rows={unavailable}
+              rowKey={(u) => u.id}
+              emptyText="Žádná naplánovaná nedostupnost."
+              columns={[
+                {
+                  key: 'from',
+                  header: 'Od data',
+                  numeric: true,
+                  render: (u) => formatDateCz(u.startDate),
+                },
+                {
+                  key: 'to',
+                  header: 'Do data',
+                  numeric: true,
+                  render: (u) => formatDateCz(u.endDate),
+                },
+                { key: 'reason', header: 'Důvod', render: (u) => u.reason },
+                {
+                  key: 'del',
+                  header: 'Akce',
+                  render: (u) => (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleDeleteUnavailable(u.id)}
+                    >
+                      <Trash2 size={14} /> Odebrat
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        </div>
       )}
 
-      {/* SlideoutDrawer: Create / Edit Calendar Event (100% single-column Brevo fields) */}
+      {/* Drawer: Create Custom Calendar */}
+      <SlideoutDrawer
+        open={calCreateOpen}
+        title="Nový kalendář"
+        width={420}
+        onClose={() => setCalCreateOpen(false)}
+        footer={
+          <>
+            <Button variant="tertiary" onClick={() => setCalCreateOpen(false)}>
+              Zrušit
+            </Button>
+            <Button type="submit" form="m02-create-cal-form" disabled={saving || !newCalName.trim()}>
+              Vytvořit kalendář
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="m02-create-cal-form"
+          onSubmit={handleCreateCustomCalendar}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          <Field label="Název kalendáře" required>
+            <Input
+              value={newCalName}
+              onChange={(e) => setNewCalName(e.target.value)}
+              placeholder="Např. Chirurgie, RTG, Očkování koní"
+              required
+            />
+          </Field>
+          <Field label="Barva kalendáře">
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {CALENDAR_COLOR_PALETTE.map((pal, i) => (
+                <button
+                  key={pal.color}
+                  type="button"
+                  onClick={() => setNewCalColorIdx(i)}
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: 999,
+                    background: pal.color,
+                    border: newCalColorIdx === i ? '3px solid #1b1b1b' : '2px solid #ffffff',
+                    cursor: 'pointer',
+                  }}
+                />
+              ))}
+            </div>
+          </Field>
+        </form>
+      </SlideoutDrawer>
+
+      {/* Drawer: Calendar Settings & Share */}
+      <SlideoutDrawer
+        open={Boolean(calSettingsTarget)}
+        title={`Nastavení a sdílení: ${calSettingsTarget?.name ?? ''}`}
+        width={460}
+        onClose={() => setCalSettingsTarget(null)}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
+            <div>
+              {calSettingsTarget && !calSettingsTarget.isSystem && (
+                <Button variant="danger" onClick={handleDeleteCustomCalendar} disabled={saving}>
+                  <Trash2 size={14} /> Smazat kalendář
+                </Button>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button variant="tertiary" onClick={() => setCalSettingsTarget(null)}>
+                Zrušit
+              </Button>
+              <Button type="submit" form="m02-edit-cal-form" disabled={saving}>
+                Uložit
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        {calSettingsTarget && (
+          <form
+            id="m02-edit-cal-form"
+            onSubmit={handleSaveCalendarSettings}
+            style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+          >
+            <Field label="Název kalendáře" required>
+              <Input
+                value={editCalName}
+                onChange={(e) => setEditCalName(e.target.value)}
+                required
+              />
+            </Field>
+            <Field label="Barva">
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                {CALENDAR_COLOR_PALETTE.map((pal) => (
+                  <button
+                    key={pal.color}
+                    type="button"
+                    onClick={() => {
+                      setEditCalColor(pal.color);
+                      setEditCalBg(pal.bg);
+                    }}
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 999,
+                      background: pal.color,
+                      border: editCalColor === pal.color ? '3px solid #1b1b1b' : '2px solid #ffffff',
+                      cursor: 'pointer',
+                    }}
+                  />
+                ))}
+              </div>
+            </Field>
+            <Switch
+              checked={editCalHidden}
+              onChange={setEditCalHidden}
+              label="Skrýt kalendář z postranního seznamu"
+            />
+            {feedBasePath && (
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 12,
+                  border: '1px solid var(--vet-border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Sdílení přes Google / Webcal URL</div>
+                <code style={{ fontSize: 12, color: 'var(--vet-text-muted)', wordBreak: 'break-all' }}>
+                  {`${apiOrigin}${feedBasePath}?layer=${encodeURIComponent(calSettingsTarget.id)}`}
+                </code>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      copyFeedUrl(
+                        `cal_${calSettingsTarget.id}`,
+                        `${apiOrigin}${feedBasePath}?layer=${encodeURIComponent(calSettingsTarget.id)}`
+                      )
+                    }
+                  >
+                    <Copy size={13} />{' '}
+                    {copiedFeedKey === `cal_${calSettingsTarget.id}` ? 'Zkopírováno' : 'Kopírovat URL'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => handleDownloadIcs(undefined, calSettingsTarget.id)}
+                  >
+                    <Download size={13} /> Export .ics
+                  </Button>
+                </div>
+              </div>
+            )}
+          </form>
+        )}
+      </SlideoutDrawer>
+
+      {/* Drawer: Animal Calendar Settings & Share */}
+      <SlideoutDrawer
+        open={Boolean(animalShareTarget)}
+        title={`Kalendář pacienta: ${animalShareTarget?.name ?? ''}`}
+        width={440}
+        onClose={() => setAnimalShareTarget(null)}
+        footer={
+          <Button variant="tertiary" onClick={() => setAnimalShareTarget(null)}>
+            Zavřít
+          </Button>
+        }
+      >
+        {animalShareTarget && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ fontSize: 15 }}>
+              <strong>
+                {getSpeciesIcon(animalShareTarget)} {animalShareTarget.name}
+              </strong>{' '}
+              ({animalShareTarget.uid}) · {animalShareTarget.speciesName}
+            </div>
+            {feedBasePath && (
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 12,
+                  border: '1px solid var(--vet-border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ fontWeight: 600, fontSize: 13.5 }}>Živý odběr pro majitele / Google</div>
+                <code style={{ fontSize: 12, color: 'var(--vet-text-muted)', wordBreak: 'break-all' }}>
+                  {`${apiOrigin}${feedBasePath}?patientId=${encodeURIComponent(animalShareTarget.id)}`}
+                </code>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      copyFeedUrl(
+                        `pet_${animalShareTarget.id}`,
+                        `${apiOrigin}${feedBasePath}?patientId=${encodeURIComponent(animalShareTarget.id)}`
+                      )
+                    }
+                  >
+                    <Copy size={13} />{' '}
+                    {copiedFeedKey === `pet_${animalShareTarget.id}` ? 'Zkopírováno' : 'Kopírovat URL'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => handleDownloadIcs(animalShareTarget.id)}
+                  >
+                    <Download size={13} /> Stáhnout .ics
+                  </Button>
+                </div>
+              </div>
+            )}
+            {onOpenPatient && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const target = animalShareTarget;
+                  setAnimalShareTarget(null);
+                  onOpenPatient(target);
+                }}
+              >
+                <ExternalLink size={15} /> Otevřít profil pacienta
+              </Button>
+            )}
+          </div>
+        )}
+      </SlideoutDrawer>
+
+      {/* SlideoutDrawer: Create / Edit Calendar Event */}
       <SlideoutDrawer
         open={eventDrawerOpen}
-        title={editingEventId ? 'Upravit událost kalendáře' : 'Nová událost kalendáře'}
+        title={editingEventId ? 'Upravit událost' : 'Nová událost'}
         onClose={() => setEventDrawerOpen(false)}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 10 }}>
@@ -1872,13 +2528,14 @@ export const CalendarRoutesWorkspace: React.FC<{
           style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
         >
           <Field label="Typ události">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {(
                 [
-                  { id: 'field_visit', label: 'Výjezd do terénu', icon: <Car size={15} /> },
-                  { id: 'clinic', label: 'Ordinace / stáj', icon: <Stethoscope size={15} /> },
-                  { id: 'private', label: 'Soukromá událost', icon: <Lock size={15} /> },
-                  { id: 'task', label: 'Úkol / připomínka', icon: <ListTodo size={15} /> },
+                  { id: 'field_visit', label: 'Výjezd', icon: <Car size={15} /> },
+                  { id: 'clinic', label: 'Ordinace', icon: <Stethoscope size={15} /> },
+                  { id: 'private', label: 'Soukromé', icon: <Lock size={15} /> },
+                  { id: 'task', label: 'Úkol', icon: <ListTodo size={15} /> },
+                  { id: 'reminder', label: 'Připomínka', icon: <Bell size={15} /> },
                 ] as const
               ).map((k) => {
                 const active = evKind === k.id;
@@ -1890,17 +2547,17 @@ export const CalendarRoutesWorkspace: React.FC<{
                       setEvKind(k.id);
                       if (k.id === 'private') {
                         setEvLayer('personal');
-                      } else if (k.id === 'task') {
+                      } else if (k.id === 'task' || k.id === 'reminder') {
                         setEvLayer('tasks');
                       } else if (evLayer === 'personal' || evLayer === 'tasks') {
                         setEvLayer('vet_work');
                       }
                     }}
                     style={{
-                      display: 'flex',
+                      display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 8,
-                      padding: '10px 12px',
+                      gap: 6,
+                      padding: '8px 14px',
                       borderRadius: 12,
                       border: `1.5px solid ${active ? '#6358de' : 'var(--vet-border)'}`,
                       background: active ? '#efeefc' : 'var(--vet-surface)',
@@ -1923,22 +2580,17 @@ export const CalendarRoutesWorkspace: React.FC<{
               value={evTitle}
               onChange={(e) => setEvTitle(e.target.value)}
               placeholder={
-                evKind === 'private'
-                  ? 'Např. Servis auta / Vyzvednutí ze školy'
-                  : 'Např. Výjezd: Kolika u klisny Bety'
+                evKind === 'private' ? 'Např. Servis auta' : 'Např. Vakcinace nebo vyšetření'
               }
               required
             />
           </Field>
 
-          <Field label="Kalendář (vrstva)">
-            <Select
-              value={evLayer}
-              onChange={(e) => setEvLayer(e.target.value as CalendarLayer)}
-            >
-              {(Object.keys(LAYER_META) as CalendarLayer[]).map((l) => (
-                <option key={l} value={l}>
-                  {LAYER_META[l].label}
+          <Field label="Kalendář">
+            <Select value={evLayer} onChange={(e) => setEvLayer(e.target.value)}>
+              {calendars.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
                 </option>
               ))}
             </Select>
@@ -1973,7 +2625,7 @@ export const CalendarRoutesWorkspace: React.FC<{
 
           {evKind !== 'private' && (
             <>
-              <Field label="Klient / Stáj">
+              <Field label="Klient">
                 <Select
                   searchable
                   clearable
@@ -1983,27 +2635,27 @@ export const CalendarRoutesWorkspace: React.FC<{
                 >
                   <option value="">Bez vazby na klienta</option>
                   {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.displayName} ({c.billingAddress.city})
+                    <option key={c.id} value={c.id} data-right={c.billingAddress.city}>
+                      {c.displayName}
                     </option>
                   ))}
                 </Select>
               </Field>
 
-              <Field label="Zvíře (pacient)">
+              <Field label="Pacient">
                 <Select
                   searchable
                   clearable
-                  searchPlaceholder="Hledat zvíře nebo druh…"
+                  searchPlaceholder="Hledat pacienta nebo druh…"
                   value={evPatientId}
                   onChange={(e) => setEvPatientId(e.target.value)}
                 >
-                  <option value="">Bez konkrétního zvířete</option>
+                  <option value="">Bez konkrétního pacienta</option>
                   {patients
                     .filter((p) => !evClientId || p.clientId === evClientId)
                     .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — {p.speciesName} ({CATEGORY_SHORT_LABELS[p.category]})
+                      <option key={p.id} value={p.id} data-right={shortSpecies(p.speciesName)}>
+                        {p.name} ({p.uid})
                       </option>
                     ))}
                 </Select>
@@ -2023,7 +2675,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                       }
                     }}
                   >
-                    <ExternalLink size={14} /> Otevřít profil zvířete
+                    <ExternalLink size={14} /> Otevřít profil pacienta
                   </Button>
                 </div>
               )}
@@ -2054,7 +2706,7 @@ export const CalendarRoutesWorkspace: React.FC<{
               <Switch
                 checked={evIncludeInRoute}
                 onChange={setEvIncludeInRoute}
-                label="Započítat tuto soukromou zastávku do výpočtu tras (OSRM)"
+                label="Započítat do výpočtu tras"
               />
               <Field label="Adresa zastávky">
                 <Input
@@ -2089,14 +2741,14 @@ export const CalendarRoutesWorkspace: React.FC<{
                     </Select>
                   </Field>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <Field label="GPS Šířka (Lat)">
+                    <Field label="GPS Šířka">
                       <Input
                         value={evGpsLat}
                         onChange={(e) => setEvGpsLat(e.target.value)}
                         placeholder="49.784"
                       />
                     </Field>
-                    <Field label="GPS Délka (Lng)">
+                    <Field label="GPS Délka">
                       <Input
                         value={evGpsLng}
                         onChange={(e) => setEvGpsLng(e.target.value)}
@@ -2110,10 +2762,7 @@ export const CalendarRoutesWorkspace: React.FC<{
           )}
 
           <Field label="Priorita">
-            <Select
-              value={evPriority}
-              onChange={(e) => setEvPriority(e.target.value as any)}
-            >
+            <Select value={evPriority} onChange={(e) => setEvPriority(e.target.value as any)}>
               <option value="normal">Běžná</option>
               <option value="today">Dnes</option>
               <option value="urgent">Akutní</option>
@@ -2124,7 +2773,7 @@ export const CalendarRoutesWorkspace: React.FC<{
             <Switch
               checked={evCompleted}
               onChange={setEvCompleted}
-              label="Označit jako splněno / vyřízeno"
+              label="Označit jako splněno"
             />
           )}
 
@@ -2132,17 +2781,17 @@ export const CalendarRoutesWorkspace: React.FC<{
             <Textarea
               value={evDescription}
               onChange={(e) => setEvDescription(e.target.value)}
-              placeholder="Doplňující poznámky k výjezdu, úkolu nebo zastávce…"
+              placeholder="Doplňující poznámky…"
             />
           </Field>
         </form>
       </SlideoutDrawer>
 
-      {/* SlideoutDrawer: Block Unavailable Dates */}
+      {/* SlideoutDrawer: Block Unavailable Dates (single day or range) */}
       <SlideoutDrawer
         open={blockDrawerOpen}
-        title="Blokovat volno"
-        width={480}
+        title="Přidat nedostupnost"
+        width={460}
         onClose={() => setBlockDrawerOpen(false)}
         footer={
           <>
@@ -2160,7 +2809,12 @@ export const CalendarRoutesWorkspace: React.FC<{
           onSubmit={handleAddUnavailable}
           style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
         >
-          <Field label="Od" required>
+          <Switch
+            checked={blockRangeMode}
+            onChange={setBlockRangeMode}
+            label="Rozsah od – do více dnů"
+          />
+          <Field label={blockRangeMode ? 'Od data' : 'Datum'} required>
             <DatePicker
               value={blockStart}
               onChange={setBlockStart}
@@ -2168,13 +2822,15 @@ export const CalendarRoutesWorkspace: React.FC<{
               placeholder="Vyberte datum…"
             />
           </Field>
-          <Field label="Do">
-            <DatePicker
-              value={blockEnd}
-              onChange={setBlockEnd}
-              placeholder="Vyberte datum…"
-            />
-          </Field>
+          {blockRangeMode && (
+            <Field label="Do data">
+              <DatePicker
+                value={blockEnd}
+                onChange={setBlockEnd}
+                placeholder="Vyberte koncové datum…"
+              />
+            </Field>
+          )}
           <Field label="Důvod">
             <AutocompleteInput
               listKey="m02-block-reasons"

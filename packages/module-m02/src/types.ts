@@ -50,9 +50,22 @@ export interface OptimizedRouteStop extends RouteStopInput {
   sharedFeeFactor: number;
 }
 
+export interface RouteAlternative {
+  id: string;
+  label: string;
+  totalKm: number;
+  totalMinutes: number;
+  trafficMinutes: number;
+  geometry: Array<[number, number]>;
+}
+
 export interface RouteOptimizationResult {
   source: 'osrm-live' | 'haversine-offline';
   totalKm: number;
   totalMinutes: number;
+  trafficMinutes?: number;
+  trafficLevel?: 'low' | 'moderate' | 'heavy';
+  geometry?: Array<[number, number]>;
+  alternatives?: RouteAlternative[];
   stops: OptimizedRouteStop[];
 }

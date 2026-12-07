@@ -3,7 +3,7 @@ import type { VetModuleManifest } from '@vet360/module-sdk';
 export const M02_MANIFEST: VetModuleManifest = {
   id: 'M02',
   name: 'Kalendáře, rezervace a optimalizace tras',
-  description: '8 vrstev kalendářů, blokace volna, schvalování žádostí o výjezd a OSRM trasy.',
+  description: 'Kalendáře praxe a zvířat, blokace volna, žádosti o výjezd a plánování tras na mapě.',
   defaultEnabled: true,
   navItems: [
     {
