@@ -367,7 +367,8 @@ export const QuickCreateSheet: React.FC<{
           <form
             id="mobile-quick-patient-form"
             onSubmit={submitPatient}
-            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+            className="vet-app-surface"
+            style={{ gap: 14 }}
           >
             <Field label="Majitel / chovatel" required>
               <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} searchable>
@@ -525,7 +526,8 @@ export const QuickCreateSheet: React.FC<{
           <form
             id="mobile-quick-client-form"
             onSubmit={submitClient}
-            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+            className="vet-app-surface"
+            style={{ gap: 14 }}
           >
             <Field label="Typ klienta">
               <div className="vet-mobile-pill-scroll">

@@ -659,7 +659,8 @@ export const TodayTab: React.FC<{
         <form
           id="mobile-quick-note-form"
           onSubmit={handleSaveNote}
-          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+          className="vet-app-surface"
+          style={{ gap: 14 }}
         >
           <Field label="Klient / stáj">
             <Select

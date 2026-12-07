@@ -581,7 +581,7 @@ export const StockTab: React.FC<{
           </>
         }
       >
-        <form id="mobile-open-vial-form" onSubmit={submitOpenBatch} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <form id="mobile-open-vial-form" onSubmit={submitOpenBatch} className="vet-app-surface" style={{ gap: 14 }}>
           <Field label="Použitelnost po otevření (dnů)" required>
             <Input
               type="number"
@@ -602,7 +602,7 @@ export const StockTab: React.FC<{
         onClose={() => setDispenseBatch(null)}
         title="Výdej ze skladu"
         subtitle={dispenseBatch ? `${dispenseBatch.medicationName} · skladem ${dispenseBatch.stockQty} ${dispenseBatch.unit}` : undefined}
-        width={460}
+        width={430}
         footer={
           <>
             <Button variant="ghost" type="button" onClick={() => setDispenseBatch(null)}>
@@ -614,7 +614,7 @@ export const StockTab: React.FC<{
           </>
         }
       >
-        <form id="mobile-dispense-form" onSubmit={submitDispense} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <form id="mobile-dispense-form" onSubmit={submitDispense} className="vet-app-surface" style={{ gap: 14 }}>
           <Field label="Pacient" required>
             <Select
               value={dispensePatientId}
@@ -653,7 +653,7 @@ export const StockTab: React.FC<{
         onClose={() => setTransferBatch(null)}
         title="Převodka mezi sklady"
         subtitle={transferBatch ? `${transferBatch.medicationName} · ${transferBatch.batchNumber}` : undefined}
-        width={460}
+        width={430}
         footer={
           <>
             <Button variant="ghost" type="button" onClick={() => setTransferBatch(null)}>
@@ -665,7 +665,7 @@ export const StockTab: React.FC<{
           </>
         }
       >
-        <form id="mobile-transfer-form" onSubmit={submitTransfer} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <form id="mobile-transfer-form" onSubmit={submitTransfer} className="vet-app-surface" style={{ gap: 14 }}>
           <Field label="Cílový sklad / auto" required>
             <Select
               value={transferToLoc}
@@ -713,7 +713,7 @@ export const StockTab: React.FC<{
         onClose={() => setWriteOffBatch(null)}
         title="Odpis / likvidace"
         subtitle={writeOffBatch ? `${writeOffBatch.medicationName} · ${writeOffBatch.batchNumber}` : undefined}
-        width={460}
+        width={430}
         footer={
           <>
             <Button variant="ghost" type="button" onClick={() => setWriteOffBatch(null)}>
@@ -725,7 +725,7 @@ export const StockTab: React.FC<{
           </>
         }
       >
-        <form id="mobile-writeoff-form" onSubmit={submitWriteOff} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <form id="mobile-writeoff-form" onSubmit={submitWriteOff} className="vet-app-surface" style={{ gap: 14 }}>
           <Field label="Důvod odpisu / likvidace" required>
             <Input
               value={writeOffReason}
@@ -778,7 +778,7 @@ export const StockTab: React.FC<{
         onClose={() => setSpcBatch(null)}
         title={spcBatch ? `Příbalový leták / SPC · ${spcBatch.medicationName}` : 'SPC'}
         subtitle={spcBatch?.activeSubstance}
-        width={520}
+        width={430}
       >
         {spcLoading && <div style={{ color: 'var(--vet-text-muted)' }}>Načítám SPC z registru ÚSKVBL…</div>}
         {spcError && (
@@ -787,8 +787,8 @@ export const StockTab: React.FC<{
           </div>
         )}
         {spcData && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="vet-mobile-card" style={{ background: '#fafafa' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="vet-app-surface" style={{ gap: 6 }}>
               {spcData.registrationNumber && (
                 <div style={{ fontSize: 13.5 }}>
                   Reg. číslo: <strong>{spcData.registrationNumber}</strong>
@@ -809,8 +809,16 @@ export const StockTab: React.FC<{
                   href={spcData.spcUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="vet-mobile-chip vet-mobile-chip-active"
-                  style={{ width: 'fit-content', textDecoration: 'none', marginTop: 4 }}
+                  className="vet-mobile-chip"
+                  style={{
+                    width: 'fit-content',
+                    textDecoration: 'none',
+                    marginTop: 4,
+                    background: '#efeefc',
+                    color: '#4539c4',
+                    fontWeight: 600,
+                    boxShadow: 'none',
+                  }}
                 >
                   <ExternalLink size={14} />
                   Otevřít originální dokument ÚSKVBL

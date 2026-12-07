@@ -272,7 +272,8 @@ export const ScannerSheet: React.FC<{
             e.preventDefault();
             resolveCode(manualCode);
           }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+          className="vet-app-surface"
+          style={{ gap: 10 }}
         >
           <Field label="Ruční zadání nebo čtečka čipů">
             <div style={{ display: 'flex', gap: 8 }}>
