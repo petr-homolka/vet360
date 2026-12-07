@@ -3694,3 +3694,118 @@ input[type='checkbox']:focus-visible {
   color: var(--vet-text);
   white-space: pre-line;
 }
+
+/* ---------- Stock (M03) decluttered Brevo layout ---------- */
+.vet-stock-kpi-bar {
+  background: var(--vet-surface);
+  border: 1px solid var(--vet-border);
+  border-radius: 14px;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.vet-stock-kpi-group {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.vet-stock-kpi-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vet-stock-kpi-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: transparent;
+  border: none;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 110ms ease;
+}
+
+.vet-stock-kpi-btn:hover {
+  background: #f5f5f7;
+}
+
+.vet-stock-kpi-label {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--vet-text-muted);
+}
+
+.vet-stock-kpi-val {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--vet-text);
+}
+
+.vet-stock-kpi-divider {
+  width: 1px;
+  height: 32px;
+  background: var(--vet-border-subtle);
+}
+
+.vet-stock-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vet-catalog-row-expired {
+  border-left: 3px solid #cf1a3b;
+  padding-left: 21px;
+}
+
+.vet-stock-row-details {
+  display: grid;
+  grid-template-columns:
+    minmax(150px, 1.15fr)
+    minmax(115px, 0.9fr)
+    minmax(175px, 1.25fr)
+    minmax(155px, 1.1fr)
+    minmax(145px, auto);
+  gap: 12px 20px;
+  align-items: start;
+}
+
+.vet-stock-inline-action {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #6358de;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.vet-stock-inline-action:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 960px) {
+  .vet-stock-row-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vet-stock-kpi-divider {
+    display: none;
+  }
+}

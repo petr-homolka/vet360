@@ -13,6 +13,7 @@ export interface ParsedImportRow {
   vatRate: 0 | 12 | 21;
   supplierName?: string;
   batchNumber?: string;
+  expirationDate?: string;
   effectiveDate?: string;
   matchedItemId?: string;
   matchedItemName?: string;
@@ -417,14 +418,26 @@ function mapMatrixToRows(
     return -1;
   };
 
+  const looksLikeStock9 =
+    !looksLikeHeader && matrix[0].length >= 9 && Boolean(normalizeIsoDate(matrix[0][4]));
+
   const colCode = findCol([(h) => h === 'kod' || h === 'code' || h.includes('kód') || h.startsWith('kod')], looksLikeHeader ? -1 : 0);
   const colName = findCol(
     [(h) => h.includes('nazev') || h.includes('poloz') || h.includes('priprav') || h === 'name' || h.includes('produkt')],
     looksLikeHeader ? -1 : 1
   );
-  const colType = findCol([(h) => h.includes('skup') || h.includes('kateg') || h === 'typ' || h.includes('type')], -1);
-  const colQty = findCol([(h) => h.includes('mnoz') || h === 'ks' || h === 'qty' || h.includes('pocet')], looksLikeHeader ? -1 : 2);
-  const colUnit = findCol([(h) => h.includes('jedn') || h === 'mj' || h === 'unit'], looksLikeHeader ? -1 : 3);
+  const colType = findCol(
+    [(h) => h.includes('skup') || h.includes('kateg') || h === 'typ' || h.includes('type')],
+    looksLikeStock9 ? 2 : -1
+  );
+  const colQty = findCol(
+    [(h) => h.includes('mnoz') || h === 'ks' || h === 'qty' || h.includes('pocet')],
+    looksLikeHeader ? -1 : looksLikeStock9 ? 5 : 2
+  );
+  const colUnit = findCol(
+    [(h) => h.includes('jedn') || h === 'mj' || h === 'unit'],
+    looksLikeHeader ? -1 : looksLikeStock9 ? 6 : 3
+  );
   const colPurchase = findCol(
     [
       (h) => h.includes('nakup'),
@@ -432,15 +445,22 @@ function mapMatrixToRows(
       (h) => h.includes('cost'),
       (h) => h.includes('cena bez dph') || h === 'cena' || h.includes('cena/mj'),
     ],
-    looksLikeHeader ? -1 : 4
+    looksLikeHeader ? -1 : looksLikeStock9 ? 7 : 4
   );
   const colSale = findCol(
     [(h) => h.includes('prodej'), (h) => h.includes('sale')],
-    looksLikeHeader ? -1 : 5
+    looksLikeHeader ? -1 : looksLikeStock9 ? -1 : 5
   );
-  const colVat = findCol([(h) => h === 'dph' || h.includes('vat') || h.includes('sazba')], looksLikeHeader ? -1 : 6);
+  const colVat = findCol(
+    [(h) => h === 'dph' || h.includes('vat') || h.includes('sazba')],
+    looksLikeHeader ? -1 : looksLikeStock9 ? 8 : 6
+  );
   const colSupplier = findCol([(h) => h.includes('dodav') || h.includes('supplier')], -1);
-  const colBatch = findCol([(h) => h.includes('sarz') || h.includes('batch')], -1);
+  const colBatch = findCol([(h) => h.includes('sarz') || h.includes('batch')], looksLikeStock9 ? 3 : -1);
+  const colExp = findCol(
+    [(h) => h.includes('expir') || h === 'exp' || h.includes('pouzitel') || h.includes('spotreb')],
+    looksLikeStock9 ? 4 : -1
+  );
   const colDate = findCol([(h) => h.includes('datum') || h.includes('date')], -1);
 
   const startRow = looksLikeHeader ? 1 : 0;
@@ -471,6 +491,7 @@ function mapMatrixToRows(
     const supplierName =
       colSupplier >= 0 ? cells[colSupplier]?.trim() || undefined : undefined;
     const batchNumber = colBatch >= 0 ? cells[colBatch]?.trim() || undefined : undefined;
+    const expirationDate = colExp >= 0 ? normalizeIsoDate(cells[colExp]) : undefined;
     const effectiveDate = colDate >= 0 ? normalizeIsoDate(cells[colDate]) : undefined;
 
     out.push({
@@ -485,6 +506,7 @@ function mapMatrixToRows(
       vatRate,
       supplierName,
       batchNumber,
+      expirationDate,
       effectiveDate,
     });
   }
