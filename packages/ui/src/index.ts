@@ -6,4 +6,5 @@ export * from './RichTextSlashEditor.js';
 export * from './labels.js';
 export * from './apiClient.js';
 export * from './layouts.js';
+export * from './ProfileBlockBoard.js';
 export type { VetTheme } from './data-display.js';

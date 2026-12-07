@@ -3080,3 +3080,169 @@ input[type='checkbox']:focus-visible {
     background: #ffffff;
   }
 }
+
+/* ---------------- Customizable 2-Column Tinted Bento Board ---------------- */
+.vet-bento-canvas {
+  background: #f4f5f7;
+  border: 1px solid #e9ebef;
+  border-radius: 20px;
+  padding: 20px;
+}
+
+.vet-bento-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.vet-bento-hint {
+  font-size: 13px;
+  color: var(--vet-text-muted);
+}
+
+.vet-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.vet-bento-span-narrow {
+  grid-column: span 4;
+}
+
+.vet-bento-span-half {
+  grid-column: span 6;
+}
+
+.vet-bento-span-full {
+  grid-column: span 12;
+}
+
+@media (max-width: 960px) {
+  .vet-bento-canvas {
+    padding: 14px;
+    border-radius: 16px;
+  }
+  .vet-bento-span-narrow,
+  .vet-bento-span-half,
+  .vet-bento-span-full {
+    grid-column: span 12;
+  }
+}
+
+.vet-bento-card {
+  background: #ffffff;
+  border: 1px solid #e3e5e8;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 1px 2px rgba(27, 27, 27, 0.04), 0 4px 12px rgba(27, 27, 27, 0.03);
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+  min-width: 0;
+}
+
+.vet-bento-card:hover {
+  box-shadow: 0 2px 6px rgba(27, 27, 27, 0.05), 0 8px 20px rgba(27, 27, 27, 0.04);
+}
+
+.vet-bento-card-cream {
+  background: #fffcf5;
+  border-color: #f3e2ba;
+}
+
+.vet-bento-card-dragging {
+  border-color: #6358de;
+  outline: 2px solid rgba(99, 88, 222, 0.28);
+  box-shadow: 0 14px 36px rgba(99, 88, 222, 0.18);
+  position: relative;
+  z-index: 20;
+}
+
+.vet-bento-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--vet-border-subtle);
+}
+
+.vet-bento-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: grab;
+  user-select: none;
+  color: var(--vet-text);
+}
+
+.vet-bento-drag-handle:active {
+  cursor: grabbing;
+}
+
+.vet-bento-drag-grip {
+  color: #9ca3af;
+  flex-shrink: 0;
+  transition: color 120ms ease;
+}
+
+.vet-bento-drag-handle:hover .vet-bento-drag-grip,
+.vet-bento-card-dragging .vet-bento-drag-grip {
+  color: #6358de;
+}
+
+.vet-bento-card-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--vet-text);
+}
+
+.vet-bento-header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vet-bento-size-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid #e3e5e8;
+  background: #f8f9fb;
+}
+
+.vet-bento-size-btn {
+  height: 24px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vet-text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.vet-bento-size-btn:hover {
+  color: var(--vet-text);
+}
+
+.vet-bento-size-btn-active {
+  background: #efeefc;
+  color: #6358de;
+  font-weight: 600;
+}

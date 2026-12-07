@@ -581,8 +581,9 @@ export const PatientQrCard: React.FC<{
   patient: Patient;
   ownerName?: string;
   onPrint?: () => void;
-}> = ({ patient, ownerName, onPrint }) => (
-  <Card tone="mint">
+  frameless?: boolean;
+}> = ({ patient, ownerName, onPrint, frameless = false }) => {
+  const inner = (
     <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
       <QrCodeSvg value={patient.qrPayloadUrl} size={116} />
       <div style={{ flex: 1, minWidth: 200 }}>
@@ -630,5 +631,22 @@ export const PatientQrCard: React.FC<{
         )}
       </div>
     </div>
-  </Card>
-);
+  );
+
+  if (frameless) {
+    return (
+      <div
+        style={{
+          background: 'var(--vet-sidebar-bg)',
+          borderRadius: 12,
+          padding: 14,
+          border: '1px solid #d7f5ce',
+        }}
+      >
+        {inner}
+      </div>
+    );
+  }
+
+  return <Card tone="mint">{inner}</Card>;
+};
