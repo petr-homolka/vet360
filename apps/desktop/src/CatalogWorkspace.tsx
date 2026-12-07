@@ -1101,9 +1101,11 @@ export const CatalogWorkspace: React.FC<{
                 header: 'Stav registrace',
                 render: (r) =>
                   r.cancelledInfo ? (
-                    <Badge tone="danger">{r.cancelledInfo}</Badge>
+                    <span title={r.cancelledInfo}>
+                      <Badge tone="danger">Neaktivní</Badge>
+                    </span>
                   ) : (
-                    <Badge tone="success">Aktivní v ÚSKVBL</Badge>
+                    <Badge tone="success">Aktivní</Badge>
                   ),
               },
               {
@@ -1987,11 +1989,18 @@ export const CatalogWorkspace: React.FC<{
                     Reg. č.: {spcDetail.registrationNumber ?? '—'}
                     {spcDetail.holderName ? ` · Držitel: ${spcDetail.holderName}` : ''}
                   </div>
+                  {spcDetail.cancelledInfo && (
+                    <div style={{ fontSize: 12.5, color: '#b51d37', marginTop: 2 }}>
+                      {spcDetail.cancelledInfo}
+                    </div>
+                  )}
                 </div>
                 {spcDetail.cancelledInfo ? (
-                  <Badge tone="danger">{spcDetail.cancelledInfo}</Badge>
+                  <span title={spcDetail.cancelledInfo}>
+                    <Badge tone="danger">Neaktivní</Badge>
+                  </span>
                 ) : (
-                  <Badge tone="success">Aktivní registrace ÚSKVBL</Badge>
+                  <Badge tone="success">Aktivní</Badge>
                 )}
               </div>
 
