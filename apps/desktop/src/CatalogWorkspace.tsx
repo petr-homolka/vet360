@@ -759,179 +759,185 @@ export const CatalogWorkspace: React.FC<{
             searchPlaceholder="Hledat kód, název, účinnou látku nebo dodavatele…"
           />
 
-          <DataTable
-            rows={sectionItems}
-            rowKey={(i) => i.id}
-            emptyText="V této kategorii zatím nejsou žádné položky. Přidejte novou položku nebo naimportujte ceník."
-            columns={[
-              {
-                key: 'code',
-                header: 'Kód',
-                render: (i) => <span className="tabular-nums" style={{ fontWeight: 500 }}>{i.code}</span>,
-              },
-              {
-                key: 'name',
-                header: 'Položka',
-                render: (i) => (
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{i.name}</div>
-                    {(activeTab === 'procedures' || i.activeSubstance || i.supplierName) && (
-                      <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                        {[
-                          activeTab === 'procedures' ? formatCatalogItemType(i.itemType) : undefined,
-                          i.activeSubstance,
-                          i.supplierName ? `Dodavatel: ${i.supplierName}` : undefined,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
+          <div className="vet-catalog-list">
+            {sectionItems.length === 0 ? (
+              <div className="vet-catalog-empty">
+                V této kategorii zatím nejsou žádné položky. Přidejte novou položku nebo naimportujte ceník.
+              </div>
+            ) : (
+              sectionItems.map((i) => {
+                const pNet = i.effectivePurchasePriceNet ?? i.purchasePriceNet;
+                const showAvg =
+                  pNet !== undefined &&
+                  i.weightedAvgPurchaseNet !== undefined &&
+                  Math.abs(i.weightedAvgPurchaseNet - pNet) > 0.01;
+                const sNet = i.effectiveSalePriceNet ?? i.unitPriceNet;
+                const gross = roundMoney(sNet * (1 + i.vatRate / 100));
+                const m = computeMarginMetrics(sNet, pNet);
+                const marginTone = m
+                  ? m.marginPct >= 25
+                    ? 'success'
+                    : m.marginPct >= 0
+                      ? 'warning'
+                      : 'danger'
+                  : 'neutral';
+                const codeSubline = [
+                  activeTab === 'procedures' ? formatCatalogItemType(i.itemType) : undefined,
+                  i.activeSubstance,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+
+                return (
+                  <div key={i.id} className="vet-catalog-row">
+                    <div className="vet-catalog-row-top">
+                      <div className="vet-catalog-row-title-group">
+                        <span className="vet-catalog-row-name">{i.name}</span>
+                        {i.supplierName && (
+                          <span className="vet-catalog-row-supplier">
+                            · Dodavatel: <strong>{i.supplierName}</strong>
+                          </span>
+                        )}
                       </div>
-                    )}
+
+                      <div className="vet-catalog-row-actions">
+                        {confirmDeleteId === i.id ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => void handleDeleteItem(i)}
+                            >
+                              Smazat
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="tertiary"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Zrušit
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="vet-rt-tool-btn"
+                              title={`Historie nákupních a prodejních cen (${i.priceHistoryCount ?? 0})`}
+                              aria-label={`Historie cen ${i.name}`}
+                              onClick={() => void openPriceHistoryDrawer(i)}
+                              style={{
+                                width: 'auto',
+                                padding: '0 8px',
+                                gap: 4,
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                              }}
+                            >
+                              <History size={14} />
+                              <span className="tabular-nums">{i.priceHistoryCount ?? 0}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="vet-rt-tool-btn"
+                              title={`Upravit ${i.name}`}
+                              aria-label={`Upravit ${i.name}`}
+                              onClick={() => openEditDrawer(i)}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="vet-rt-tool-btn"
+                              title={`Smazat ${i.name}`}
+                              aria-label={`Smazat ${i.name}`}
+                              onClick={() => setConfirmDeleteId(i.id)}
+                              style={{ color: '#cf1a3b' }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="vet-catalog-row-details">
+                      <div>
+                        <div className="vet-catalog-field-label">Kód</div>
+                        <div className="vet-catalog-field-value">
+                          <span className="tabular-nums" style={{ fontWeight: 500 }}>
+                            {i.code}
+                          </span>
+                        </div>
+                        {codeSubline && (
+                          <div className="vet-catalog-field-sub">{codeSubline}</div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="vet-catalog-field-label">MJ</div>
+                        <div className="vet-catalog-field-value">{i.unit}</div>
+                      </div>
+
+                      <div>
+                        <div className="vet-catalog-field-label">Nákup bez DPH</div>
+                        <div className="vet-catalog-field-value">
+                          {pNet === undefined ? (
+                            <span style={{ color: 'var(--vet-text-muted)' }}>—</span>
+                          ) : (
+                            <span className="tabular-nums" style={{ fontWeight: 600 }}>
+                              {formatCzk(pNet)}
+                            </span>
+                          )}
+                        </div>
+                        {showAvg && (
+                          <div className="vet-catalog-field-sub">
+                            Ø váž.: {formatCzk(i.weightedAvgPurchaseNet!)}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="vet-catalog-field-label">Prodej bez DPH</div>
+                        <div className="vet-catalog-field-value">
+                          <span className="tabular-nums" style={{ fontWeight: 600 }}>
+                            {formatCzk(sNet)}
+                          </span>
+                        </div>
+                        {i.pricingMode === 'markup_pct' && i.marginPct !== undefined && (
+                          <div className="vet-catalog-field-sub" style={{ color: '#6358de' }}>
+                            Přirážka +{i.marginPct} %
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="vet-catalog-field-label">Prodej s DPH</div>
+                        <div className="vet-catalog-field-value">
+                          <span className="tabular-nums">{formatCzk(gross)}</span>
+                        </div>
+                        <div className="vet-catalog-field-sub">DPH {i.vatRate} %</div>
+                      </div>
+
+                      <div className="vet-catalog-field-right">
+                        <div className="vet-catalog-field-label">Marže / zisk</div>
+                        <div className="vet-catalog-field-value">
+                          {m ? (
+                            <Badge tone={marginTone}>
+                              {m.profitNet >= 0 ? '+' : ''}
+                              {formatCzk(m.profitNet)} ({m.marginPct} %)
+                            </Badge>
+                          ) : (
+                            <span style={{ color: 'var(--vet-text-muted)' }}>—</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                ),
-              },
-              { key: 'unit', header: 'MJ', render: (i) => i.unit },
-              {
-                key: 'purchase',
-                header: 'Nákup bez DPH',
-                numeric: true,
-                render: (i) => {
-                  const pNet = i.effectivePurchasePriceNet ?? i.purchasePriceNet;
-                  if (pNet === undefined) return <span style={{ color: 'var(--vet-text-muted)' }}>—</span>;
-                  const showAvg =
-                    i.weightedAvgPurchaseNet !== undefined &&
-                    Math.abs(i.weightedAvgPurchaseNet - pNet) > 0.01;
-                  return (
-                    <div>
-                      <div className="tabular-nums" style={{ fontWeight: 600 }}>
-                        {formatCzk(pNet)}
-                      </div>
-                      {showAvg && (
-                        <div style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
-                          Ø váž.: {formatCzk(i.weightedAvgPurchaseNet!)}
-                        </div>
-                      )}
-                    </div>
-                  );
-                },
-              },
-              {
-                key: 'saleNet',
-                header: 'Prodej bez DPH',
-                numeric: true,
-                render: (i) => {
-                  const sNet = i.effectiveSalePriceNet ?? i.unitPriceNet;
-                  return (
-                    <div>
-                      <div className="tabular-nums" style={{ fontWeight: 600 }}>
-                        {formatCzk(sNet)}
-                      </div>
-                      {i.pricingMode === 'markup_pct' && i.marginPct !== undefined && (
-                        <div style={{ fontSize: 12, color: '#6358de' }}>
-                          Přirážka +{i.marginPct} %
-                        </div>
-                      )}
-                    </div>
-                  );
-                },
-              },
-              {
-                key: 'saleGross',
-                header: 'Prodej s DPH',
-                numeric: true,
-                render: (i) => {
-                  const sNet = i.effectiveSalePriceNet ?? i.unitPriceNet;
-                  const gross = roundMoney(sNet * (1 + i.vatRate / 100));
-                  return (
-                    <div>
-                      <div className="tabular-nums">{formatCzk(gross)}</div>
-                      <div style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
-                        DPH {i.vatRate} %
-                      </div>
-                    </div>
-                  );
-                },
-              },
-              {
-                key: 'margin',
-                header: 'Marže / zisk',
-                render: (i) => {
-                  const pNet = i.effectivePurchasePriceNet ?? i.purchasePriceNet;
-                  const sNet = i.effectiveSalePriceNet ?? i.unitPriceNet;
-                  const m = computeMarginMetrics(sNet, pNet);
-                  if (!m) return <span style={{ color: 'var(--vet-text-muted)' }}>—</span>;
-                  const tone = m.marginPct >= 25 ? 'success' : m.marginPct >= 0 ? 'warning' : 'danger';
-                  return (
-                    <Badge tone={tone}>
-                      {m.profitNet >= 0 ? '+' : ''}
-                      {formatCzk(m.profitNet)} ({m.marginPct} %)
-                    </Badge>
-                  );
-                },
-              },
-              {
-                key: 'actions',
-                header: 'Akce',
-                render: (i) =>
-                  confirmDeleteId === i.id ? (
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => void handleDeleteItem(i)}
-                      >
-                        Smazat
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="tertiary"
-                        onClick={() => setConfirmDeleteId(null)}
-                      >
-                        Zrušit
-                      </Button>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <button
-                        type="button"
-                        className="vet-rt-tool-btn"
-                        title={`Historie nákupních a prodejních cen (${i.priceHistoryCount ?? 0})`}
-                        aria-label={`Historie cen ${i.name}`}
-                        onClick={() => void openPriceHistoryDrawer(i)}
-                        style={{
-                          width: 'auto',
-                          padding: '0 8px',
-                          gap: 4,
-                          fontSize: 12.5,
-                          fontWeight: 600,
-                        }}
-                      >
-                        <History size={14} />
-                        <span className="tabular-nums">{i.priceHistoryCount ?? 0}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="vet-rt-tool-btn"
-                        title={`Upravit ${i.name}`}
-                        aria-label={`Upravit ${i.name}`}
-                        onClick={() => openEditDrawer(i)}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="vet-rt-tool-btn"
-                        title={`Smazat ${i.name}`}
-                        aria-label={`Smazat ${i.name}`}
-                        onClick={() => setConfirmDeleteId(i.id)}
-                        style={{ color: '#cf1a3b' }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ),
-              },
-            ]}
-          />
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 
