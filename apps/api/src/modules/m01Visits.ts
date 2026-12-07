@@ -443,4 +443,130 @@ export function registerM01Module(
 
     sendJson(ctx.res, 200, { overdue });
   });
+
+  // Patient photos (field & clinical photo documentation)
+  router.add('GET', '/api/v1/m01/patients/:patientId/photos', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const pat = ctx.db
+      .prepare('SELECT id, client_id FROM patients WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.patientId, s.practiceId) as { id: string; client_id: string } | undefined;
+    if (!pat) {
+      return sendJson(ctx.res, 404, { error: 'Pacient nebyl v této praxi nalezen.' });
+    }
+    if (s.role === 'client_portal' && pat.client_id !== s.clientId) {
+      return sendJson(ctx.res, 403, { error: 'Přístup k fotografiím cizího pacienta není povolen.' });
+    }
+
+    const rows = ctx.db
+      .prepare(
+        `SELECT id, practice_id, patient_id, visit_id, caption, data_url, taken_at
+         FROM patient_photos
+         WHERE practice_id = ? AND patient_id = ?
+         ORDER BY taken_at DESC`
+      )
+      .all(s.practiceId, pat.id) as Array<Record<string, unknown>>;
+
+    sendJson(ctx.res, 200, {
+      photos: rows.map((r) => ({
+        id: String(r.id),
+        practiceId: String(r.practice_id),
+        patientId: String(r.patient_id),
+        visitId: r.visit_id ? String(r.visit_id) : undefined,
+        caption: String(r.caption),
+        dataUrl: String(r.data_url),
+        takenAt: String(r.taken_at),
+      })),
+    });
+  });
+
+  router.add('POST', '/api/v1/m01/patients/:patientId/photos', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const pat = ctx.db
+      .prepare('SELECT id, uid FROM patients WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.patientId, s.practiceId) as { id: string; uid: string } | undefined;
+    if (!pat) {
+      return sendJson(ctx.res, 404, { error: 'Pacient nebyl v této praxi nalezen.' });
+    }
+
+    const b = (ctx.body ?? {}) as {
+      caption?: string;
+      dataUrl?: string;
+      visitId?: string;
+      takenAt?: string;
+    };
+    if (
+      typeof b.dataUrl !== 'string' ||
+      !b.dataUrl.startsWith('data:image/') ||
+      b.dataUrl.length > 4_500_000
+    ) {
+      return sendJson(ctx.res, 400, {
+        error: 'Neplatný obrázek (očekává se data:image/... do 4,5 MB).',
+      });
+    }
+
+    const id = `pho_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const caption = (b.caption ?? '').trim() || 'Terénní fotografie';
+    const takenAt = b.takenAt?.trim() || new Date().toISOString();
+    const visitId = b.visitId?.trim() || null;
+
+    ctx.db
+      .prepare(
+        `INSERT INTO patient_photos (id, practice_id, patient_id, visit_id, caption, data_url, taken_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, s.practiceId, pat.id, visitId, caption, b.dataUrl, takenAt);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'patient_photo',
+      entityId: id,
+      action: 'ADD_PATIENT_PHOTO',
+      summary: `Přidána fotografie k pacientovi ${pat.uid}: ${caption}.`,
+    });
+
+    sendJson(ctx.res, 201, {
+      photo: {
+        id,
+        practiceId: s.practiceId,
+        patientId: pat.id,
+        visitId: visitId ?? undefined,
+        caption,
+        dataUrl: b.dataUrl,
+        takenAt,
+      },
+    });
+  });
+
+  router.add('DELETE', '/api/v1/m01/photos/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const row = ctx.db
+      .prepare('SELECT id, patient_id, caption FROM patient_photos WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as
+      | { id: string; patient_id: string; caption: string }
+      | undefined;
+    if (!row) {
+      return sendJson(ctx.res, 404, { error: 'Fotografie nebyla nalezena.' });
+    }
+
+    ctx.db
+      .prepare('DELETE FROM patient_photos WHERE id = ? AND practice_id = ?')
+      .run(row.id, s.practiceId);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'patient_photo',
+      entityId: row.id,
+      action: 'DELETE_PATIENT_PHOTO',
+      summary: `Smazána fotografie (${row.caption}).`,
+    });
+
+    sendJson(ctx.res, 200, { ok: true });
+  });
 }

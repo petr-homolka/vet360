@@ -4,6 +4,7 @@ import {
   BookOpen,
   ExternalLink,
   FlaskConical,
+  ScanLine,
   Search,
   Syringe,
   Trash2,
@@ -31,6 +32,9 @@ export const StockTab: React.FC<{
   locations: Location[];
   patients: Patient[];
   prefillDispensePatientId?: string;
+  externalSearch?: string;
+  onClearExternalSearch?: () => void;
+  onOpenScanner: () => void;
   onOpenBatch: (batchId: string, openedAt: string, openedShelfLifeDays: number) => Promise<void>;
   onDispenseBatch: (input: {
     batchId: string;
@@ -55,6 +59,9 @@ export const StockTab: React.FC<{
   locations,
   patients,
   prefillDispensePatientId,
+  externalSearch,
+  onClearExternalSearch,
+  onOpenScanner,
   onOpenBatch,
   onDispenseBatch,
   onTransferBatch,
@@ -101,6 +108,14 @@ export const StockTab: React.FC<{
       setDispensePatientId(prefillDispensePatientId);
     }
   }, [prefillDispensePatientId]);
+
+  useEffect(() => {
+    if (externalSearch) {
+      setLocFilter('ALL');
+      setSearch(externalSearch);
+      onClearExternalSearch?.();
+    }
+  }, [externalSearch, onClearExternalSearch]);
 
   const toggleViewMode = (mode: 'normal' | 'detailed') => {
     setViewMode(mode);
@@ -233,23 +248,35 @@ export const StockTab: React.FC<{
           <h1 className="vet-app-large-title">Auto & sklad</h1>
         </div>
 
-        <div className="vet-app-segmented" style={{ flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <button
             type="button"
-            className={`vet-app-segmented-btn ${viewMode === 'normal' ? 'vet-app-segmented-btn-active' : ''}`}
-            style={{ minHeight: 30, padding: '4px 9px', fontSize: 12.5 }}
-            onClick={() => toggleViewMode('normal')}
+            className="vet-app-icon-btn"
+            style={{ width: 38, height: 38 }}
+            aria-label="Naskenovat šarži"
+            title="Naskenovat šarži"
+            onClick={onOpenScanner}
           >
-            Normální
+            <ScanLine size={17} strokeWidth={2} />
           </button>
-          <button
-            type="button"
-            className={`vet-app-segmented-btn ${viewMode === 'detailed' ? 'vet-app-segmented-btn-active' : ''}`}
-            style={{ minHeight: 30, padding: '4px 9px', fontSize: 12.5 }}
-            onClick={() => toggleViewMode('detailed')}
-          >
-            Podrobné
-          </button>
+          <div className="vet-app-segmented" style={{ flexShrink: 0 }}>
+            <button
+              type="button"
+              className={`vet-app-segmented-btn ${viewMode === 'normal' ? 'vet-app-segmented-btn-active' : ''}`}
+              style={{ minHeight: 30, padding: '4px 9px', fontSize: 12.5 }}
+              onClick={() => toggleViewMode('normal')}
+            >
+              Normální
+            </button>
+            <button
+              type="button"
+              className={`vet-app-segmented-btn ${viewMode === 'detailed' ? 'vet-app-segmented-btn-active' : ''}`}
+              style={{ minHeight: 30, padding: '4px 9px', fontSize: 12.5 }}
+              onClick={() => toggleViewMode('detailed')}
+            >
+              Podrobné
+            </button>
+          </div>
         </div>
       </div>
 
