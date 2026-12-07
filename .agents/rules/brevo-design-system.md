@@ -51,9 +51,10 @@ Při vytváření jakékoli nové obrazovky, modulu, formuláře, tabulky nebo k
    - Tělo navigace (`.vet-brevo-settings-nav-body`): `padding: 0 32px 120px 32px`; skupiny `.vet-brevo-settings-group` mají `margin-top: 20px` (první `0`), štítek skupiny `margin-bottom: 8px`.
    - Položky menu (`.vet-brevo-settings-item`): výška `32px`, `padding: 4px 8px`, `margin-bottom: 4px`, `border-radius: 8px`, aktivní `#efeefc` / `#6358de` / `font-weight: 600`.
 
-2. **Plnostránkový 3sloupcový profil entity (`PatientProfilePage`, `ClientProfilePage`)**:
-   - Mřížka `.vet-profile-grid`: `256px minmax(0, 1fr) 250px`, `gap: 20px` (pod `1120px` čisté přeskupení do 2 sloupců).
-   - Součástí je hlavička s iniciálami, `UnderlineTabs`, vertikální rychlé akce, sbalitelné atributy vlevo, KPI souhrn + chronologická historie uprostřed a asociace vpravo.
+2. **Plnostránkový profil entity a čtvrtinový Bento přehled (`PatientProfilePage`, `ClientProfilePage`)**:
+   - **Nikde nepoužívej kulaté avatary s iniciálami u lidí** (žádné `.vet-profile-avatar` kroužky v hlavičkách klientů či uživatelů). Pouze u **Pacienta (zvířete)** lze v hlavičce či na kartě zobrazit jednobarevnou čárovou ikonu druhu zvířete (`SpeciesIcon` / `.vet-species-icon-badge`).
+   - Záložka `Přehled` používá 4sloupcovou čtvrtinovou Bento mřížku (`ProfileBlockBoard`: šířky bloků `1/4`, `2/4`, `3/4`, `4/4` na jemně tónovaném plátně `#f4f5f7` s bílými kartami `#ffffff`) s plynulým plovoucím přetahováním bloků a volitelnými KPI kartami přidávanými přes `+ Přidat kartu`.
+   - Součástí hlavičky profilu je název entity, stavové pilulky, `UnderlineTabs` a rychlé akce vpravo; pod přehledem nebo v samostatných záložkách jsou detailní seznamy, faktury, historie a poznámky.
 
 3. **Tabulky (`DataTable`) a přepínač `Karty | Seznam` (`BrevoKanbanBoard`)**:
    - Hlavička `th` výška `64px`, řádky `td` výška `56px`, horizontální `padding: 0 24px`.

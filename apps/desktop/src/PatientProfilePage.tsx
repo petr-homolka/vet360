@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   BellRing,
   FileText,
-  PawPrint,
   Pencil,
   Plus,
   Printer,
@@ -37,6 +36,7 @@ import {
   ProfileBlockBoard,
   RichTextSlashEditor,
   Select,
+  SpeciesIcon,
   UnderlineTabs,
   type ProfileBlockDef,
 } from '@vet360/ui';
@@ -486,8 +486,8 @@ export const PatientProfilePage: React.FC<{
           >
             <ArrowLeft size={20} />
           </button>
-          <div className="vet-profile-avatar">
-            <PawPrint size={19} />
+          <div className="vet-species-icon-badge" title={patient.speciesName}>
+            <SpeciesIcon patient={patient} size={22} />
           </div>
           <div style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>
@@ -619,13 +619,26 @@ export const PatientProfilePage: React.FC<{
         </div>
       )}
 
-      {/* TAB 1: Overview — Customizable 2-Column Tinted Bento Board */}
+      {/* TAB 1: Overview — Customizable 4-Column Quarter Bento Board */}
       {activeTab === 'overview' && (() => {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const activeOpenVisits = visits.filter((v) => v.status === 'open');
+        const hasHighAlert = patient.clinicalAlerts.some((a) => a.severity === 'high');
+        const hasAlert = patient.clinicalAlerts.length > 0;
+        const nextScheduledEvent = [...patientEvents]
+          .filter((e) => e.status !== 'cancelled' && e.startAt.slice(0, 10) >= todayIso)
+          .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
+        const nextRxReview = visits
+          .flatMap((v) => v.prescriptions ?? [])
+          .filter((rx) => rx.nextReviewDate && rx.nextReviewDate.slice(0, 10) >= todayIso)
+          .sort((a, b) => (a.nextReviewDate ?? '').localeCompare(b.nextReviewDate ?? ''))[0];
+
         const patientOverviewBlocks: ProfileBlockDef[] = [
           {
             id: 'clinical_kpi',
             title: 'Klinický přehled',
-            defaultWidth: 'full',
+            defaultWidth: 'q4',
+            removable: false,
             content: (
               <div className="vet-kpi-strip">
                 <div className="vet-kpi-cell">
@@ -650,9 +663,105 @@ export const PatientProfilePage: React.FC<{
             ),
           },
           {
+            id: 'kpi_status',
+            title: 'Klinický stav',
+            badge: 'KPI',
+            description: 'Aktuální zdravotní režim, probíhající léčba a upozornění.',
+            defaultWidth: 'q1',
+            defaultHidden: true,
+            removable: true,
+            content: (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                  <Badge
+                    tone={
+                      activeOpenVisits.length > 0 || hasHighAlert
+                        ? 'warning'
+                        : hasAlert
+                          ? 'warning'
+                          : 'success'
+                    }
+                  >
+                    {activeOpenVisits.length > 0
+                      ? 'V léčbě'
+                      : hasAlert
+                        ? `Upozornění (${patient.clinicalAlerts.length})`
+                        : 'Zdravý'}
+                  </Badge>
+                </div>
+                <div className="vet-bento-kpi-value">
+                  {activeOpenVisits.length > 0
+                    ? `${activeOpenVisits.length} otevř.`
+                    : patient.clinicalAlerts.length > 0
+                      ? `${patient.clinicalAlerts.length} rizika`
+                      : 'Bez obtíží'}
+                </div>
+                <div className="vet-bento-kpi-sub">
+                  {visits[0]?.diagnosisText
+                    ? applyCzechTypography(visits[0].diagnosisText)
+                    : 'Zatím bez zaznamenané diagnózy.'}
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'kpi_next_check',
+            title: 'Nejbližší kontrola',
+            badge: 'KPI',
+            description: 'Plánovaná kontrola v kalendáři nebo revize léčby.',
+            defaultWidth: 'q1',
+            defaultHidden: true,
+            removable: true,
+            content: (
+              <div>
+                <div className="vet-bento-kpi-value tabular-nums">
+                  {nextScheduledEvent
+                    ? formatDateCz(nextScheduledEvent.startAt)
+                    : nextRxReview?.nextReviewDate
+                      ? formatDateCz(nextRxReview.nextReviewDate)
+                      : 'Neplánováno'}
+                </div>
+                <div className="vet-bento-kpi-sub">
+                  {nextScheduledEvent
+                    ? applyCzechTypography(nextScheduledEvent.title)
+                    : nextRxReview
+                      ? `Kontrola medikace: ${nextRxReview.medicineName}`
+                      : 'Žádný nadcházející termín'}
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'kpi_withdrawals',
+            title: 'Ochranné lhůty',
+            badge: 'KPI',
+            description: 'Režim potravinového zvířete a předepsaná léčba.',
+            defaultWidth: 'q1',
+            defaultHidden: true,
+            removable: true,
+            content: (
+              <div>
+                <div className="vet-bento-kpi-value tabular-nums">
+                  {!patient.isFoodProducing
+                    ? 'Nepotravinový'
+                    : prescriptionCount > 0
+                      ? `${prescriptionCount} léčiv`
+                      : 'Bez léčiv'}
+                </div>
+                <div className="vet-bento-kpi-sub">
+                  {!patient.isFoodProducing
+                    ? 'Ochranné lhůty se u tohoto druhu neevidují.'
+                    : visits[0]?.therapySummary
+                      ? applyCzechTypography(visits[0].therapySummary)
+                      : 'Aktuálně bez vykázané medikace v návštěvách.'}
+                </div>
+              </div>
+            ),
+          },
+          {
             id: 'alerts',
             title: 'Režim a upozornění',
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             tone: patient.clinicalAlerts.length > 0 ? 'cream' : 'default',
             headerAction: (
               <button
@@ -740,7 +849,7 @@ export const PatientProfilePage: React.FC<{
           {
             id: 'owner',
             title: 'Majitel / chovatel',
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             content: owner ? (
               <button
                 type="button"
@@ -767,7 +876,7 @@ export const PatientProfilePage: React.FC<{
           {
             id: 'history',
             title: 'Nedávná historie',
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             headerAction: (
               <Button
                 type="button"
@@ -795,7 +904,7 @@ export const PatientProfilePage: React.FC<{
           {
             id: 'info',
             title: 'Informace o pacientovi',
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             content: (
               <div className="vet-attr-list">
                 <div className="vet-attr-row">
@@ -850,7 +959,7 @@ export const PatientProfilePage: React.FC<{
           {
             id: 'qr',
             title: 'QR karta pacienta',
-            defaultWidth: 'half',
+            defaultWidth: 'q2',
             content: <PatientQrCard patient={patient} ownerName={owner?.displayName} frameless />,
           },
           ...(patient.ownerHistory.length > 0
@@ -858,7 +967,7 @@ export const PatientProfilePage: React.FC<{
                 {
                   id: 'owner_history',
                   title: 'Historie majitelů',
-                  defaultWidth: 'half' as const,
+                  defaultWidth: 'q2' as const,
                   content: (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
                       {patient.ownerHistory.map((h, idx) => (
