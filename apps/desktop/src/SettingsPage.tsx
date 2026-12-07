@@ -840,7 +840,7 @@ export const SettingsPage: React.FC<{
                       </h2>
                       <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--vet-text-muted)' }}>
                         {applyCzechTypography(
-                          'Zpracování údajů klientů, majitelů zvířat, zdravotní dokumentace i evidence léčiv (ÚSKVBL, ochranné lhůty, EET 2.0) podléhá nařízení GDPR a zákonu č. 166/1999 Sb. o veterinární péči.'
+                          'Zpracování údajů klientů, majitelů pacientů, zdravotní dokumentace i evidence léčiv (ÚSKVBL, ochranné lhůty, EET 2.0) podléhá nařízení GDPR a zákonu č. 166/1999 Sb. o veterinární péči.'
                         )}
                       </p>
                     </section>
@@ -1381,7 +1381,7 @@ export const SettingsPage: React.FC<{
                         </div>
                         <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginBottom: 14 }}>
                           {applyCzechTypography(
-                            'Pro bezpečné odesílání lékařských zpráv a faktur majitelům zvířat můžete omezit odesílání pouze na ověřené IP adresy vaší ordinace.'
+                            'Pro bezpečné odesílání lékařských zpráv a faktur majitelům pacientů můžete omezit odesílání pouze na ověřené IP adresy vaší ordinace.'
                           )}
                         </div>
                         <Button
@@ -1824,7 +1824,7 @@ export const SettingsPage: React.FC<{
                           value={newAttrEntity}
                           onChange={(e) => setNewAttrEntity(e.target.value as any)}
                         >
-                          <option value="patient">Zvíře (pacient)</option>
+                          <option value="patient">Pacient</option>
                           <option value="client">Majitel (klient)</option>
                           <option value="visit">Klinická návštěva</option>
                         </Select>
@@ -1877,7 +1877,7 @@ export const SettingsPage: React.FC<{
                       header: 'Kde se zobrazuje',
                       render: (a) =>
                         a.entity === 'patient'
-                          ? 'Karta zvířete'
+                          ? 'Karta pacienta'
                           : a.entity === 'client'
                           ? 'Karta majitele'
                           : 'Návštěva',
@@ -1926,7 +1926,7 @@ export const SettingsPage: React.FC<{
                       >
                         <Sliders size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
                         <div>
-                          <div className="vet-brevo-hub-title">Atributy klientů a zvířat</div>
+                          <div className="vet-brevo-hub-title">Atributy klientů a pacientů</div>
                           <div className="vet-brevo-hub-desc">
                             Nastavte vlastní pole pro evidenci majitelů, stájí i pacientů.
                           </div>
@@ -2145,7 +2145,7 @@ export const SettingsPage: React.FC<{
                         <div>
                           <div className="vet-brevo-hub-title">Atributy návštěv a případů</div>
                           <div className="vet-brevo-hub-desc">
-                            Spravujte nebo vytvářejte vlastní pole pro návštěvy, zvířata a klienty
+                            Spravujte nebo vytvářejte vlastní pole pro návštěvy, pacienty a klienty
                           </div>
                         </div>
                       </button>

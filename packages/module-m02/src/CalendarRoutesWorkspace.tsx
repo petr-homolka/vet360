@@ -1397,7 +1397,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                 }}
               >
                 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--vet-text)' }}>
-                  Kalendáře zvířat ({activeAnimalCalendars.length})
+                  Kalendáře pacientů ({activeAnimalCalendars.length})
                 </span>
               </div>
               {activeAnimalCalendars.length === 0 ? (
@@ -1450,7 +1450,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                         onChange={() =>
                           setActiveAnimals((prev) => ({ ...prev, [patient.id]: !checked }))
                         }
-                        aria-label={`Zobrazit kalendář zvířete ${patient.name}`}
+                        aria-label={`Zobrazit kalendář pacienta ${patient.name}`}
                         style={{ width: 16, height: 16 }}
                       />
                     </div>
@@ -2138,7 +2138,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                     </div>
                     <div
                       role="group"
-                      aria-label="Zobrazení druhu zvířat v tabulce trasy"
+                      aria-label="Zobrazení druhu pacientů v tabulce trasy"
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',

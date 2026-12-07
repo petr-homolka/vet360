@@ -181,7 +181,7 @@ export const RouteMap: React.FC<{
         <div style="color:#696969;margin-bottom:6px;">${stop.distanceKmFromPrev} km · ${stop.travelMinutesFromPrev} min jízdy${stop.visitDurationMinutes ? ` · ${stop.visitDurationMinutes} min návštěva` : ''}</div>
         ${
           clientPatients.length > 0
-            ? `<div style="margin-bottom:8px;"><strong>Naplánovaná zvířata:</strong> ${clientPatients
+            ? `<div style="margin-bottom:8px;"><strong>Naplánovaní pacienti:</strong> ${clientPatients
                 .map((p) => `${p.name} (${p.speciesName})`)
                 .join(', ')}</div>`
             : ''
@@ -221,7 +221,7 @@ export const RouteMap: React.FC<{
         <div style="color:#696969;margin-bottom:6px;">${c.billingAddress.city} · mimo aktuální trasu</div>
         ${
           clientPatients.length > 0
-            ? `<div style="margin-bottom:8px;"><strong>Zvířata:</strong> ${clientPatients
+            ? `<div style="margin-bottom:8px;"><strong>Pacienti:</strong> ${clientPatients
                 .map((p) => `${p.name} (${p.speciesName})`)
                 .join(', ')}</div>`
             : ''

@@ -482,8 +482,8 @@ export const PatientProfilePage: React.FC<{
             type="button"
             className="vet-profile-back-btn"
             onClick={onBack}
-            title="Zpět na seznam zvířat"
-            aria-label="Zpět na seznam zvířat"
+            title="Zpět na seznam pacientů"
+            aria-label="Zpět na seznam pacientů"
           >
             <ArrowLeft size={20} />
           </button>
@@ -642,7 +642,7 @@ export const PatientProfilePage: React.FC<{
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {patient.isFoodProducing ? (
-                    <Badge tone="warning">Potravinové zvíře</Badge>
+                    <Badge tone="warning">Potravinový pacient</Badge>
                   ) : (
                     <Badge tone="success">Nepotravinové</Badge>
                   )}
@@ -956,7 +956,7 @@ export const PatientProfilePage: React.FC<{
       {activeTab === 'notes' && (
         <div style={{ maxWidth: 960 }}>
           <Card
-            title="Poznámky ke zvířeti"
+            title="Poznámky k pacientovi"
             subtitle="Podporuje formátování, diktování hlasem i „/“ příkazy (nadpis, úkol, tabulka, upozornění)."
             action={
               <Button
@@ -978,7 +978,7 @@ export const PatientProfilePage: React.FC<{
                   if (noteStatus) setNoteStatus(null);
                 }}
                 minHeight={300}
-                placeholder="Napište poznámku ke zvířeti nebo stiskněte „/“ pro vložení nadpisu, úkolu, tabulky…"
+                placeholder="Napište poznámku k pacientovi nebo stiskněte „/“ pro vložení nadpisu, úkolu, tabulky…"
               />
               {noteStatus && (
                 <div style={{ fontSize: 13, color: 'var(--vet-forest)', fontWeight: 600 }}>

@@ -1971,9 +1971,13 @@ input[type='checkbox']:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
+}
+
+.vet-profile-tabs-row {
+  margin-bottom: 24px;
 }
 
 .vet-profile-identity {
@@ -2073,7 +2077,7 @@ input[type='checkbox']:focus-visible {
 
 .vet-profile-grid {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr) 250px;
+  grid-template-columns: 276px minmax(0, 1fr) 292px;
   gap: 20px;
   align-items: start;
 }
@@ -2085,9 +2089,9 @@ input[type='checkbox']:focus-visible {
   min-width: 0;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   .vet-profile-grid {
-    grid-template-columns: 260px minmax(0, 1fr);
+    grid-template-columns: 268px minmax(0, 1fr);
   }
   .vet-profile-col-right {
     grid-column: 1 / -1;
@@ -2131,8 +2135,14 @@ input[type='checkbox']:focus-visible {
 
 .vet-kpi-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .vet-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .vet-kpi-cell {
