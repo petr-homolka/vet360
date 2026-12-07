@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, GripVertical, Plus, RotateCcw, X } from 'lucide-react';
+import { Check, GripVertical, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from './components.js';
 
 export type ProfileBlockWidth = 'q1' | 'q2' | 'q3' | 'q4';
@@ -317,8 +317,32 @@ export const ProfileBlockBoard: React.FC<{
     return getDefaultHiddenSet(blocks);
   });
 
+  const [editMode, setEditMode] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const exitEditMode = () => {
+    setPickerOpen(false);
+    setEditMode(false);
+    dragStateRef.current = null;
+    pendingOverlayPosRef.current = null;
+    setDragOverlay(null);
+    setPreviewOrder(null);
+    setPreviewColStarts(null);
+  };
+
+  useEffect(() => {
+    if (!editMode || pickerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        exitEditMode();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [editMode, pickerOpen]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -355,6 +379,7 @@ export const ProfileBlockBoard: React.FC<{
       Array.isArray(stored.hiddenIds) ? stored.hiddenIds : getDefaultHiddenSet(blocks)
     );
     setPickerOpen(false);
+    setEditMode(false);
   }, [storageKey]);
 
   // Persist order + widths + hiddenIds + colStarts
@@ -689,7 +714,7 @@ export const ProfileBlockBoard: React.FC<{
     spanClass: string,
     dragSpan: number
   ) => {
-    if (e.button !== 0) return;
+    if (!editMode || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a, input, textarea, select, [role="button"], [role="option"]')) {
       return;
@@ -790,98 +815,115 @@ export const ProfileBlockBoard: React.FC<{
   ).length;
 
   return (
-    <div className="vet-bento-canvas">
-      <div className="vet-bento-toolbar">
-        <span className="vet-bento-hint">
-          Přetažením za úchyt změníte pořadí · velikost (1/4 až 4/4) přepnete vpravo
-        </span>
-
-        <div className="vet-bento-toolbar-actions" ref={pickerWrapRef}>
+    <div className={`vet-bento-canvas ${editMode ? 'vet-bento-canvas-editing' : ''}`.trim()}>
+      {!editMode ? (
+        <div className="vet-bento-toolbar vet-bento-toolbar-view">
           <Button
             type="button"
             size="sm"
             variant="secondary"
-            aria-expanded={pickerOpen}
-            onClick={() => setPickerOpen((prev) => !prev)}
+            onClick={() => setEditMode(true)}
           >
-            <Plus size={14} /> Přidat kartu
-            {availableOptionalCount > 0 ? ` (${availableOptionalCount})` : ''}
+            <SlidersHorizontal size={14} /> Upravit rozložení
           </Button>
+        </div>
+      ) : (
+        <div className="vet-bento-toolbar">
+          <span className="vet-bento-hint">
+            <span className="vet-bento-edit-pill">Úprava rozložení</span> · přetáhněte karty nebo změňte jejich šířku
+          </span>
 
-          {isCustomized && (
-            <Button type="button" size="sm" variant="secondary" onClick={resetLayout}>
-              <RotateCcw size={14} /> Obnovit výchozí rozložení
+          <div className="vet-bento-toolbar-actions" ref={pickerWrapRef}>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              aria-expanded={pickerOpen}
+              onClick={() => setPickerOpen((prev) => !prev)}
+            >
+              <Plus size={14} /> Přidat kartu
+              {availableOptionalCount > 0 ? ` (${availableOptionalCount})` : ''}
             </Button>
-          )}
 
-          {pickerOpen && (
-            <div className="vet-bento-picker-popover" role="dialog" aria-label="Karty přehledu">
-              <div className="vet-bento-picker-header">
-                <span>Přidat nebo skrýt karty přehledu</span>
-                <button
-                  type="button"
-                  className="vet-bento-remove-btn"
-                  aria-label="Zavřít výběr karet"
-                  onClick={() => setPickerOpen(false)}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              <div className="vet-bento-picker-list">
-                {blocks.map((block) => {
-                  const isVisible = !hiddenSet.has(block.id);
-                  const canToggle = block.removable !== false || Boolean(block.defaultHidden);
-                  return (
-                    <button
-                      key={block.id}
-                      type="button"
-                      disabled={!canToggle}
-                      className={`vet-bento-picker-item ${
-                        isVisible ? 'vet-bento-picker-item-active' : ''
-                      }`.trim()}
-                      style={!canToggle ? { opacity: 0.65, cursor: 'default' } : undefined}
-                      onClick={() => canToggle && toggleBlockVisibility(block.id)}
-                    >
-                      <div style={{ minWidth: 0, display: 'grid', gap: 2 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 13.5, fontWeight: 600, color: '#1b1b1b' }}>
-                            {block.title}
-                          </span>
-                          {block.badge && (
-                            <span className="vet-bento-kpi-badge">{block.badge}</span>
+            {isCustomized && (
+              <Button type="button" size="sm" variant="secondary" onClick={resetLayout}>
+                <RotateCcw size={14} /> Obnovit výchozí
+              </Button>
+            )}
+
+            <Button type="button" size="sm" variant="primary" onClick={exitEditMode}>
+              <Check size={14} /> Hotovo
+            </Button>
+
+            {pickerOpen && (
+              <div className="vet-bento-picker-popover" role="dialog" aria-label="Karty přehledu">
+                <div className="vet-bento-picker-header">
+                  <span>Přidat nebo skrýt karty přehledu</span>
+                  <button
+                    type="button"
+                    className="vet-bento-remove-btn"
+                    aria-label="Zavřít výběr karet"
+                    onClick={() => setPickerOpen(false)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="vet-bento-picker-list">
+                  {blocks.map((block) => {
+                    const isVisible = !hiddenSet.has(block.id);
+                    const canToggle = block.removable !== false || Boolean(block.defaultHidden);
+                    return (
+                      <button
+                        key={block.id}
+                        type="button"
+                        disabled={!canToggle}
+                        className={`vet-bento-picker-item ${
+                          isVisible ? 'vet-bento-picker-item-active' : ''
+                        }`.trim()}
+                        style={!canToggle ? { opacity: 0.65, cursor: 'default' } : undefined}
+                        onClick={() => canToggle && toggleBlockVisibility(block.id)}
+                      >
+                        <div style={{ minWidth: 0, display: 'grid', gap: 2 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontSize: 13.5, fontWeight: 600, color: '#1b1b1b' }}>
+                              {block.title}
+                            </span>
+                            {block.badge && (
+                              <span className="vet-bento-kpi-badge">{block.badge}</span>
+                            )}
+                          </div>
+                          {block.description && (
+                            <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
+                              {block.description}
+                            </span>
                           )}
                         </div>
-                        {block.description && (
-                          <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
-                            {block.description}
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: 6,
-                          border: isVisible ? '1px solid #6358de' : '1px solid #d1d5db',
-                          background: isVisible ? '#6358de' : '#ffffff',
-                          color: '#ffffff',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0,
-                          marginTop: 2,
-                        }}
-                      >
-                        {isVisible && <Check size={13} />}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span
+                          style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: 6,
+                            border: isVisible ? '1px solid #6358de' : '1px solid #d1d5db',
+                            background: isVisible ? '#6358de' : '#ffffff',
+                            color: '#ffffff',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                            marginTop: 2,
+                          }}
+                        >
+                          {isVisible && <Check size={13} />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div
         ref={gridRef}
@@ -937,60 +979,79 @@ export const ProfileBlockBoard: React.FC<{
                 }
               >
                 <div
-                  className="vet-bento-card-header"
-                  onPointerDown={(e) => startCardDrag(e, block.id, spanClass, dragSpan)}
+                  className={`vet-bento-card-header ${
+                    editMode ? '' : 'vet-bento-card-header-static'
+                  }`.trim()}
+                  onPointerDown={
+                    editMode ? (e) => startCardDrag(e, block.id, spanClass, dragSpan) : undefined
+                  }
                 >
-                  <div
-                    className="vet-bento-drag-handle"
-                    data-block-drag-handle="true"
-                    title="Přetažením přesunete blok"
-                  >
-                    <GripVertical size={16} className="vet-bento-drag-grip" />
+                  {editMode ? (
+                    <div
+                      className="vet-bento-drag-handle"
+                      data-block-drag-handle="true"
+                      title="Přetažením přesunete blok"
+                    >
+                      <GripVertical size={16} className="vet-bento-drag-grip" />
+                      <span className="vet-bento-card-title-wrap">
+                        <h3 className="vet-bento-card-title">{block.title}</h3>
+                        {block.badge && (
+                          <span className="vet-bento-kpi-badge">{block.badge}</span>
+                        )}
+                      </span>
+                    </div>
+                  ) : (
                     <span className="vet-bento-card-title-wrap">
                       <h3 className="vet-bento-card-title">{block.title}</h3>
                       {block.badge && (
                         <span className="vet-bento-kpi-badge">{block.badge}</span>
                       )}
                     </span>
-                  </div>
+                  )}
 
-                  <div className="vet-bento-header-controls">
-                    {block.headerAction}
-                    <div
-                      className="vet-bento-size-pill"
-                      role="group"
-                      aria-label={`Šířka bloku ${block.title}`}
-                    >
-                      {WIDTH_OPTIONS.map((opt) => {
-                        const active = effectiveWidth === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            title={opt.title}
-                            aria-pressed={active}
-                            className={`vet-bento-size-btn ${
-                              active ? 'vet-bento-size-btn-active' : ''
-                            }`.trim()}
-                            onClick={() => handleSetWidth(block.id, opt.id)}
+                  {(editMode || block.headerAction) && (
+                    <div className="vet-bento-header-controls">
+                      {block.headerAction}
+                      {editMode && (
+                        <>
+                          <div
+                            className="vet-bento-size-pill"
+                            role="group"
+                            aria-label={`Šířka bloku ${block.title}`}
                           >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
+                            {WIDTH_OPTIONS.map((opt) => {
+                              const active = effectiveWidth === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  title={opt.title}
+                                  aria-pressed={active}
+                                  className={`vet-bento-size-btn ${
+                                    active ? 'vet-bento-size-btn-active' : ''
+                                  }`.trim()}
+                                  onClick={() => handleSetWidth(block.id, opt.id)}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {(block.removable !== false || block.defaultHidden) && (
+                            <button
+                              type="button"
+                              className="vet-bento-remove-btn"
+                              title={`Skrýt kartu ${block.title}`}
+                              aria-label={`Skrýt kartu ${block.title}`}
+                              onClick={() => toggleBlockVisibility(block.id)}
+                            >
+                              <X size={14} />
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
-                    {(block.removable !== false || block.defaultHidden) && (
-                      <button
-                        type="button"
-                        className="vet-bento-remove-btn"
-                        title={`Skrýt kartu ${block.title}`}
-                        aria-label={`Skrýt kartu ${block.title}`}
-                        onClick={() => toggleBlockVisibility(block.id)}
-                      >
-                        <X size={14} />
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
 
                 <div>{block.content}</div>

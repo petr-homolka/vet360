@@ -3098,6 +3098,12 @@ input[type='checkbox']:focus-visible {
   border: 1px solid #e9ebef;
   border-radius: 20px;
   padding: 20px;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.vet-bento-canvas-editing {
+  background: #f6f5fd;
+  border-color: rgba(99, 88, 222, 0.38);
 }
 
 .vet-bento-toolbar {
@@ -3107,6 +3113,11 @@ input[type='checkbox']:focus-visible {
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 14px;
+}
+
+.vet-bento-toolbar-view {
+  justify-content: flex-end;
+  margin-bottom: 12px;
 }
 
 .vet-bento-hint {
@@ -3217,6 +3228,19 @@ input[type='checkbox']:focus-visible {
   margin-bottom: 14px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--vet-border-subtle);
+}
+
+.vet-bento-card-header-static {
+  cursor: default;
+}
+
+.vet-bento-edit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4f46e5;
 }
 
 .vet-bento-drag-handle {
