@@ -825,16 +825,7 @@ export const App: React.FC = () => {
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div
-            style={{
-              background: '#f4f5f7',
-              borderRadius: 18,
-              padding: 14,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-            }}
-          >
+          <div className="vet-app-surface" style={{ gap: 6 }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--vet-text-muted)', textTransform: 'uppercase' }}>
               Přihlášený veterinář
             </div>
@@ -848,11 +839,9 @@ export const App: React.FC = () => {
           </div>
 
           <div
+            className="vet-app-surface"
             style={{
-              background: '#f4f5f7',
-              borderRadius: 18,
-              padding: 14,
-              display: 'flex',
+              flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 10,

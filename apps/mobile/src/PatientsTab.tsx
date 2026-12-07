@@ -445,16 +445,7 @@ export const PatientsTab: React.FC<{
             </div>
 
             {activeClient && (
-              <div
-                style={{
-                  background: '#f4f5f7',
-                  borderRadius: 18,
-                  padding: 14,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
+              <div className="vet-app-surface" style={{ gap: 8 }}>
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--vet-text-muted)', textTransform: 'uppercase' }}>
                   Majitel / chovatel
                 </div>
@@ -472,14 +463,14 @@ export const PatientsTab: React.FC<{
                 <div className="vet-mobile-action-row" style={{ marginTop: 4 }}>
                   {ownerPhone ? (
                     <a href={`tel:${ownerPhone.replace(/\s+/g, '')}`} className="vet-app-quick-tile">
-                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                      <span className="vet-app-quick-icon">
                         <Phone size={16} />
                       </span>
                       <span>Volat</span>
                     </a>
                   ) : (
                     <span className="vet-app-quick-tile" style={{ opacity: 0.4 }}>
-                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                      <span className="vet-app-quick-icon">
                         <Phone size={16} />
                       </span>
                       <span>Volat</span>
@@ -488,14 +479,14 @@ export const PatientsTab: React.FC<{
 
                   {ownerWa ? (
                     <a href={ownerWa} target="_blank" rel="noopener noreferrer" className="vet-app-quick-tile">
-                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                      <span className="vet-app-quick-icon">
                         <MessageCircle size={16} />
                       </span>
                       <span>WhatsApp</span>
                     </a>
                   ) : (
                     <span className="vet-app-quick-tile" style={{ opacity: 0.4 }}>
-                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                      <span className="vet-app-quick-icon">
                         <MessageCircle size={16} />
                       </span>
                       <span>WA</span>
@@ -504,14 +495,14 @@ export const PatientsTab: React.FC<{
 
                   {ownerEmail ? (
                     <a href={`mailto:${ownerEmail}`} className="vet-app-quick-tile">
-                      <span className="vet-app-quick-icon" style={{ background: '#ffffff', color: '#6358de' }}>
+                      <span className="vet-app-quick-icon" style={{ color: '#6358de' }}>
                         <Mail size={16} />
                       </span>
                       <span>E-mail</span>
                     </a>
                   ) : (
                     <span className="vet-app-quick-tile" style={{ opacity: 0.4 }}>
-                      <span className="vet-app-quick-icon" style={{ background: '#ffffff', color: '#6358de' }}>
+                      <span className="vet-app-quick-icon" style={{ color: '#6358de' }}>
                         <Mail size={16} />
                       </span>
                       <span>E-mail</span>
@@ -520,14 +511,14 @@ export const PatientsTab: React.FC<{
 
                   {ownerMaps ? (
                     <a href={ownerMaps} target="_blank" rel="noopener noreferrer" className="vet-app-quick-tile">
-                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                      <span className="vet-app-quick-icon">
                         <Navigation size={16} />
                       </span>
                       <span>Mapa</span>
                     </a>
                   ) : (
                     <span className="vet-app-quick-tile" style={{ opacity: 0.4 }}>
-                      <span className="vet-app-quick-icon" style={{ background: '#ffffff' }}>
+                      <span className="vet-app-quick-icon">
                         <Navigation size={16} />
                       </span>
                       <span>Mapa</span>
@@ -538,8 +529,16 @@ export const PatientsTab: React.FC<{
             )}
 
             {/* Photo Documentation Section */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div className="vet-app-surface" style={{ gap: 10 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
                 <strong style={{ fontSize: 15 }}>Fotodokumentace ({photos.length})</strong>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
@@ -684,7 +683,7 @@ export const PatientsTab: React.FC<{
             </div>
 
             {activeLedger.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="vet-app-surface" style={{ gap: 8 }}>
                 <strong style={{ fontSize: 15 }}>Léková kniha a ochranné lhůty</strong>
                 {activeLedger.map((entry) => {
                   const hasActiveWithdrawal =
@@ -731,7 +730,7 @@ export const PatientsTab: React.FC<{
               </div>
             )}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="vet-app-surface" style={{ gap: 8 }}>
               <strong style={{ fontSize: 15 }}>Poslední návštěvy ({activeVisits.length})</strong>
               {activeVisits.length === 0 ? (
                 <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>Zatím bez uložených návštěv.</div>
@@ -763,7 +762,7 @@ export const PatientsTab: React.FC<{
             </div>
 
             {selectedPatient.externalIds.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="vet-app-surface" style={{ gap: 8 }}>
                 <strong style={{ fontSize: 15 }}>Identifikátory</strong>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {selectedPatient.externalIds.map((ext, i) => (
@@ -775,7 +774,9 @@ export const PatientsTab: React.FC<{
               </div>
             )}
 
-            <PatientQrCard patient={selectedPatient} ownerName={activeClient?.displayName} frameless />
+            <div className="vet-app-surface" style={{ padding: 4 }}>
+              <PatientQrCard patient={selectedPatient} ownerName={activeClient?.displayName} frameless />
+            </div>
           </div>
         )}
       </SlideoutDrawer>
