@@ -212,10 +212,7 @@ export const BillingAlertsTab: React.FC<{
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Native Large Title */}
       <div className="vet-app-screen-header">
-        <div>
-          <div className="vet-app-eyebrow">Doklady, QR platby a hlídání</div>
-          <h1 className="vet-app-large-title">Pokladna</h1>
-        </div>
+        <h1 className="vet-app-large-title">Pokladna</h1>
       </div>
 
       {/* iOS Segmented Switcher */}

@@ -4236,8 +4236,7 @@ input[type='checkbox']:focus-visible {
 
 /* Modern native form controls across mobile app & bottom sheets */
 [data-vet-mobile='true'] .vet-input,
-[data-vet-mobile='true'] .vet-select-trigger,
-[data-vet-mobile='true'] .vet-textarea-wrap {
+[data-vet-mobile='true'] .vet-select-trigger {
   background: #ffffff;
   border: 1px solid #e7e9ee;
   border-radius: 14px;
@@ -4245,12 +4244,80 @@ input[type='checkbox']:focus-visible {
   box-shadow: 0 1px 3px rgba(27, 27, 27, 0.03);
 }
 
+[data-vet-mobile='true'] .vet-app-surface .vet-input,
+[data-vet-mobile='true'] .vet-app-surface .vet-select-trigger {
+  background: #f7f8fa;
+  box-shadow: none;
+}
+
 [data-vet-mobile='true'] .vet-input:focus,
 [data-vet-mobile='true'] .vet-select-trigger:focus,
 [data-vet-mobile='true'] .vet-select-trigger[aria-expanded='true'],
-[data-vet-mobile='true'] .vet-textarea-wrap:focus-within {
+[data-vet-mobile='true'] .vet-app-surface .vet-input:focus,
+[data-vet-mobile='true'] .vet-app-surface .vet-select-trigger:focus,
+[data-vet-mobile='true'] .vet-app-surface .vet-select-trigger[aria-expanded='true'] {
+  background: #ffffff;
   border-color: var(--vet-iris);
   box-shadow: 0 0 0 3px rgba(99, 88, 222, 0.14);
+}
+
+[data-vet-mobile='true'] .vet-textarea-box {
+  display: flex;
+  flex-direction: column;
+  background: #f7f8fa;
+  border: 1px solid #e7e9ee;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+[data-vet-mobile='true'] .vet-textarea-box:focus-within {
+  background: #ffffff;
+  border-color: var(--vet-iris);
+  box-shadow: 0 0 0 3px rgba(99, 88, 222, 0.14);
+}
+
+[data-vet-mobile='true'] .vet-textarea-inner,
+[data-vet-mobile='true'] .vet-textarea-inner-wide-actions {
+  min-height: 84px;
+  max-height: 340px;
+  padding: 12px 14px 10px !important;
+  resize: none;
+  background: transparent;
+  font-size: 15.5px;
+  line-height: 23px;
+  border-radius: 0;
+}
+
+[data-vet-mobile='true'] .vet-textarea-actions {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid #eceef2;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+[data-vet-mobile='true'] .vet-textarea-actions .vet-icon-action-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e7e9ee;
+  color: #4539c4;
+}
+
+[data-vet-mobile='true'] .vet-textarea-actions .vet-icon-action-btn-ai {
+  width: auto;
+  padding: 0 9px;
+}
+
+[data-vet-mobile='true'] .vet-textarea-actions .vet-icon-action-btn-recording {
+  background: var(--vet-danger-soft);
+  border-color: #fecdd3;
+  color: var(--vet-danger);
 }
 
 [data-vet-mobile='true'] .vet-btn-secondary {

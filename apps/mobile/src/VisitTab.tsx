@@ -317,10 +317,7 @@ export const VisitTab: React.FC<{
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="vet-app-screen-header">
-          <div>
-            <div className="vet-app-eyebrow">Záznam návštěvy</div>
-            <h1 className="vet-app-large-title">Uloženo</h1>
-          </div>
+          <h1 className="vet-app-large-title">Uloženo</h1>
         </div>
         <div className="vet-app-surface" style={{ padding: 20, gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#056b4c' }}>
@@ -361,10 +358,7 @@ export const VisitTab: React.FC<{
     <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Native Large Title */}
       <div className="vet-app-screen-header">
-        <div>
-          <div className="vet-app-eyebrow">Hlasový SOAP záznam</div>
-          <h1 className="vet-app-large-title">Nová návštěva</h1>
-        </div>
+        <h1 className="vet-app-large-title">Nová návštěva</h1>
       </div>
 
       <div className="vet-app-surface">
@@ -474,12 +468,25 @@ export const VisitTab: React.FC<{
             <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--vet-text-muted)' }}>
               Vložit šablonu pokynů:
             </span>
-            <div className="vet-mobile-pill-scroll">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {adviceTemplates.map((tpl) => (
                 <button
                   key={tpl.id}
                   type="button"
                   className="vet-mobile-chip"
+                  style={{
+                    background: '#f4f5f7',
+                    color: '#1b1b1b',
+                    borderRadius: 12,
+                    padding: '9px 12px',
+                    fontSize: 13.5,
+                    lineHeight: '19px',
+                    textAlign: 'left',
+                    whiteSpace: 'normal',
+                    boxShadow: 'none',
+                    width: '100%',
+                    justifyContent: 'flex-start',
+                  }}
                   onClick={() => appendTemplate(tpl.body)}
                 >
                   + {tpl.title}
@@ -518,11 +525,7 @@ export const VisitTab: React.FC<{
           </Button>
         </div>
 
-        {medLines.length === 0 ? (
-          <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-            Volitelné: vybrané šarže se po uložení automaticky odečtou ze skladu a zapíšou do lékové knihy.
-          </div>
-        ) : (
+        {medLines.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {medLines.map((line) => {
               const batch = batchMap.get(line.batchId);
@@ -657,11 +660,7 @@ export const VisitTab: React.FC<{
           />
         </div>
 
-        {photoAttachments.length === 0 ? (
-          <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-            Přiložte fotku rány, kožního nálezu nebo RTG přímo z telefonu.
-          </div>
-        ) : (
+        {photoAttachments.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {photoAttachments.map((att) => (
               <div
