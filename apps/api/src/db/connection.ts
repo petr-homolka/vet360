@@ -15,7 +15,15 @@ export function openDatabase(dbPath: string): DatabaseSync {
   }
   db.exec('PRAGMA foreign_keys = ON;');
 
-  const coreSql = fs.readFileSync(path.join(__dirname, 'schema.sqlite.sql'), 'utf8');
+  const schemaCandidates = [
+    path.join(__dirname, 'schema.sqlite.sql'),
+    path.resolve(__dirname, '..', '..', 'src', 'db', 'schema.sqlite.sql'),
+  ];
+  const schemaPath = schemaCandidates.find((p) => fs.existsSync(p));
+  if (!schemaPath) {
+    throw new Error('Soubor schema.sqlite.sql nebyl nalezen.');
+  }
+  const coreSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(coreSql);
 
   const patientCols = db.prepare('PRAGMA table_info(patients)').all() as Array<{ name: string }>;

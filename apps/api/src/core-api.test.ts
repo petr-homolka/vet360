@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
@@ -694,5 +696,53 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     expect(sections.find((s) => s.key === 'species')?.content).toContain('Koně, telata skotu.');
     expect(sections.find((s) => s.key === 'indications')?.content).toContain('spastické koliky');
     expect(sections.find((s) => s.key === 'withdrawal')?.content).toContain('Maso: 12 dnů.');
+  });
+
+  it('serves unified single-port SPAs, redirects /mobile -> /mobile/, prevents traversal, and preserves /api routes', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vet360-static-'));
+    const desktopDir = path.join(tmpDir, 'desktop');
+    const mobileDir = path.join(tmpDir, 'mobile');
+    fs.mkdirSync(desktopDir, { recursive: true });
+    fs.mkdirSync(mobileDir, { recursive: true });
+    fs.writeFileSync(path.join(desktopDir, 'index.html'), '<html><body>VET360_DESKTOP</body></html>', 'utf8');
+    fs.writeFileSync(path.join(mobileDir, 'index.html'), '<html><body>VET360_MOBILE</body></html>', 'utf8');
+
+    const { handler } = createVet360App({
+      dbPath: ':memory:',
+      corsOrigins: ['https://test.vet360.cz'],
+      staticApps: { desktopDir, mobileDir },
+    });
+
+    const srv = http.createServer(handler);
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const addr = srv.address() as { port: number };
+    const origin = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      const rootRes = await fetch(`${origin}/`);
+      expect(rootRes.status).toBe(200);
+      expect(await rootRes.text()).toContain('VET360_DESKTOP');
+
+      const redirRes = await fetch(`${origin}/mobile`, { redirect: 'manual' });
+      expect(redirRes.status).toBe(302);
+      expect(redirRes.headers.get('location')).toBe('/mobile/');
+
+      const mobRes = await fetch(`${origin}/mobile/`);
+      expect(mobRes.status).toBe(200);
+      expect(await mobRes.text()).toContain('VET360_MOBILE');
+
+      const healthRes = await fetch(`${origin}/api/v1/health`, {
+        headers: { Origin: 'https://test.vet360.cz' },
+      });
+      expect(healthRes.status).toBe(200);
+      expect(healthRes.headers.get('access-control-allow-origin')).toBe('https://test.vet360.cz');
+      expect((await healthRes.json()).ok).toBe(true);
+
+      const travRes = await fetch(`${origin}/mobile/../../package.json`);
+      expect([403, 404]).toContain(travRes.status);
+    } finally {
+      await new Promise<void>((resolve, reject) => srv.close((e) => (e ? reject(e) : resolve())));
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

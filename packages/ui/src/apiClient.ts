@@ -12,8 +12,23 @@ export class ApiError extends Error {
   }
 }
 
+const DEV_FRONTEND_PORTS = new Set(['5171', '5172', '5173', '5174']);
+
+export function resolveApiBaseUrl(explicitBaseUrl?: string): string {
+  if (explicitBaseUrl !== undefined && explicitBaseUrl.trim() !== '') {
+    return explicitBaseUrl.trim().replace(/\/+$/, '');
+  }
+  if (typeof window !== 'undefined') {
+    if (DEV_FRONTEND_PORTS.has(window.location.port)) {
+      return `${window.location.protocol}//${window.location.hostname}:3001`;
+    }
+    return '';
+  }
+  return 'http://localhost:3001';
+}
+
 export function createApiClient(config: ApiClientConfig) {
-  const baseUrl = (config.baseUrl ?? 'http://localhost:3001').replace(/\/+$/, '');
+  const baseUrl = resolveApiBaseUrl(config.baseUrl);
 
   async function request<T>(
     path: string,

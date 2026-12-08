@@ -36,7 +36,7 @@ export const App: React.FC = () => {
   const api = useMemo(
     () =>
       createApiClient({
-        baseUrl: (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:3001',
+        baseUrl: (import.meta as any).env?.VITE_API_URL,
         getToken: () => token,
       }),
     [token]
