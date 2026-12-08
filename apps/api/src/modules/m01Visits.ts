@@ -59,7 +59,9 @@ export function ensureM01Schema(db: DatabaseSync): void {
       practice_id TEXT,
       title TEXT NOT NULL,
       category TEXT NOT NULL,
-      body TEXT NOT NULL
+      body TEXT NOT NULL,
+      target_categories_json TEXT NOT NULL DEFAULT '[]',
+      target_species_codes_json TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS patient_photos (
@@ -72,6 +74,209 @@ export function ensureM01Schema(db: DatabaseSync): void {
       taken_at TEXT NOT NULL
     );
   `);
+
+  const tplCols = db.prepare('PRAGMA table_info(advice_templates)').all() as Array<{ name: string }>;
+  if (!tplCols.some((c) => c.name === 'target_categories_json')) {
+    db.exec("ALTER TABLE advice_templates ADD COLUMN target_categories_json TEXT NOT NULL DEFAULT '[]';");
+  }
+  if (!tplCols.some((c) => c.name === 'target_species_codes_json')) {
+    db.exec("ALTER TABLE advice_templates ADD COLUMN target_species_codes_json TEXT NOT NULL DEFAULT '[]';");
+  }
+}
+
+function parseJsonStringArray(raw: unknown): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map((v) => String(v)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function ensureSpeciesAdviceTemplates(db: DatabaseSync): void {
+  // Replace unrealistic legacy sample template title & add species targeting to existing rows
+  const legacyVet = db
+    .prepare('SELECT id, title, target_species_codes_json FROM advice_templates WHERE id = ?')
+    .get('tpl_vet_1') as { id: string; title: string; target_species_codes_json?: string } | undefined;
+
+  if (
+    legacyVet &&
+    (legacyVet.title.toLowerCase().includes('aplikace tablet kočce') ||
+      !legacyVet.target_species_codes_json ||
+      legacyVet.target_species_codes_json === '[]')
+  ) {
+    db.prepare(
+      `UPDATE advice_templates
+       SET title = ?, category = ?, body = ?, target_categories_json = ?, target_species_codes_json = ?
+       WHERE id = ?`
+    ).run(
+      'Režim po vakcinaci a odčervení kočky',
+      'Prevence',
+      'Po dobu 24 hodin sledovat příjem krmiva a celkovou aktivitu, vyhnout se stresu a koupání. Při nechutenství, zvracení nebo otoku v místě vpichu kontaktujte ordinaci.',
+      JSON.stringify(['COMPANION']),
+      JSON.stringify(['KOC']),
+      'tpl_vet_1'
+    );
+  }
+
+  db.prepare(
+    `UPDATE advice_templates
+     SET title = ?, target_categories_json = ?, target_species_codes_json = ?
+     WHERE id = 'tpl_plat_1' AND (target_species_codes_json = '[]' OR target_categories_json = '[]')`
+  ).run(
+    'Péče po chirurgickém zákroku / kastraci',
+    JSON.stringify(['COMPANION']),
+    JSON.stringify(['PES', 'KOC'])
+  );
+
+  db.prepare(
+    `UPDATE advice_templates
+     SET target_categories_json = ?, target_species_codes_json = ?
+     WHERE id = 'tpl_plat_2' AND (target_species_codes_json = '[]' OR target_categories_json = '[]')`
+  ).run(JSON.stringify(['EQUINE']), JSON.stringify(['KON']));
+
+  const insertIgnore = db.prepare(
+    `INSERT OR IGNORE INTO advice_templates
+     (id, practice_id, title, category, body, target_categories_json, target_species_codes_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  const speciesTemplates: Array<[string, string | null, string, string, string, string[], string[]]> = [
+    [
+      'tpl_plat_dog_1',
+      null,
+      'Péče o zvukovod a aplikace ušních kapek',
+      'Dermatologie',
+      'Před podáním kapek ucho jemně vyčistit a osušit. Po nakapání jemně promasírovat bázi ucha. Kontrolní otoskopie za 7 dní.',
+      ['COMPANION'],
+      ['PES'],
+    ],
+    [
+      'tpl_plat_dog_2',
+      null,
+      'Režim po vakcinaci psa',
+      'Prevence',
+      'Dnes a zítra klidový režim bez větší zátěže a koupání. V místě vpichu se může objevit drobný nebolestivý otok, který do několika dnů ustoupí. Při výrazné apatii nebo otoku tlamy ihned volejte.',
+      ['COMPANION'],
+      ['PES'],
+    ],
+    [
+      'tpl_plat_cat_1',
+      null,
+      'Péče při onemocnění močových cest kočky (FLUTD)',
+      'Interna',
+      'Zajistit dostatečný příjem čerstvé vody, vlhké krmivo a klidné prostředí. Okamžitě kontaktujte veterináře, pokud kočka opakovaně chodí na toaletu bez močení.',
+      ['COMPANION'],
+      ['KOC'],
+    ],
+    [
+      'tpl_plat_eq_2',
+      null,
+      'Klidový a pohybový režim po ošetření končetiny',
+      'Koně',
+      'Boxový klid a kontrolované krokování na ruce dle rozpisu. Denně kontrolovat teplotu kopyta, otok a kvalitu obvazu. Kontrola za 5–7 dní.',
+      ['EQUINE'],
+      ['KON'],
+    ],
+    [
+      'tpl_plat_live_1',
+      null,
+      'Dodržení ochranných lhůt a izolace léčeného zvířete',
+      'Hospodářská',
+      'Léčené zvíře zřetelně označit a oddělit od produkční skupiny. Přísně dodržet stanovené ochranné lhůty pro maso, mléko a vejce dle zápisu v lékové knize.',
+      ['LIVESTOCK'],
+      [],
+    ],
+    [
+      'tpl_plat_exo_1',
+      null,
+      'Teplotní režim a hydratace v teráriu při rekonvalescenci',
+      'Exotika',
+      'Udržovat stabilní teplotní gradient a UV-B osvětlení dle druhu, zajistit přístup k mělké misce s vodou a sledovat příjem potravy i trus.',
+      ['EXOTIC'],
+      [],
+    ],
+    [
+      'tpl_plat_wild_1',
+      null,
+      'Karanténní režim a stabilizace nálezového zvířete',
+      'Volně žijící',
+      'Umístit do klidného, vytápěného boxu s minimálním kontaktem s lidmi. Sledovat hydrataci, hmotnost a příjem krmiva; před vypuštěním provést kontrolní prohlídku.',
+      ['WILDLIFE'],
+      [],
+    ],
+  ];
+
+  for (const [id, practiceId, title, category, body, cats, species] of speciesTemplates) {
+    insertIgnore.run(id, practiceId, title, category, body, JSON.stringify(cats), JSON.stringify(species));
+  }
+}
+
+export function ensureRichDemoVisitHistory(db: DatabaseSync): void {
+  const now = new Date().toISOString();
+  const insertVisit = db.prepare(
+    `INSERT OR IGNORE INTO visits
+     (id, practice_id, visit_number, patient_id, client_id, case_id, visit_date, status, is_surgery, anamnesis, clinical_findings, diagnosis_text, therapy_summary, client_instructions, private_notes, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', 0, ?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  insertVisit.run(
+    'vis_demo_rex_0',
+    'prac_jana',
+    'NAV-2026-00000',
+    'pat_1',
+    'cli_1',
+    null,
+    '2026-06-15T09:30:00.000Z',
+    'Pes bez klinických obtíží, chuť k jídlu dobrá, pravidelně venčen v lese. Majitel upozorňuje na výrazný stres z injekcí.',
+    'Teplota 38,4 °C, sliznice růžové, CRT < 2 s, mízní uzliny nezvětšené, poslech srdce a plic čistý, hmotnost 36,2 kg.',
+    'Roční vakcinace DHPPi+L4+R a odčervení',
+    'Aplikována vakcína Nobivac DHPPi+RL s.c. do levé plece, podána antiparazitní tableta.',
+    'Klidový režim 48 hodin, bez koupání. Příští revakcinace za 12 měsíců.',
+    'Dobře reaguje na pamlsky před ošetřením, náhubek nasadit preventivně.',
+    now
+  );
+
+  insertVisit.run(
+    'vis_demo_bety_1',
+    'prac_jana',
+    'NAV-2026-00003',
+    'pat_3',
+    'cli_2',
+    'case_1',
+    '2026-11-02T08:15:00.000Z',
+    'Ráno odmítala jádro, ohlížela se po slabinách a 2× si lehla v boxu. Trus naposledy v noci, sušší.',
+    'Tep 48/min, dech 18/min, teplota 37,8 °C, sliznice růžové, vlhké, peristaltika vpravo mírně zrychlená, rektálně bez impakce.',
+    'Spastická kolika (mírná)',
+    'Buscopan compositum 20 ml i.v., 20 min krokování na ruce, po aplikaci rychlá úleva.',
+    'Hladovka do večera, pak postupně malé dávky namočeného sena. Při návratu neklidu ihned volat.',
+    'POZOR: Alergie na penicilin + potravinový kůň (zákaz fenylbutazonu).',
+    now
+  );
+
+  db.prepare(
+    `INSERT OR IGNORE INTO visit_prescriptions
+     (id, visit_id, medicine_name, dosage, frequency, duration, next_review_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run('rx_demo_bety_1', 'vis_demo_bety_1', 'Buscopan compositum inj.', '20 ml', 'jednorázově i.v.', '1 den', null);
+
+  insertVisit.run(
+    'vis_demo_mica_1',
+    'prac_jana',
+    'NAV-2026-00004',
+    'pat_2',
+    'cli_1',
+    null,
+    '2026-10-12T14:00:00.000Z',
+    'Bytová kočka po kastraci, žere granulované i vlhké krmivo bez obtíží, občas trichobezoáry.',
+    'Teplota 38,5 °C, hmotnost 4,1 kg, chrup čistý bez zubního kamene, poslech čistý.',
+    'Preventivní prohlídka a vakcinace RCP',
+    'Vakcinace Purevax RCP s.c., doporučena maltózová pasta 2× týdně.',
+    '24 hodin klidový režim, při nechutenství kontaktujte ordinaci.',
+    'Klidná, dobře spolupracuje v přepravce s otevřeným víkem.',
+    now
+  );
 }
 
 export function seedM01DemoData(db: DatabaseSync): void {
@@ -83,28 +288,35 @@ export function seedM01DemoData(db: DatabaseSync): void {
   try {
     // Platform-level default templates (practice_id IS NULL) + practice-specific template
     const tplStmt = db.prepare(
-      `INSERT INTO advice_templates (id, practice_id, title, category, body) VALUES (?, ?, ?, ?, ?)`
+      `INSERT INTO advice_templates (id, practice_id, title, category, body, target_categories_json, target_species_codes_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
     tplStmt.run(
       'tpl_plat_1',
       null,
-      'Péče po kastraci (pes / kočka)',
+      'Péče po chirurgickém zákroku / kastraci',
       'Chirurgie',
-      'Klidový režim 10 dní, kontrolovat ránu 2× denně (nesmí být zarudlá ani mokvat). Zabránit lízání ochranným límcem. Kontrola za 7–10 dní.'
+      'Klidový režim 10 dní, kontrolovat ránu 2× denně (nesmí být zarudlá ani mokvat). Zabránit lízání ochranným límcem. Kontrola za 7–10 dní.',
+      JSON.stringify(['COMPANION']),
+      JSON.stringify(['PES', 'KOC'])
     );
     tplStmt.run(
       'tpl_plat_2',
       null,
       'První pomoc u koliky koně do příjezdu veterináře',
       'Koně',
-      'Odebrat veškeré krmivo i seno. Pokud kůň klidně stojí, nechte ho v boxu; pokud má snahu se válet, pomalu ho provádějte. Vodu ponechte v malých dávkách.'
+      'Odebrat veškeré krmivo i seno. Pokud kůň klidně stojí, nechte ho v boxu; pokud má snahu se válet, pomalu ho provádějte. Vodu ponechte v malých dávkách.',
+      JSON.stringify(['EQUINE']),
+      JSON.stringify(['KON'])
     );
     tplStmt.run(
       'tpl_vet_1',
       'prac_jana',
-      'Vlastní šablona MVDr. Nováková – aplikace tablet kočce',
-      'Medikace',
-      'Tabletu podejte v malém kousku oblíbené pasty nebo použijte aplikátor. Pokud by se objevilo zvracení nebo nechutenství, zavolejte na +420 777 123 456.'
+      'Režim po vakcinaci a odčervení kočky',
+      'Prevence',
+      'Po dobu 24 hodin sledovat příjem krmiva a celkovou aktivitu, vyhnout se stresu a koupání. Při nechutenství, zvracení nebo otoku v místě vpichu kontaktujte ordinaci.',
+      JSON.stringify(['COMPANION']),
+      JSON.stringify(['KOC'])
     );
 
     // Sample case + completed visit with overdue medication review for pat_1 (Rex)
@@ -151,6 +363,8 @@ export function registerM01Module(
 ): void {
   ensureM01Schema(db);
   seedM01DemoData(db);
+  ensureSpeciesAdviceTemplates(db);
+  ensureRichDemoVisitHistory(db);
 
   function checkM01Enabled(practiceId: string, res: any): boolean {
     const flags = getPracticeModules(db, practiceId);
@@ -194,6 +408,8 @@ export function registerM01Module(
         title: String(r.title),
         category: String(r.category),
         body: String(r.body),
+        targetCategories: parseJsonStringArray(r.target_categories_json),
+        targetSpeciesCodes: parseJsonStringArray(r.target_species_codes_json),
       })),
     });
   });
@@ -201,16 +417,72 @@ export function registerM01Module(
   router.add('POST', '/api/v1/m01/advice-templates', (ctx) => {
     const s = requireClinicalStaff(ctx);
     if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
-    const b = (ctx.body ?? {}) as { title?: string; category?: string; body?: string; isPlatform?: boolean };
+    const b = (ctx.body ?? {}) as {
+      title?: string;
+      category?: string;
+      body?: string;
+      isPlatform?: boolean;
+      targetCategories?: string[];
+      targetSpeciesCodes?: string[];
+    };
     if (!b.title?.trim() || !b.body?.trim()) {
       return sendJson(ctx.res, 400, { error: 'Název a text šablony jsou povinné.' });
     }
     const targetPractice = b.isPlatform && s.role === 'superadmin' ? null : s.practiceId;
+    const targetCategories = Array.isArray(b.targetCategories) ? b.targetCategories : [];
+    const targetSpeciesCodes = Array.isArray(b.targetSpeciesCodes) ? b.targetSpeciesCodes : [];
     const id = `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     ctx.db
-      .prepare(`INSERT INTO advice_templates (id, practice_id, title, category, body) VALUES (?, ?, ?, ?, ?)`)
-      .run(id, targetPractice, b.title.trim(), b.category ?? 'Obecné', b.body.trim());
-    sendJson(ctx.res, 201, { id, practiceId: targetPractice, title: b.title.trim(), category: b.category ?? 'Obecné', body: b.body.trim() });
+      .prepare(
+        `INSERT INTO advice_templates (id, practice_id, title, category, body, target_categories_json, target_species_codes_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        targetPractice,
+        b.title.trim(),
+        b.category ?? 'Obecné',
+        b.body.trim(),
+        JSON.stringify(targetCategories),
+        JSON.stringify(targetSpeciesCodes)
+      );
+    sendJson(ctx.res, 201, {
+      id,
+      practiceId: targetPractice,
+      title: b.title.trim(),
+      category: b.category ?? 'Obecné',
+      body: b.body.trim(),
+      targetCategories,
+      targetSpeciesCodes,
+    });
+  });
+
+  router.add('DELETE', '/api/v1/m01/advice-templates/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const row = ctx.db
+      .prepare('SELECT id, practice_id, title FROM advice_templates WHERE id = ?')
+      .get(ctx.params.id) as { id: string; practice_id: string | null; title: string } | undefined;
+    if (!row) {
+      return sendJson(ctx.res, 404, { error: 'Šablona nebyla nalezena.' });
+    }
+    if (row.practice_id === null && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Systémovou šablonu může odstranit pouze Superadmin.' });
+    }
+    if (row.practice_id !== null && row.practice_id !== s.practiceId) {
+      return sendJson(ctx.res, 403, { error: 'Přístup k šabloně byl zamítnut.' });
+    }
+    ctx.db.prepare('DELETE FROM advice_templates WHERE id = ?').run(row.id);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'advice_template',
+      entityId: row.id,
+      action: 'DELETE_ADVICE_TEMPLATE',
+      summary: `Odstraněna šablona pokynů: ${row.title}.`,
+    });
+    sendJson(ctx.res, 200, { deleted: true, id: row.id });
   });
 
   router.add('GET', '/api/v1/m01/visits', (ctx) => {

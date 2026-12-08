@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Sparkles } from 'lucide-react';
-import { applyCzechTypography, type Patient } from '@vet360/shared-domain';
+import {
+  applyCzechTypography,
+  CATEGORY_SHORT_LABELS,
+  filterAdviceTemplatesForPatient,
+  type Patient,
+  type PatientCategory,
+} from '@vet360/shared-domain';
 import {
   AutocompleteInput,
   Badge,
@@ -109,6 +115,10 @@ export const VisitsWorkspace: React.FC<{
   const patientMap = useMemo(() => new Map(patients.map((p) => [p.id, p])), [patients]);
   const currentPatient = patientMap.get(patientId);
   const patientCases = cases.filter((c) => c.patientId === patientId);
+  const speciesTemplates = useMemo(
+    () => filterAdviceTemplatesForPatient(templates, currentPatient),
+    [templates, currentPatient]
+  );
 
   useEffect(() => {
     if (caseId && !patientCases.some((c) => c.id === caseId)) {
@@ -155,7 +165,9 @@ export const VisitsWorkspace: React.FC<{
 
       if (keyword) {
         const k = keyword.toLowerCase();
-        const tpl = templates.find(
+        const tpl = speciesTemplates.find(
+          (t) => t.title.toLowerCase().includes(k) || t.body.toLowerCase().includes(k)
+        ) ?? templates.find(
           (t) => t.title.toLowerCase().includes(k) || t.body.toLowerCase().includes(k)
         );
         if (tpl) {
@@ -457,6 +469,25 @@ export const VisitsWorkspace: React.FC<{
               ),
             },
             { key: 'title', header: 'Název šablony', render: (t) => <strong>{t.title}</strong> },
+            {
+              key: 'target',
+              header: 'Cílový druh',
+              render: (t) => {
+                if (t.targetSpeciesCodes && t.targetSpeciesCodes.length > 0) {
+                  return <Badge tone="success">{t.targetSpeciesCodes.join(', ')}</Badge>;
+                }
+                if (t.targetCategories && t.targetCategories.length > 0) {
+                  return (
+                    <Badge tone="info">
+                      {t.targetCategories
+                        .map((c) => CATEGORY_SHORT_LABELS[c as PatientCategory] ?? c)
+                        .join(', ')}
+                    </Badge>
+                  );
+                }
+                return <Badge tone="neutral">Všechny druhy</Badge>;
+              },
+            },
             { key: 'body', header: 'Text rady pro klienta', render: (t) => applyCzechTypography(t.body) },
           ]}
         />
@@ -762,7 +793,7 @@ export const VisitsWorkspace: React.FC<{
               onChange={(e) => handleAttachTemplate(e.target.value)}
             >
               <option value="">Přiložit šablonu rad…</option>
-              {templates.map((t) => (
+              {speciesTemplates.map((t) => (
                 <option key={t.id} value={t.id}>
                   [{t.practiceId ? 'Moje' : 'Platforma'}] {t.title}
                 </option>

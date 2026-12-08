@@ -11,6 +11,7 @@ import {
   Plus,
   ScanLine,
   SlidersHorizontal,
+  Sparkles,
   Stethoscope,
 } from 'lucide-react';
 import type { CalendarEvent, Client, Patient } from '@vet360/shared-domain';
@@ -63,6 +64,7 @@ export const TodayTab: React.FC<{
   onOpenAlerts: () => void;
   onOpenScanner: () => void;
   onOpenAccount: () => void;
+  onOpenAi: (ctxPatient?: Patient | null, initialPrompt?: string) => void;
 }> = ({
   calendar,
   clients,
@@ -77,6 +79,7 @@ export const TodayTab: React.FC<{
   onOpenAlerts,
   onOpenScanner,
   onOpenAccount,
+  onOpenAi,
 }) => {
   const [filter, setFilter] = useState<'scheduled' | 'completed' | 'all'>('scheduled');
   const [delayOpen, setDelayOpen] = useState(false);
@@ -167,6 +170,15 @@ export const TodayTab: React.FC<{
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="vet-app-icon-btn"
+            aria-label="AI Terénní kopilot"
+            title="AI Terénní kopilot"
+            onClick={() => onOpenAi(heroCtx?.patient ?? null)}
+          >
+            <Sparkles size={17} strokeWidth={2} color="#6358de" />
+          </button>
           <button
             type="button"
             className="vet-app-icon-btn"
@@ -486,38 +498,73 @@ export const TodayTab: React.FC<{
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
-              <Button
-                style={{ flex: 1, minHeight: 46, borderRadius: 16 }}
-                onClick={() => onStartVisit(heroCtx.patient?.id, nextStop.clientId)}
-              >
-                <Stethoscope size={16} />
-                Zahájit návštěvu
-              </Button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 2 }}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Button
+                  style={{ flex: 1, minHeight: 46, borderRadius: 16 }}
+                  onClick={() => onStartVisit(heroCtx.patient?.id, nextStop.clientId)}
+                >
+                  <Stethoscope size={16} />
+                  Zahájit návštěvu
+                </Button>
+                <button
+                  type="button"
+                  disabled={completingId === nextStop.id}
+                  onClick={() => handleComplete(nextStop.id)}
+                  title="Označit jako hotové"
+                  style={{
+                    height: 46,
+                    padding: '0 14px',
+                    borderRadius: 16,
+                    border: 'none',
+                    background: '#f4f5f7',
+                    color: 'var(--vet-text)',
+                    fontFamily: 'inherit',
+                    fontSize: 14,
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Check size={16} color="#0b996f" />
+                  Hotovo
+                </button>
+              </div>
+
               <button
                 type="button"
-                disabled={completingId === nextStop.id}
-                onClick={() => handleComplete(nextStop.id)}
-                title="Označit jako hotové"
+                title="OK, jsem tady · nadiktovat vše pomocí AI"
+                onClick={() =>
+                  onOpenAi(
+                    heroCtx.patient ?? null,
+                    heroCtx.client
+                      ? `Jsem na místě u ${heroCtx.client.displayName}${heroCtx.patient ? `, pacient ${heroCtx.patient.name}` : ''}. `
+                      : undefined
+                  )
+                }
                 style={{
-                  height: 46,
-                  padding: '0 16px',
-                  borderRadius: 16,
+                  width: '100%',
+                  height: 42,
+                  padding: '0 14px',
+                  borderRadius: 14,
                   border: 'none',
-                  background: '#f4f5f7',
-                  color: 'var(--vet-text)',
+                  background: '#efeefc',
+                  color: '#4539c4',
                   fontFamily: 'inherit',
-                  fontSize: 14.5,
+                  fontSize: 13.5,
                   fontWeight: 600,
                   display: 'inline-flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: 6,
                   cursor: 'pointer',
-                  flexShrink: 0,
                 }}
               >
-                <Check size={16} color="#0b996f" />
-                Hotovo
+                <Sparkles size={15} />
+                OK, jsem tady · Nadiktovat vše (AI)
               </button>
             </div>
           </div>

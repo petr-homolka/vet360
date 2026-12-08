@@ -13,6 +13,7 @@ import {
   Receipt,
   ScanLine,
   Search,
+  Sparkles,
   Stethoscope,
   Syringe,
   Trash2,
@@ -42,8 +43,9 @@ import {
   getClientWhatsAppHref,
   todayIso,
 } from './helpers.js';
+import { PatientHistorySheet, type HistorySection } from './PatientHistorySheet.js';
 import { compressImageFileToDataUrl } from './photoUtils.js';
-import type { MobileLedgerEntry, MobilePatientPhoto, MobileVisit } from './types.js';
+import type { MobileLedgerEntry, MobileOverdueReview, MobilePatientPhoto, MobileVisit } from './types.js';
 
 const CATEGORIES: Array<'ALL' | PatientCategory> = [
   'ALL',
@@ -59,8 +61,10 @@ export const PatientsTab: React.FC<{
   clients: Client[];
   visits: MobileVisit[];
   ledger: MobileLedgerEntry[];
+  overdueReviews?: MobileOverdueReview[];
   externalOpenPatientId?: string;
   onClearExternalOpenPatient?: () => void;
+  onOpenAi: (ctxPatient?: Patient | null) => void;
   onOpenScanner: () => void;
   onOpenQuickCreate: () => void;
   onLoadPhotos: (patientId: string) => Promise<MobilePatientPhoto[]>;
@@ -77,8 +81,10 @@ export const PatientsTab: React.FC<{
   clients,
   visits,
   ledger,
+  overdueReviews = [],
   externalOpenPatientId,
   onClearExternalOpenPatient,
+  onOpenAi,
   onOpenScanner,
   onOpenQuickCreate,
   onLoadPhotos,
@@ -91,6 +97,8 @@ export const PatientsTab: React.FC<{
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | PatientCategory>('ALL');
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historySection, setHistorySection] = useState<HistorySection>('all');
 
   // Patient photo documentation state
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -212,12 +220,26 @@ export const PatientsTab: React.FC<{
 
   const activeClient = selectedPatient ? clientMap.get(selectedPatient.clientId) : undefined;
   const activeVisits = useMemo(
-    () => (selectedPatient ? visits.filter((v) => v.patientId === selectedPatient.id).slice(0, 5) : []),
+    () =>
+      selectedPatient
+        ? visits
+            .filter((v) => v.patientId === selectedPatient.id)
+            .sort((a, b) => b.visitDate.localeCompare(a.visitDate))
+        : [],
     [selectedPatient, visits]
   );
   const activeLedger = useMemo(
-    () => (selectedPatient ? ledger.filter((l) => l.patientId === selectedPatient.id).slice(0, 5) : []),
+    () =>
+      selectedPatient
+        ? ledger
+            .filter((l) => l.patientId === selectedPatient.id)
+            .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
+        : [],
     [ledger, selectedPatient]
+  );
+  const activeOverdue = useMemo(
+    () => (selectedPatient ? overdueReviews.filter((o) => o.patientId === selectedPatient.id) : []),
+    [overdueReviews, selectedPatient]
   );
 
   const ownerPhone = getClientPrimaryPhone(activeClient);
@@ -237,6 +259,15 @@ export const PatientsTab: React.FC<{
         <h1 className="vet-app-large-title">Pacienti</h1>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="vet-app-icon-btn"
+            aria-label="AI Terénní kopilot"
+            title="AI Terénní kopilot"
+            onClick={() => onOpenAi(selectedPatient)}
+          >
+            <Sparkles size={17} strokeWidth={2} color="#6358de" />
+          </button>
           <button
             type="button"
             className="vet-app-icon-btn"
@@ -367,7 +398,9 @@ export const PatientsTab: React.FC<{
       {/* Patient Detail Bottom Sheet (strictly NO circular avatars in header) */}
       <SlideoutDrawer
         open={Boolean(selectedPatient)}
-        onClose={() => setSelectedPatient(null)}
+        onClose={() => {
+          if (!historyOpen && !viewerPhoto) setSelectedPatient(null);
+        }}
         title={selectedPatient ? `${selectedPatient.name} · ${selectedPatient.uid}` : ''}
         subtitle={
           selectedPatient
@@ -728,32 +761,74 @@ export const PatientsTab: React.FC<{
             )}
 
             <div className="vet-app-surface" style={{ gap: 8 }}>
-              <strong style={{ fontSize: 15 }}>Poslední návštěvy ({activeVisits.length})</strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <strong style={{ fontSize: 15 }}>Klinická historie ({activeVisits.length})</strong>
+                {(activeVisits.length > 0 || activeLedger.length > 0) && (
+                  <button
+                    type="button"
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#6358de',
+                      fontFamily: 'inherit',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 2,
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                    onClick={() => {
+                      setHistorySection('all');
+                      setHistoryOpen(true);
+                    }}
+                  >
+                    Celá historie
+                    <ChevronRight size={15} />
+                  </button>
+                )}
+              </div>
               {activeVisits.length === 0 ? (
                 <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>Zatím bez uložených návštěv.</div>
               ) : (
-                activeVisits.map((v) => (
-                  <div
+                activeVisits.slice(0, 4).map((v) => (
+                  <button
                     key={v.id}
+                    type="button"
+                    onClick={() => {
+                      setHistorySection('all');
+                      setHistoryOpen(true);
+                    }}
                     style={{
                       background: '#f4f5f7',
+                      border: 'none',
                       borderRadius: 14,
                       padding: '10px 12px',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 4,
+                      textAlign: 'left',
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      width: '100%',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <strong style={{ fontSize: 14 }}>{v.diagnosisText}</strong>
-                      <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>
+                      <strong style={{ fontSize: 14, color: 'var(--vet-text)' }}>{v.diagnosisText}</strong>
+                      <span className="tabular-nums" style={{ fontSize: 12, color: 'var(--vet-text-muted)', flexShrink: 0 }}>
                         {formatCzDate(v.visitDate)}
                       </span>
                     </div>
-                    {v.therapySummary && (
-                      <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>{v.therapySummary}</div>
+                    {v.anamnesis && (
+                      <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                        {v.anamnesis.slice(0, 95)}{v.anamnesis.length > 95 ? '…' : ''}
+                      </div>
                     )}
-                  </div>
+                    {v.therapySummary && (
+                      <div style={{ fontSize: 13, color: 'var(--vet-text)' }}>{v.therapySummary}</div>
+                    )}
+                  </button>
                 ))
               )}
             </div>
@@ -813,6 +888,16 @@ export const PatientsTab: React.FC<{
           />
         )}
       </SlideoutDrawer>
+
+      <PatientHistorySheet
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        patient={selectedPatient}
+        visits={activeVisits}
+        ledger={activeLedger}
+        overdueReviews={activeOverdue}
+        initialSection={historySection}
+      />
     </div>
   );
 };

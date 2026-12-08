@@ -132,4 +132,50 @@ describe('M01 Visits API & strict module independence', () => {
     const listAfter = await jsonReq(baseUrl, 'GET', '/api/v1/m01/patients/pat_3/photos', vetToken);
     expect(listAfter.data.photos.some((p: any) => p.id === photoId)).toBe(false);
   });
+
+  it('provides species-targeted advice templates without legacy pill-to-cat wording and supports create/delete', async () => {
+    const vet = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const vetToken = vet.data.token as string;
+    await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', vetToken, { M01: true });
+
+    const listRes = await jsonReq(baseUrl, 'GET', '/api/v1/m01/advice-templates', vetToken);
+    expect(listRes.status).toBe(200);
+    const tpls = listRes.data.templates as Array<{
+      id: string;
+      title: string;
+      targetCategories: string[];
+      targetSpeciesCodes: string[];
+    }>;
+    expect(tpls.some((t) => t.title.toLowerCase().includes('aplikace tablet kočce'))).toBe(false);
+    expect(tpls.some((t) => t.targetSpeciesCodes.includes('PES'))).toBe(true);
+    expect(tpls.some((t) => t.targetSpeciesCodes.includes('KOC'))).toBe(true);
+    expect(tpls.some((t) => t.targetSpeciesCodes.includes('KON'))).toBe(true);
+
+    const created = await jsonReq(baseUrl, 'POST', '/api/v1/m01/advice-templates', vetToken, {
+      title: 'Testovací šablona pro morče',
+      category: 'Prevence',
+      body: 'Zajistit dostatek sena a vitamínu C.',
+      targetCategories: ['COMPANION'],
+      targetSpeciesCodes: ['MOR'],
+    });
+    expect(created.status).toBe(201);
+    expect(created.data.targetSpeciesCodes).toEqual(['MOR']);
+
+    // Non-superadmin cannot delete platform template
+    const platDel = await jsonReq(baseUrl, 'DELETE', '/api/v1/m01/advice-templates/tpl_plat_1', vetToken);
+    expect(platDel.status).toBe(403);
+
+    // Practice can delete its own custom template
+    const delOwn = await jsonReq(
+      baseUrl,
+      'DELETE',
+      `/api/v1/m01/advice-templates/${created.data.id}`,
+      vetToken
+    );
+    expect(delOwn.status).toBe(200);
+    expect(delOwn.data.deleted).toBe(true);
+  });
 });

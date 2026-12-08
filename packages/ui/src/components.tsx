@@ -105,24 +105,36 @@ export const Field: React.FC<{
   label: string;
   required?: boolean;
   hint?: string;
+  action?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ label, required, hint, children }) => (
+}> = ({ label, required, hint, action, children }) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-    <span
+    <div
       style={{
-        fontSize: 'var(--vet-font-size-base)',
-        fontWeight: 600,
-        color: 'var(--vet-text)',
-        lineHeight: '24px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        flexWrap: 'wrap',
       }}
     >
-      {label}
-      {required && (
-        <span style={{ color: 'var(--vet-danger)', marginLeft: 4 }} aria-hidden="true">
-          *
-        </span>
-      )}
-    </span>
+      <span
+        style={{
+          fontSize: 'var(--vet-font-size-base)',
+          fontWeight: 600,
+          color: 'var(--vet-text)',
+          lineHeight: '24px',
+        }}
+      >
+        {label}
+        {required && (
+          <span style={{ color: 'var(--vet-danger)', marginLeft: 4 }} aria-hidden="true">
+            *
+          </span>
+        )}
+      </span>
+      {action}
+    </div>
     {children}
     {hint && (
       <span style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>{hint}</span>

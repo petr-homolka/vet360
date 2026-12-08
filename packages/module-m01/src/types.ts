@@ -55,6 +55,8 @@ export interface AdviceTemplate {
   title: string;
   category: string;
   body: string;
+  targetCategories?: string[];
+  targetSpeciesCodes?: string[];
 }
 
 export interface PatientPhoto {

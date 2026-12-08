@@ -51,6 +51,99 @@ export interface MobileAdviceTemplate {
   title: string;
   category: string;
   body: string;
+  targetCategories?: string[];
+  targetSpeciesCodes?: string[];
+}
+
+export type MobileCopilotIntent =
+  | 'visit_dictation'
+  | 'calendar_schedule'
+  | 'open_resource'
+  | 'clinical_consult';
+
+export interface MobileCopilotMatchedPatient {
+  id: string;
+  uid: string;
+  name: string;
+  speciesCode: string;
+  speciesName: string;
+  category: string;
+  isFoodProducing: boolean;
+  clientId?: string;
+  ownerName?: string;
+  locality?: string;
+  matchedBy: 'gps' | 'text' | 'context';
+  gpsDistanceKm?: number;
+  clinicalAlerts: Array<{ severity: string; label: string; detail?: string }>;
+  priorVisitCount: number;
+  latestVisitSummary?: string;
+  priorMedications: Array<{
+    medicineName: string;
+    dosage: string;
+    date: string;
+    source: 'prescription' | 'ledger';
+    activeWithdrawal?: string;
+  }>;
+}
+
+export interface MobileCopilotCalendarDraft {
+  title: string;
+  startAt: string;
+  endAt: string;
+  address?: string;
+  clientId?: string;
+  patientId?: string;
+  priority: 'urgent' | 'today' | 'normal';
+  description?: string;
+  savedEventId?: string;
+}
+
+export interface MobileCopilotVisitPrefill {
+  patientId?: string;
+  clientId?: string;
+  spokenPatientName?: string;
+  spokenOwnerName?: string;
+  localityText?: string;
+  diagnosisText: string;
+  anamnesis: string;
+  clinicalFindings: string;
+  therapySummary: string;
+  clientInstructions: string;
+}
+
+export interface MobileCopilotMatchedResource {
+  kind: 'patient' | 'client' | 'visit' | 'document' | 'photo';
+  id: string;
+  title: string;
+  subtitle: string;
+  patientId?: string;
+  clientId?: string;
+}
+
+export interface MobileCopilotResponse {
+  source: 'gemini-live' | 'deterministic-fallback';
+  intents: MobileCopilotIntent[];
+  reply: string;
+  matchedPatient?: MobileCopilotMatchedPatient;
+  gpsContext?: {
+    lat: number;
+    lng: number;
+    nearestClientId?: string;
+    nearestClientName?: string;
+    nearestDistanceKm?: number;
+  };
+  visitPrefill?: MobileCopilotVisitPrefill;
+  calendarDraft?: MobileCopilotCalendarDraft;
+  matchedResources: MobileCopilotMatchedResource[];
+  alerts: Array<{
+    severity: 'critical' | 'warning' | 'info';
+    title: string;
+    detail: string;
+  }>;
+  clinicalGuidance?: {
+    possibleCauses: string[];
+    recommendedSteps: string[];
+  };
 }
 
 export interface MobileOverdueReview {

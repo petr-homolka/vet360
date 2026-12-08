@@ -6,6 +6,7 @@ import {
   Plus,
   QrCode,
   Receipt,
+  Sparkles,
   Stethoscope,
   Trash2,
 } from 'lucide-react';
@@ -66,6 +67,7 @@ export const BillingAlertsTab: React.FC<{
   }) => Promise<MobileDocument>;
   onStartVisit: (patientId: string, clientId?: string) => void;
   onJumpToStock: () => void;
+  onOpenAi: () => void;
 }> = ({
   subTab,
   onSubTabChange,
@@ -82,6 +84,7 @@ export const BillingAlertsTab: React.FC<{
   onCreateDocument,
   onStartVisit,
   onJumpToStock,
+  onOpenAi,
 }) => {
   const [clientId, setClientId] = useState(clients[0]?.id ?? '');
   const [patientId, setPatientId] = useState('');
@@ -213,6 +216,15 @@ export const BillingAlertsTab: React.FC<{
       {/* Native Large Title */}
       <div className="vet-app-screen-header">
         <h1 className="vet-app-large-title">Pokladna</h1>
+        <button
+          type="button"
+          className="vet-app-icon-btn"
+          aria-label="AI Terénní kopilot"
+          title="AI Terénní kopilot"
+          onClick={onOpenAi}
+        >
+          <Sparkles size={17} strokeWidth={2} color="#6358de" />
+        </button>
       </div>
 
       {/* iOS Segmented Switcher */}

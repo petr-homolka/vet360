@@ -41,6 +41,7 @@ import {
   MobileShell,
   SlideoutDrawer,
 } from '@vet360/ui';
+import { AiCopilotSheet } from './AiCopilotSheet.js';
 import { BillingAlertsTab } from './BillingAlertsTab.js';
 import { getBatchStatus, todayIso } from './helpers.js';
 import { PatientsTab } from './PatientsTab.js';
@@ -55,6 +56,10 @@ import type {
   MobileAdviceTemplate,
   MobileBatch,
   MobileCacheSnapshot,
+  MobileCopilotCalendarDraft,
+  MobileCopilotMatchedResource,
+  MobileCopilotResponse,
+  MobileCopilotVisitPrefill,
   MobileDocument,
   MobileLedgerEntry,
   MobileOverdueReview,
@@ -88,6 +93,10 @@ export const App: React.FC = () => {
   const [quickCreateChipCode, setQuickCreateChipCode] = useState<string | undefined>(undefined);
   const [externalOpenPatientId, setExternalOpenPatientId] = useState<string | undefined>(undefined);
   const [externalStockSearch, setExternalStockSearch] = useState<string | undefined>(undefined);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [copilotContextPatient, setCopilotContextPatient] = useState<Patient | null>(null);
+  const [copilotInitialPrompt, setCopilotInitialPrompt] = useState<string | undefined>(undefined);
+  const [copilotPrefill, setCopilotPrefill] = useState<MobileCopilotVisitPrefill | null>(null);
   const [syncing, setSyncing] = useState(false);
 
   const [clients, setClients] = useState<Client[]>([]);
@@ -301,6 +310,72 @@ export const App: React.FC = () => {
       });
     },
     [api]
+  );
+
+  const handleOpenCopilot = useCallback((ctxPatient?: Patient | null, prompt?: string) => {
+    setCopilotContextPatient(ctxPatient ?? null);
+    setCopilotInitialPrompt(prompt);
+    setCopilotOpen(true);
+  }, []);
+
+  const handleActivatePaidAi = useCallback(async () => {
+    const res = await api.patch<{ modules: PracticeModuleFlags }>('/api/v1/modules', {
+      M11: true,
+    });
+    setModules(res.modules);
+    await loadAll();
+  }, [api, loadAll]);
+
+  const handleAskCopilot = useCallback(
+    async (input: {
+      message: string;
+      gpsLat?: number;
+      gpsLng?: number;
+      patientId?: string;
+      clientId?: string;
+    }): Promise<MobileCopilotResponse> => {
+      return api.post<MobileCopilotResponse>('/api/v1/m11/copilot', input);
+    },
+    [api]
+  );
+
+  const handleSaveCopilotCalendarEvent = useCallback(
+    async (draft: MobileCopilotCalendarDraft) => {
+      await api.post('/api/v1/calendar', {
+        layer: 'vet_work',
+        eventKind: 'field_visit',
+        title: draft.title,
+        description: draft.description,
+        startAt: draft.startAt,
+        endAt: draft.endAt,
+        clientId: draft.clientId,
+        patientId: draft.patientId,
+        address: draft.address,
+        priority: draft.priority,
+        includeInRoute: true,
+      });
+      await loadAll();
+    },
+    [api, loadAll]
+  );
+
+  const handleOpenCopilotResource = useCallback(
+    (res: MobileCopilotMatchedResource) => {
+      if (res.kind === 'document') {
+        setBillingSubTab('checkout');
+        setTab('billing');
+        return;
+      }
+      const targetPatId =
+        res.patientId ??
+        (res.kind === 'patient' ? res.id : undefined) ??
+        (res.clientId ? patients.find((p) => p.clientId === res.clientId)?.id : undefined);
+      if (targetPatId) {
+        setExternalOpenPatientId(targetPatId);
+        setTab('patients');
+      }
+    },
+    [patients]
   );
 
   const vanLocationIds = useMemo(
@@ -711,6 +786,7 @@ export const App: React.FC = () => {
             }}
             onOpenScanner={() => setScannerOpen(true)}
             onOpenAccount={() => setAccountOpen(true)}
+            onOpenAi={handleOpenCopilot}
           />
         )}
 
@@ -720,8 +796,10 @@ export const App: React.FC = () => {
             clients={clients}
             visits={visits}
             ledger={ledger}
+            overdueReviews={overdueReviews}
             externalOpenPatientId={externalOpenPatientId}
             onClearExternalOpenPatient={() => setExternalOpenPatientId(undefined)}
+            onOpenAi={(pat) => handleOpenCopilot(pat)}
             onOpenScanner={() => setScannerOpen(true)}
             onOpenQuickCreate={() => {
               setQuickCreateMode('patient');
@@ -752,7 +830,14 @@ export const App: React.FC = () => {
             locations={locations}
             catalog={catalog}
             adviceTemplates={adviceTemplates}
+            visits={visits}
+            ledger={ledger}
+            overdueReviews={overdueReviews}
+            aiEnabled={Boolean(modules.M11)}
             prefillPatientId={prefillVisitPatientId}
+            copilotPrefill={copilotPrefill}
+            onConsumeCopilotPrefill={() => setCopilotPrefill(null)}
+            onOpenAi={(pat) => handleOpenCopilot(pat)}
             onSaveVisit={handleSaveVisit}
             onUploadVisitPhotos={handleUploadVisitPhotos}
             onProceedToBilling={(prefill) => {
@@ -771,6 +856,7 @@ export const App: React.FC = () => {
             prefillDispensePatientId={prefillDispensePatientId}
             externalSearch={externalStockSearch}
             onClearExternalSearch={() => setExternalStockSearch(undefined)}
+            onOpenAi={() => handleOpenCopilot(null)}
             onOpenScanner={() => setScannerOpen(true)}
             onOpenBatch={handleOpenBatch}
             onDispenseBatch={handleDispenseBatch}
@@ -797,6 +883,7 @@ export const App: React.FC = () => {
             onCreateDocument={handleCreateDocument}
             onStartVisit={(pId) => handleStartVisit(pId)}
             onJumpToStock={() => setTab('stock')}
+            onOpenAi={() => handleOpenCopilot(null)}
           />
         )}
       </MobileShell>
@@ -921,6 +1008,25 @@ export const App: React.FC = () => {
           setExternalOpenPatientId(created.id);
           setTab('patients');
         }}
+      />
+
+      {/* Paid M11 AI Field Copilot Sheet */}
+      <AiCopilotSheet
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        aiEnabled={Boolean(modules.M11)}
+        isAdmin={user?.role === 'vet_admin' || user?.role === 'superadmin'}
+        contextPatient={copilotContextPatient}
+        contextPrompt={copilotInitialPrompt}
+        onActivatePaidAi={handleActivatePaidAi}
+        onAskCopilot={handleAskCopilot}
+        onApplyVisitPrefill={(prefill) => {
+          setCopilotPrefill(prefill);
+          if (prefill.patientId) setPrefillVisitPatientId(prefill.patientId);
+          setTab('visit');
+        }}
+        onSaveCalendarEvent={handleSaveCopilotCalendarEvent}
+        onOpenResource={handleOpenCopilotResource}
       />
     </DictationProvider>
   );
