@@ -318,11 +318,6 @@ export const QuickCreateSheet: React.FC<{
       open={open}
       onClose={onClose}
       title={mode === 'patient' ? 'Nový pacient v terénu' : 'Nový klient / stáj'}
-      subtitle={
-        mode === 'patient'
-          ? 'Automaticky vygeneruje UID a QR kartu'
-          : 'Podpora ARES podle IČO i uložení GPS příjezdu'
-      }
       width={430}
       footer={
         <>
@@ -631,7 +626,7 @@ export const QuickCreateSheet: React.FC<{
               {gpsNotice && <Badge tone={gpsLat !== undefined ? 'success' : 'neutral'}>{gpsNotice}</Badge>}
             </div>
 
-            <Field label="Poznámka k příjezdu (s diktováním)">
+            <Field label="Poznámka k příjezdu">
               <Textarea
                 rows={3}
                 value={arrivalNote}

@@ -184,7 +184,6 @@ export const ScannerSheet: React.FC<{
       open={open}
       onClose={onClose}
       title="Skener QR & čárových kódů"
-      subtitle="QR karta pacienta, mikročip nebo šarže léčiva"
       width={430}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

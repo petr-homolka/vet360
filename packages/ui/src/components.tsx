@@ -173,11 +173,25 @@ export const Textarea: React.FC<TextareaProps> = ({
     }
   });
 
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const recognitionRef = useRef<any>(null);
   const valueRef = useRef('');
 
   const currentVal = value !== undefined ? String(value) : uncontrolledVal;
   valueRef.current = currentVal;
+
+  useEffect(() => {
+    if (
+      typeof document === 'undefined' ||
+      document.documentElement.getAttribute('data-vet-mobile') !== 'true'
+    ) {
+      return;
+    }
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(340, Math.max(84, el.scrollHeight))}px`;
+  }, [currentVal]);
 
   const emitChange = (nextVal: string) => {
     if (value === undefined) setUncontrolledVal(nextVal);
@@ -322,6 +336,7 @@ export const Textarea: React.FC<TextareaProps> = ({
   if (!dictation) {
     return (
       <textarea
+        ref={textareaRef}
         rows={rows}
         value={value}
         defaultValue={defaultValue}
@@ -340,6 +355,7 @@ export const Textarea: React.FC<TextareaProps> = ({
     <div>
       <div className="vet-textarea-box">
         <textarea
+          ref={textareaRef}
           rows={rows}
           value={currentVal}
           disabled={disabled}

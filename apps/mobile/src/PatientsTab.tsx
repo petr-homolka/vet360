@@ -234,10 +234,7 @@ export const PatientsTab: React.FC<{
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Native Large Title + Scanner & Quick Create */}
       <div className="vet-app-screen-header">
-        <div>
-          <div className="vet-app-eyebrow">{patients.length} v kartotéce</div>
-          <h1 className="vet-app-large-title">Pacienti</h1>
-        </div>
+        <h1 className="vet-app-large-title">Pacienti</h1>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button

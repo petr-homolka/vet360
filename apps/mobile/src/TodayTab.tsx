@@ -643,7 +643,6 @@ export const TodayTab: React.FC<{
         open={noteDrawerOpen}
         onClose={() => setNoteDrawerOpen(false)}
         title="Rychlý výjezd / poznámka"
-        subtitle="Uloží se online nebo do offline fronty"
         width={430}
         footer={
           <>
@@ -686,7 +685,7 @@ export const TodayTab: React.FC<{
               required
             />
           </Field>
-          <Field label="Terénní poznámka (s diktováním)">
+          <Field label="Poznámka">
             <Textarea
               rows={4}
               value={noteBody}

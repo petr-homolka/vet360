@@ -243,10 +243,7 @@ export const StockTab: React.FC<{
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Native Large Title + Compact View Switcher */}
       <div className="vet-app-screen-header">
-        <div>
-          <div className="vet-app-eyebrow">Lékárna v terénu</div>
-          <h1 className="vet-app-large-title">Auto & sklad</h1>
-        </div>
+        <h1 className="vet-app-large-title">Auto & sklad</h1>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <button
