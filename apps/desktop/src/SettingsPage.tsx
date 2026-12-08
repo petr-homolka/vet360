@@ -1566,15 +1566,17 @@ export const SettingsPage: React.FC<{
                   </span>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                      {modules.M11 ? 'Modul AI asistent M11 je aktivní' : 'Modul AI asistent M11 je vypnutý'}
+                      {modules.M11
+                        ? 'Placený modul AI terénní kopilot (M11 – Pro AI) je aktivní'
+                        : 'Placený modul AI terénní kopilot (M11 – Pro AI) není v základním tarifu'}
                     </div>
                     <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginBottom: 12 }}>
                       {applyCzechTypography(
-                        'AI funkce ve Vet360 jsou vždy volitelné a nikdy neodesílají data bez vědomí lékařky.'
+                        'Doplňková placená služba (balíček Pro AI / +290 Kč měsíčně): jedním diktátem zapíše návštěvu podle GPS i majitele, naplánuje kalendář, otevře dokumenty a pohlídá lékové kontraindikace. Nikdy neodesílá data bez vědomí lékařky.'
                       )}
                     </div>
                     <Button size="sm" variant="secondary" onClick={() => onToggleModule('M11')}>
-                      {modules.M11 ? 'Vypnout modul M11' : 'Zapnout modul M11'}
+                      {modules.M11 ? 'Vypnout modul M11' : 'Aktivovat placený modul M11'}
                     </Button>
                   </div>
                 </div>

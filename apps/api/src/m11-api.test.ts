@@ -84,4 +84,42 @@ describe('M11 Optional AI Assistant (strictly gated, USKVBL box scan)', () => {
     });
     expect(res.status).toBe(403);
   });
+
+  it('gates /copilot as paid module (403 when M11 off) and supports GPS + visit extraction + calendar scheduling when enabled', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+    await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', token, { M11: false });
+
+    const locked = await jsonReq(baseUrl, 'POST', '/api/v1/m11/copilot', token, {
+      message: 'Najdi psa Rexe',
+    });
+    expect(locked.status).toBe(403);
+
+    await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', token, { M11: true });
+
+    // GPS lookup + implausible temperature alert + visit prefill
+    const gpsCopilot = await jsonReq(baseUrl, 'POST', '/api/v1/m11/copilot', token, {
+      message: 'Koukám na psa Rexe, má podlité oči, teplota 48 stupňů, doporuč další postup.',
+      gpsLat: 49.7815,
+      gpsLng: 14.6869,
+    });
+    expect(gpsCopilot.status).toBe(200);
+    expect(gpsCopilot.data.matchedPatient.id).toBe('pat_1');
+    expect(gpsCopilot.data.alerts.some((a: any) => a.title.includes('48'))).toBe(true);
+    expect(gpsCopilot.data.clinicalGuidance.possibleCauses.length).toBeGreaterThanOrEqual(2);
+    expect(gpsCopilot.data.visitPrefill.patientId).toBe('pat_1');
+
+    // Natural language calendar scheduling
+    const calCopilot = await jsonReq(baseUrl, 'POST', '/api/v1/m11/copilot', token, {
+      message: 'Zítra pojedu do Kořenova v 9:30, je tam nemocný pes Rex, kašle a je unavený.',
+      executeCalendar: true,
+    });
+    expect(calCopilot.status).toBe(200);
+    expect(calCopilot.data.calendarDraft.savedEventId).toBeDefined();
+    expect(calCopilot.data.calendarDraft.address).toContain('Kořenov');
+    expect(calCopilot.data.calendarDraft.priority).toBe('urgent');
+  });
 });

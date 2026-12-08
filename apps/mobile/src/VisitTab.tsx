@@ -4,20 +4,25 @@ import {
   ArrowRight,
   Camera,
   CheckCircle2,
+  ChevronRight,
+  History,
   ImagePlus,
+  Lock,
   Plus,
   Receipt,
+  Sparkles,
   Syringe,
   Trash2,
   Truck,
   Warehouse,
 } from 'lucide-react';
-import type {
-  CatalogItem,
-  Client,
-  LineItemInput,
-  Location,
-  Patient,
+import {
+  filterAdviceTemplatesForPatient,
+  type CatalogItem,
+  type Client,
+  type LineItemInput,
+  type Location,
+  type Patient,
 } from '@vet360/shared-domain';
 import {
   Badge,
@@ -27,12 +32,17 @@ import {
   Select,
   Textarea,
 } from '@vet360/ui';
-import { getBatchStatus, sortBatchesVanFirst, todayIso } from './helpers.js';
+import { formatCzDate, getBatchStatus, sortBatchesVanFirst, todayIso } from './helpers.js';
+import { PatientHistorySheet, type HistorySection } from './PatientHistorySheet.js';
 import { compressImageFileToDataUrl } from './photoUtils.js';
 import type {
   DraftPhotoAttachment,
   MobileAdviceTemplate,
   MobileBatch,
+  MobileCopilotVisitPrefill,
+  MobileLedgerEntry,
+  MobileOverdueReview,
+  MobileVisit,
   QuickBillPrefill,
 } from './types.js';
 
@@ -52,7 +62,14 @@ export const VisitTab: React.FC<{
   locations: Location[];
   catalog: CatalogItem[];
   adviceTemplates: MobileAdviceTemplate[];
+  visits: MobileVisit[];
+  ledger: MobileLedgerEntry[];
+  overdueReviews: MobileOverdueReview[];
+  aiEnabled: boolean;
   prefillPatientId?: string;
+  copilotPrefill?: MobileCopilotVisitPrefill | null;
+  onConsumeCopilotPrefill?: () => void;
+  onOpenAi: (ctxPatient: Patient | null) => void;
   onSaveVisit: (payload: {
     patientId: string;
     diagnosisText: string;
@@ -85,7 +102,14 @@ export const VisitTab: React.FC<{
   locations,
   catalog,
   adviceTemplates,
+  visits,
+  ledger,
+  overdueReviews,
+  aiEnabled,
   prefillPatientId,
+  copilotPrefill,
+  onConsumeCopilotPrefill,
+  onOpenAi,
   onSaveVisit,
   onUploadVisitPhotos,
   onProceedToBilling,
@@ -99,6 +123,9 @@ export const VisitTab: React.FC<{
   const [privateNotes, setPrivateNotes] = useState('');
   const [medLines, setMedLines] = useState<DraftMedicationLine[]>([]);
   const [photoAttachments, setPhotoAttachments] = useState<DraftPhotoAttachment[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historySection, setHistorySection] = useState<HistorySection>('all');
+  const [showAllTemplates, setShowAllTemplates] = useState(false);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
@@ -111,11 +138,33 @@ export const VisitTab: React.FC<{
   } | null>(null);
 
   useEffect(() => {
+    if (!patientId && patients.length > 0) {
+      setPatientId(prefillPatientId ?? patients[0].id);
+    }
+  }, [patientId, patients, prefillPatientId]);
+
+  useEffect(() => {
     if (prefillPatientId) {
       setPatientId(prefillPatientId);
       setSavedResult(null);
     }
   }, [prefillPatientId]);
+
+  useEffect(() => {
+    setShowAllTemplates(false);
+  }, [patientId]);
+
+  useEffect(() => {
+    if (!copilotPrefill) return;
+    if (copilotPrefill.patientId) setPatientId(copilotPrefill.patientId);
+    if (copilotPrefill.diagnosisText) setDiagnosisText(copilotPrefill.diagnosisText);
+    if (copilotPrefill.anamnesis) setAnamnesis(copilotPrefill.anamnesis);
+    if (copilotPrefill.clinicalFindings) setClinicalFindings(copilotPrefill.clinicalFindings);
+    if (copilotPrefill.therapySummary) setTherapySummary(copilotPrefill.therapySummary);
+    if (copilotPrefill.clientInstructions) setClientInstructions(copilotPrefill.clientInstructions);
+    setSavedResult(null);
+    onConsumeCopilotPrefill?.();
+  }, [copilotPrefill, onConsumeCopilotPrefill]);
 
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const locationMap = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations]);
@@ -148,6 +197,74 @@ export const VisitTab: React.FC<{
 
   const batchMap = useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches]);
   const catalogMap = useMemo(() => new Map(catalog.map((c) => [c.id, c])), [catalog]);
+
+  const patientVisits = useMemo(
+    () =>
+      selectedPatient
+        ? visits
+            .filter((v) => v.patientId === selectedPatient.id)
+            .sort((a, b) => b.visitDate.localeCompare(a.visitDate))
+        : [],
+    [selectedPatient, visits]
+  );
+
+  const patientLedger = useMemo(
+    () =>
+      selectedPatient
+        ? ledger
+            .filter((l) => l.patientId === selectedPatient.id)
+            .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
+        : [],
+    [ledger, selectedPatient]
+  );
+
+  const patientOverdue = useMemo(
+    () => (selectedPatient ? overdueReviews.filter((o) => o.patientId === selectedPatient.id) : []),
+    [overdueReviews, selectedPatient]
+  );
+
+  const activeWithdrawals = useMemo(
+    () =>
+      patientLedger.filter(
+        (l) =>
+          (l.withdrawalEndMeat && l.withdrawalEndMeat >= today) ||
+          (l.withdrawalEndMilk && l.withdrawalEndMilk >= today) ||
+          (l.withdrawalEndEggs && l.withdrawalEndEggs >= today)
+      ),
+    [patientLedger, today]
+  );
+
+  const latestVisit = patientVisits[0] ?? null;
+  const latestPrivateNote = useMemo(
+    () => patientVisits.find((v) => v.privateNotes?.trim())?.privateNotes?.trim() ?? null,
+    [patientVisits]
+  );
+  const priorAnamnesisCount = useMemo(
+    () => patientVisits.filter((v) => v.anamnesis.trim().length > 0).length,
+    [patientVisits]
+  );
+  const priorFindingsCount = useMemo(
+    () => patientVisits.filter((v) => v.clinicalFindings.trim().length > 0 || Boolean(v.anesthesiaNote)).length,
+    [patientVisits]
+  );
+  const priorTherapyCount = useMemo(
+    () =>
+      patientVisits.filter((v) => v.therapySummary.trim().length > 0 || v.prescriptions.length > 0).length +
+      patientLedger.length,
+    [patientLedger.length, patientVisits]
+  );
+
+  const speciesFilteredTemplates = useMemo(
+    () => filterAdviceTemplatesForPatient(adviceTemplates, selectedPatient),
+    [adviceTemplates, selectedPatient]
+  );
+
+  const visibleTemplates = showAllTemplates ? adviceTemplates : speciesFilteredTemplates;
+
+  const openHistory = (sec: HistorySection = 'all') => {
+    setHistorySection(sec);
+    setHistoryOpen(true);
+  };
 
   const addMedLine = () => {
     const first = availableBatches[0];
@@ -356,9 +473,24 @@ export const VisitTab: React.FC<{
 
   return (
     <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Native Large Title */}
+      {/* Native Large Title + One-Tap AI Arrival Dictation */}
       <div className="vet-app-screen-header">
         <h1 className="vet-app-large-title">Nová návštěva</h1>
+
+        <button
+          type="button"
+          className="vet-mobile-chip"
+          style={{
+            background: aiEnabled ? '#efeefc' : '#ffffff',
+            color: aiEnabled ? '#4539c4' : 'var(--vet-text)',
+            fontWeight: 600,
+            boxShadow: '0 2px 8px rgba(27, 27, 27, 0.06)',
+          }}
+          onClick={() => onOpenAi(selectedPatient)}
+        >
+          <Sparkles size={14} color="#6358de" />
+          <span>{aiEnabled ? 'Jsem tady · AI' : 'AI diktát · Pro'}</span>
+        </button>
       </div>
 
       <div className="vet-app-surface">
@@ -416,7 +548,177 @@ export const VisitTab: React.FC<{
         )}
       </div>
 
-      {/* SOAP Fields with Dictation */}
+      {/* Patient Clinical History Card (always visible context for treating vet) */}
+      {selectedPatient && (
+        patientVisits.length > 0 || patientLedger.length > 0 ? (
+          <div className="vet-app-surface" style={{ gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => openHistory('all')}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                padding: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                cursor: 'pointer',
+                width: '100%',
+                textAlign: 'left',
+                fontFamily: 'inherit',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                <History size={16} color="#6358de" style={{ flexShrink: 0 }} />
+                <strong style={{ fontSize: 15, color: 'var(--vet-text)' }}>Klinická historie</strong>
+                <span
+                  className="tabular-nums"
+                  style={{
+                    background: '#efeefc',
+                    color: '#4539c4',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                  }}
+                >
+                  {patientVisits.length} {patientVisits.length === 1 ? 'návštěva' : patientVisits.length < 5 ? 'návštěvy' : 'návštěv'}
+                </span>
+              </div>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 13, fontWeight: 600, color: '#6358de' }}>
+                Vše
+                <ChevronRight size={15} />
+              </span>
+            </button>
+
+            {latestVisit && (
+              <div
+                style={{
+                  background: '#f7f8fa',
+                  borderRadius: 14,
+                  padding: '10px 12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 5,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <strong style={{ fontSize: 14, color: 'var(--vet-text)' }}>{latestVisit.diagnosisText}</strong>
+                  <span className="tabular-nums" style={{ fontSize: 12, color: 'var(--vet-text-muted)', flexShrink: 0 }}>
+                    {formatCzDate(latestVisit.visitDate)}
+                  </span>
+                </div>
+                {latestVisit.anamnesis.trim() && (
+                  <div
+                    style={{
+                      fontSize: 13,
+                      color: 'var(--vet-text-muted)',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <strong>Anamnéza:</strong> {latestVisit.anamnesis}
+                  </div>
+                )}
+                {latestVisit.therapySummary.trim() && (
+                  <div
+                    style={{
+                      fontSize: 13,
+                      color: 'var(--vet-text)',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <strong>Terapie:</strong> {latestVisit.therapySummary}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {latestPrivateNote && (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  color: '#92400e',
+                  borderRadius: 12,
+                  padding: '7px 10px',
+                  fontSize: 12.5,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Lock size={13} style={{ flexShrink: 0 }} />
+                <span>{latestPrivateNote}</span>
+              </div>
+            )}
+
+            {(activeWithdrawals.length > 0 || patientOverdue.length > 0) && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {activeWithdrawals.map((w) => (
+                  <Badge key={w.id} tone="warning">
+                    Ochranná lhůta: {w.medicationName}
+                  </Badge>
+                ))}
+                {patientOverdue.map((o) => (
+                  <Badge key={`${o.visitId}-${o.medicineName}`} tone="danger">
+                    Kontrola: {o.medicineName}
+                  </Badge>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="vet-mobile-chip"
+                style={{ minHeight: 32, padding: '4px 11px', fontSize: 13, background: '#f4f5f7', boxShadow: 'none' }}
+                onClick={() => openHistory('anamnesis')}
+              >
+                Anamnéza ({priorAnamnesisCount})
+              </button>
+              <button
+                type="button"
+                className="vet-mobile-chip"
+                style={{ minHeight: 32, padding: '4px 11px', fontSize: 13, background: '#f4f5f7', boxShadow: 'none' }}
+                onClick={() => openHistory('therapy')}
+              >
+                Terapie ({priorTherapyCount})
+              </button>
+              <button
+                type="button"
+                className="vet-mobile-chip"
+                style={{ minHeight: 32, padding: '4px 11px', fontSize: 13, background: '#f4f5f7', boxShadow: 'none' }}
+                onClick={() => openHistory('findings')}
+              >
+                Nálezy ({priorFindingsCount})
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div
+            className="vet-app-surface"
+            style={{
+              padding: '10px 14px',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 13.5,
+              color: 'var(--vet-text-muted)',
+            }}
+          >
+            <History size={15} style={{ flexShrink: 0 }} />
+            <span>První návštěva pacienta – zatím bez předchozí historie.</span>
+          </div>
+        )
+      )}
+
+      {/* SOAP Fields with Dictation & History Links */}
       <div className="vet-mobile-card" style={{ gap: 14 }}>
         <Field label="Diagnóza / důvod výjezdu" required>
           <Input
@@ -427,7 +729,29 @@ export const VisitTab: React.FC<{
           />
         </Field>
 
-        <Field label="Anamnéza">
+        <Field
+          label="Anamnéza"
+          action={
+            priorAnamnesisCount > 0 ? (
+              <button
+                type="button"
+                className="vet-mobile-chip"
+                style={{
+                  minHeight: 26,
+                  padding: '2px 9px',
+                  fontSize: 12,
+                  background: '#efeefc',
+                  color: '#4539c4',
+                  fontWeight: 600,
+                  boxShadow: 'none',
+                }}
+                onClick={() => openHistory('anamnesis')}
+              >
+                Minulá ({priorAnamnesisCount})
+              </button>
+            ) : undefined
+          }
+        >
           <Textarea
             rows={3}
             value={anamnesis}
@@ -436,7 +760,29 @@ export const VisitTab: React.FC<{
           />
         </Field>
 
-        <Field label="Klinický nález">
+        <Field
+          label="Klinický nález"
+          action={
+            priorFindingsCount > 0 ? (
+              <button
+                type="button"
+                className="vet-mobile-chip"
+                style={{
+                  minHeight: 26,
+                  padding: '2px 9px',
+                  fontSize: 12,
+                  background: '#f4f5f7',
+                  color: 'var(--vet-text)',
+                  fontWeight: 600,
+                  boxShadow: 'none',
+                }}
+                onClick={() => openHistory('findings')}
+              >
+                Porovnat minulé ({priorFindingsCount})
+              </button>
+            ) : undefined
+          }
+        >
           <Textarea
             rows={3}
             value={clinicalFindings}
@@ -445,7 +791,29 @@ export const VisitTab: React.FC<{
           />
         </Field>
 
-        <Field label="Provedená terapie">
+        <Field
+          label="Provedená terapie"
+          action={
+            priorTherapyCount > 0 ? (
+              <button
+                type="button"
+                className="vet-mobile-chip"
+                style={{
+                  minHeight: 26,
+                  padding: '2px 9px',
+                  fontSize: 12,
+                  background: '#efeefc',
+                  color: '#4539c4',
+                  fontWeight: 600,
+                  boxShadow: 'none',
+                }}
+                onClick={() => openHistory('therapy')}
+              >
+                Minulé ({priorTherapyCount})
+              </button>
+            ) : undefined
+          }
+        >
           <Textarea
             rows={2}
             value={therapySummary}
@@ -463,13 +831,33 @@ export const VisitTab: React.FC<{
           />
         </Field>
 
-        {adviceTemplates.length > 0 && (
+        {visibleTemplates.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--vet-text-muted)' }}>
-              Vložit šablonu pokynů:
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--vet-text-muted)' }}>
+                Šablony pokynů{selectedPatient ? ` · ${selectedPatient.speciesName}` : ''}:
+              </span>
+              {speciesFilteredTemplates.length < adviceTemplates.length && (
+                <button
+                  type="button"
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#6358de',
+                    fontFamily: 'inherit',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                  onClick={() => setShowAllTemplates((v) => !v)}
+                >
+                  {showAllTemplates ? 'Jen pro druh' : `Všechny (${adviceTemplates.length})`}
+                </button>
+              )}
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {adviceTemplates.map((tpl) => (
+              {visibleTemplates.map((tpl) => (
                 <button
                   key={tpl.id}
                   type="button"
@@ -719,6 +1107,22 @@ export const VisitTab: React.FC<{
       <Button type="submit" disabled={saving} style={{ minHeight: 48, borderRadius: 16 }}>
         {saving ? 'Ukládám návštěvu…' : 'Uložit návštěvu'}
       </Button>
+
+      <PatientHistorySheet
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        patient={selectedPatient}
+        visits={patientVisits}
+        ledger={patientLedger}
+        overdueReviews={patientOverdue}
+        initialSection={historySection}
+        onAppendAnamnesis={(snippet) =>
+          setAnamnesis((prev) => (prev.trim() ? `${prev.trim()}\n${snippet}` : snippet))
+        }
+        onAppendTherapy={(snippet) =>
+          setTherapySummary((prev) => (prev.trim() ? `${prev.trim()}\n${snippet}` : snippet))
+        }
+      />
     </form>
   );
 };

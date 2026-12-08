@@ -6,6 +6,7 @@ import {
   FlaskConical,
   ScanLine,
   Search,
+  Sparkles,
   Syringe,
   Trash2,
   Truck,
@@ -34,6 +35,7 @@ export const StockTab: React.FC<{
   prefillDispensePatientId?: string;
   externalSearch?: string;
   onClearExternalSearch?: () => void;
+  onOpenAi: () => void;
   onOpenScanner: () => void;
   onOpenBatch: (batchId: string, openedAt: string, openedShelfLifeDays: number) => Promise<void>;
   onDispenseBatch: (input: {
@@ -61,6 +63,7 @@ export const StockTab: React.FC<{
   prefillDispensePatientId,
   externalSearch,
   onClearExternalSearch,
+  onOpenAi,
   onOpenScanner,
   onOpenBatch,
   onDispenseBatch,
@@ -246,6 +249,16 @@ export const StockTab: React.FC<{
         <h1 className="vet-app-large-title">Auto & sklad</h1>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <button
+            type="button"
+            className="vet-app-icon-btn"
+            style={{ width: 38, height: 38 }}
+            aria-label="AI Terénní kopilot"
+            title="AI Terénní kopilot"
+            onClick={onOpenAi}
+          >
+            <Sparkles size={16} strokeWidth={2} color="#6358de" />
+          </button>
           <button
             type="button"
             className="vet-app-icon-btn"

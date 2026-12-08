@@ -792,3 +792,48 @@ export const CATEGORY_SHORT_LABELS: Record<PatientCategory, string> = {
   EXOTIC: 'Exotická',
   WILDLIFE: 'Divoká',
 };
+
+export interface AdviceTemplateMatchable {
+  title: string;
+  category?: string;
+  targetCategories?: string[];
+  targetSpeciesCodes?: string[];
+}
+
+export function matchesAdviceTemplateForPatient(
+  tpl: AdviceTemplateMatchable,
+  patient: { category: PatientCategory | string; speciesCode?: string } | null | undefined
+): boolean {
+  const speciesTargets = (tpl.targetSpeciesCodes ?? []).map((s) => s.toUpperCase());
+  const catTargets = (tpl.targetCategories ?? []).map((c) => c.toUpperCase());
+
+  if (!patient) {
+    return speciesTargets.length === 0 && catTargets.length === 0;
+  }
+
+  if (speciesTargets.length > 0) {
+    const code = (patient.speciesCode ?? '').toUpperCase();
+    return Boolean(code && speciesTargets.includes(code));
+  }
+
+  if (catTargets.length > 0) {
+    return catTargets.includes(String(patient.category).toUpperCase());
+  }
+
+  // Fallback for cached templates without explicit target arrays: guard obvious species keywords
+  const hay = `${tpl.title} ${tpl.category ?? ''}`.toLowerCase();
+  const code = (patient.speciesCode ?? '').toUpperCase();
+  if ((hay.includes('kočk') || hay.includes('kočc')) && code && code !== 'KOC') return false;
+  if ((hay.includes('koně') || hay.includes('kolik')) && code && code !== 'KON') return false;
+  if (hay.includes(' psa') && code && code !== 'PES') return false;
+  return true;
+}
+
+export function filterAdviceTemplatesForPatient<T extends AdviceTemplateMatchable>(
+  templates: T[],
+  patient: { category: PatientCategory | string; speciesCode?: string } | null | undefined
+): T[] {
+  if (!patient) return templates;
+  const matched = templates.filter((t) => matchesAdviceTemplateForPatient(t, patient));
+  return matched.length > 0 ? matched : templates;
+}
