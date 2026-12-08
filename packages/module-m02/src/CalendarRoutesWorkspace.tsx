@@ -51,6 +51,7 @@ import {
   formatRequestStatus,
   Input,
   PageHeader,
+  resolveApiBaseUrl,
   Select,
   SlideoutDrawer,
   SpeciesIcon,
@@ -847,8 +848,7 @@ export const CalendarRoutesWorkspace: React.FC<{
 
   const apiOrigin =
     typeof window !== 'undefined'
-      ? (import.meta as any).env?.VITE_API_URL ??
-        `${window.location.protocol}//${window.location.hostname}:3001`
+      ? resolveApiBaseUrl((import.meta as any).env?.VITE_API_URL) || window.location.origin
       : 'http://localhost:3001';
 
   const copyFeedUrl = async (key: string, url: string) => {
