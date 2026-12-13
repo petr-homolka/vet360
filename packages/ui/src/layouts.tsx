@@ -485,16 +485,22 @@ export const LoginCard: React.FC<{
   subtitle: string;
   defaultEmail?: string;
   defaultPassword?: string;
+  demoMode?: boolean;
   onLogin: (email: string, password: string) => Promise<void>;
 }> = ({
   title,
   subtitle,
   defaultEmail = 'jana@vet360.cz',
   defaultPassword = 'vet360-demo',
+  demoMode,
   onLogin,
 }) => {
-  const [email, setEmail] = useState(defaultEmail);
-  const [password, setPassword] = useState(defaultPassword);
+  const isLocalDemo =
+    demoMode ??
+    (typeof window !== 'undefined' &&
+      ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname));
+  const [email, setEmail] = useState(isLocalDemo ? defaultEmail : '');
+  const [password, setPassword] = useState(isLocalDemo ? defaultPassword : '');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 

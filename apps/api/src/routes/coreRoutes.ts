@@ -283,19 +283,36 @@ function getPracticeSettings(db: DatabaseSync, practiceId: string): PracticeSett
 }
 
 export function registerCoreRoutes(router: ApiRouter): void {
+  const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+  const LOGIN_MAX_FAILS = 25;
+  const failedLogins = new Map<string, { count: number; resetAt: number }>();
+
   // Health
   router.add('GET', '/api/v1/health', ({ res }) => {
     sendJson(res, 200, { ok: true, service: 'vet360-api', version: '0.1.0' });
   });
 
   // Auth
-  router.add('POST', '/api/v1/auth/login', ({ db, body, res }) => {
+  router.add('POST', '/api/v1/auth/login', ({ db, req, body, res }) => {
     const payload = (body ?? {}) as { email?: string; password?: string; deviceLabel?: string };
     const email = payload.email?.trim().toLowerCase();
     const password = payload.password ?? '';
     if (!email || !password) {
       return sendJson(res, 400, { error: 'Zadejte e-mail a heslo.' });
     }
+
+    const clientIp = req.socket?.remoteAddress || 'unknown';
+    const rateKey = `${clientIp}:${email}`;
+    const nowMs = Date.now();
+    const existingLimit = failedLogins.get(rateKey);
+    if (existingLimit && existingLimit.resetAt > nowMs && existingLimit.count >= LOGIN_MAX_FAILS) {
+      const retryAfterSec = Math.max(1, Math.ceil((existingLimit.resetAt - nowMs) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return sendJson(res, 429, {
+        error: `Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to znovu za ${retryAfterSec} s.`,
+      });
+    }
+
     const user = db
       .prepare('SELECT * FROM users WHERE LOWER(email) = ? AND is_active = 1')
       .get(email) as
@@ -311,8 +328,15 @@ export function registerCoreRoutes(router: ApiRouter): void {
       | undefined;
 
     if (!user || !verifyPassword(password, user.password_hash)) {
+      const prev = existingLimit && existingLimit.resetAt > nowMs
+        ? existingLimit
+        : { count: 0, resetAt: nowMs + LOGIN_WINDOW_MS };
+      prev.count += 1;
+      failedLogins.set(rateKey, prev);
       return sendJson(res, 401, { error: 'Neplatný e-mail nebo heslo.' });
     }
+
+    failedLogins.delete(rateKey);
 
     const token = createSession(db, user, payload.deviceLabel ?? 'web');
     const modules = getPracticeModules(db, user.practice_id);
