@@ -104,8 +104,20 @@ describe('M01 Visits API & strict module independence', () => {
     });
     expect(bad.status).toBe(400);
 
+    const badSvg = await jsonReq(baseUrl, 'POST', '/api/v1/m01/patients/pat_3/photos', vetToken, {
+      caption: 'Nepovolené SVG',
+      dataUrl: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg==',
+    });
+    expect(badSvg.status).toBe(400);
+
     const samplePng =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const badVisit = await jsonReq(baseUrl, 'POST', '/api/v1/m01/patients/pat_3/photos', vetToken, {
+      caption: 'Cizí návštěva',
+      dataUrl: samplePng,
+      visitId: 'vis_1', // patří pat_1, nikoliv pat_3
+    });
+    expect(badVisit.status).toBe(400);
     const uploaded = await jsonReq(baseUrl, 'POST', '/api/v1/m01/patients/pat_3/photos', vetToken, {
       caption: 'Rána po sutuře',
       dataUrl: samplePng,

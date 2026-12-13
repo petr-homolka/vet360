@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Sparkles } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ImagePlus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import {
   applyCzechTypography,
   CATEGORY_SHORT_LABELS,
@@ -12,6 +12,7 @@ import {
   Badge,
   Button,
   Card,
+  compressImageFileToDataUrl,
   DataTable,
   DatePicker,
   Field,
@@ -20,6 +21,7 @@ import {
   formatVisitStatus,
   Input,
   PageHeader,
+  PatientPhotoGallery,
   Select,
   SlideoutDrawer,
   Switch,
@@ -28,6 +30,7 @@ import {
   UnderlineTabs,
   type AutocompleteOption,
   type createApiClient,
+  type PatientPhotoItem,
 } from '@vet360/ui';
 import {
   addDaysIso,
@@ -85,6 +88,13 @@ export const VisitsWorkspace: React.FC<{
   const [rxReviewDate, setRxReviewDate] = useState('');
   const [prefilledBySpecies, setPrefilledBySpecies] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [savingVisit, setSavingVisit] = useState(false);
+
+  const [draftPhotos, setDraftPhotos] = useState<Array<{ key: string; caption: string; dataUrl: string }>>([]);
+  const draftPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const [visitPhotos, setVisitPhotos] = useState<PatientPhotoItem[]>([]);
+  const [loadingVisitPhotos, setLoadingVisitPhotos] = useState(false);
+  const [showAllPatientPhotos, setShowAllPatientPhotos] = useState(false);
 
   const loadAll = useCallback(async () => {
     const [vRes, cRes, tRes, oRes] = await Promise.all([
@@ -108,9 +118,36 @@ export const VisitsWorkspace: React.FC<{
       setPatientId('');
       setCaseId('');
       setVisitFormError(null);
+      setDraftPhotos([]);
       setDrawerOpen(true);
     }
   }, [openNewTrigger]);
+
+  useEffect(() => {
+    if (!selectedVisit) {
+      setVisitPhotos([]);
+      setShowAllPatientPhotos(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingVisitPhotos(true);
+    api
+      .get<{ photos: PatientPhotoItem[] }>(
+        `/api/v1/m01/patients/${encodeURIComponent(selectedVisit.patientId)}/photos`
+      )
+      .then((res) => {
+        if (!cancelled) setVisitPhotos(res.photos ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setVisitPhotos([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingVisitPhotos(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, selectedVisit]);
 
   const patientMap = useMemo(() => new Map(patients.map((p) => [p.id, p])), [patients]);
   const currentPatient = patientMap.get(patientId);
@@ -253,64 +290,146 @@ export const VisitsWorkspace: React.FC<{
 
   const handleCreateVisit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingVisit) return;
     if (!patientId) {
       setVisitFormError('Nejprve vyberte pacienta.');
       return;
     }
     setVisitFormError(null);
-    const prescriptions =
-      hasMedication && rxMedicine.trim()
-        ? [
-            {
-              medicineName: rxMedicine.trim(),
-              dosage: `${rxDoseQty.trim() || '1'} ${rxDoseUnit}`,
-              frequency: rxFreq,
-              duration: `${rxDurQty.trim() || '5'} ${rxDurUnit}`,
-              nextReviewDate: rxReviewDate || undefined,
-            },
-          ]
-        : [];
+    setSavingVisit(true);
+    try {
+      const prescriptions =
+        hasMedication && rxMedicine.trim()
+          ? [
+              {
+                medicineName: rxMedicine.trim(),
+                dosage: `${rxDoseQty.trim() || '1'} ${rxDoseUnit}`,
+                frequency: rxFreq,
+                duration: `${rxDurQty.trim() || '5'} ${rxDurUnit}`,
+                nextReviewDate: rxReviewDate || undefined,
+              },
+            ]
+          : [];
 
-    const res = await api.post<{ visit: ClinicalVisit }>('/api/v1/m01/visits', {
-      patientId,
-      caseId: caseId || undefined,
-      visitDate: new Date().toISOString(),
-      status,
-      isSurgery,
-      anesthesiaNote: isSurgery ? anesthesiaNote : undefined,
-      anamnesis,
-      clinicalFindings,
-      diagnosisText,
-      therapySummary: '',
-      clientInstructions,
-      privateNotes,
-      prescriptions,
-    });
-    setSavedNotice(`Návštěva ${res.visit.visitNumber} uložena.`);
-    setDiagnosisText('');
-    setAnamnesis('');
-    setClinicalFindings('');
-    setClientInstructions('');
-    setInstructionsAutoFilled(false);
-    setSelectedTemplateId('');
-    setPrivateNotes('');
-    setIsSurgery(false);
-    setAnesthesiaNote('');
-    setHasMedication(false);
-    setRxMedicine('');
-    setRxSubstances([]);
-    setRxDoseQty('2');
-    setRxDoseUnit('ml');
-    setRxFreq('1× denně');
-    setRxDurQty('5');
-    setRxDurUnit('dní');
-    setRxReviewDate('');
-    setPrefilledBySpecies(null);
-    setPatientId('');
-    setCaseId('');
+      const res = await api.post<{ visit: ClinicalVisit }>('/api/v1/m01/visits', {
+        patientId,
+        caseId: caseId || undefined,
+        visitDate: new Date().toISOString(),
+        status,
+        isSurgery,
+        anesthesiaNote: isSurgery ? anesthesiaNote : undefined,
+        anamnesis,
+        clinicalFindings,
+        diagnosisText,
+        therapySummary: '',
+        clientInstructions,
+        privateNotes,
+        prescriptions,
+      });
+
+      let failedPhotos = 0;
+      for (const dp of draftPhotos) {
+        try {
+          await api.post(`/api/v1/m01/patients/${encodeURIComponent(patientId)}/photos`, {
+            caption: dp.caption.trim() || 'Snímek k návštěvě',
+            dataUrl: dp.dataUrl,
+            visitId: res.visit.id,
+          });
+        } catch {
+          failedPhotos++;
+        }
+      }
+
+      setSavedNotice(
+        failedPhotos > 0
+          ? `Návštěva ${res.visit.visitNumber} uložena, ale ${failedPhotos} fotografií se nepodařilo nahrát — můžete je přiložit v detailu návštěvy.`
+          : `Návštěva ${res.visit.visitNumber} uložena.`
+      );
+      setDiagnosisText('');
+      setAnamnesis('');
+      setClinicalFindings('');
+      setClientInstructions('');
+      setInstructionsAutoFilled(false);
+      setSelectedTemplateId('');
+      setPrivateNotes('');
+      setIsSurgery(false);
+      setAnesthesiaNote('');
+      setHasMedication(false);
+      setRxMedicine('');
+      setRxSubstances([]);
+      setRxDoseQty('2');
+      setRxDoseUnit('ml');
+      setRxFreq('1× denně');
+      setRxDurQty('5');
+      setRxDurUnit('dní');
+      setRxReviewDate('');
+      setPrefilledBySpecies(null);
+      setDraftPhotos([]);
+      setPatientId('');
+      setCaseId('');
+      setVisitFormError(null);
+      setDrawerOpen(false);
+      await loadAll();
+      if (failedPhotos > 0) {
+        setSelectedVisit(res.visit);
+      }
+    } catch (err: any) {
+      setVisitFormError(err?.message ?? 'Návštěvu se nepodařilo uložit.');
+    } finally {
+      setSavingVisit(false);
+    }
+  };
+
+  const handleDraftFilesSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
     setVisitFormError(null);
-    setDrawerOpen(false);
-    await loadAll();
+    try {
+      const next: Array<{ key: string; caption: string; dataUrl: string }> = [];
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        if (!/^image\/(jpeg|jpg|png|webp|gif)$/i.test(f.type)) continue;
+        const dataUrl = await compressImageFileToDataUrl(f);
+        if (dataUrl.length > 4_500_000) {
+          throw new Error(`Soubor ${f.name} je i po kompresi příliš velký (limit 4,5 MB).`);
+        }
+        next.push({
+          key: `dp_${Date.now()}_${i}`,
+          caption: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Klinický snímek',
+          dataUrl,
+        });
+      }
+      if (next.length === 0) {
+        setVisitFormError('Vyberte platný obrázek (JPG, PNG, WebP nebo GIF).');
+      } else {
+        setDraftPhotos((prev) => [...prev, ...next]);
+      }
+    } catch (err: any) {
+      setVisitFormError(err?.message ?? 'Zpracování snímku se nezdařilo.');
+    } finally {
+      if (draftPhotoInputRef.current) draftPhotoInputRef.current.value = '';
+    }
+  };
+
+  const handleUploadSelectedVisitPhotos = async (
+    items: Array<{ caption: string; dataUrl: string; visitId?: string }>
+  ) => {
+    if (!selectedVisit) return;
+    for (const item of items) {
+      const res = await api.post<{ photo: PatientPhotoItem }>(
+        `/api/v1/m01/patients/${encodeURIComponent(selectedVisit.patientId)}/photos`,
+        {
+          caption: item.caption,
+          dataUrl: item.dataUrl,
+          visitId: item.visitId ?? selectedVisit.id,
+        }
+      );
+      setVisitPhotos((prev) => [res.photo, ...prev]);
+    }
+  };
+
+  const handleDeleteSelectedVisitPhoto = async (photoId: string) => {
+    await api.del(`/api/v1/m01/photos/${encodeURIComponent(photoId)}`);
+    setVisitPhotos((prev) => prev.filter((p) => p.id !== photoId));
   };
 
   const filteredVisits = visits.filter((v) => {
@@ -336,6 +455,7 @@ export const VisitsWorkspace: React.FC<{
               setPatientId('');
               setCaseId('');
               setVisitFormError(null);
+              setDraftPhotos([]);
               setDrawerOpen(true);
             }}
           >
@@ -500,11 +620,11 @@ export const VisitsWorkspace: React.FC<{
         onClose={() => setDrawerOpen(false)}
         footer={
           <>
-            <Button type="button" variant="tertiary" onClick={() => setDrawerOpen(false)}>
+            <Button type="button" variant="tertiary" onClick={() => setDrawerOpen(false)} disabled={savingVisit}>
               Zrušit
             </Button>
-            <Button type="submit" form="m01-new-visit-form">
-              Uložit
+            <Button type="submit" form="m01-new-visit-form" disabled={savingVisit}>
+              {savingVisit ? 'Ukládám…' : 'Uložit'}
             </Button>
           </>
         }
@@ -825,6 +945,67 @@ export const VisitsWorkspace: React.FC<{
               placeholder="Pouze pro praxi…"
             />
           </Field>
+
+          <Field label="Fotodokumentace k návštěvě">
+            <input
+              ref={draftPhotoInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              style={{ display: 'none' }}
+              onChange={(e) => void handleDraftFilesSelected(e.target.files)}
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => draftPhotoInputRef.current?.click()}
+                >
+                  <ImagePlus size={15} /> Přiložit snímky ({draftPhotos.length})
+                </Button>
+              </div>
+              {draftPhotos.map((dp, idx) => (
+                <div
+                  key={dp.key}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: 8,
+                    border: '1px solid var(--vet-border)',
+                    borderRadius: 12,
+                    background: '#ffffff',
+                  }}
+                >
+                  <img
+                    src={dp.dataUrl}
+                    alt={dp.caption}
+                    style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover' }}
+                  />
+                  <Input
+                    value={dp.caption}
+                    onChange={(e) =>
+                      setDraftPhotos((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, caption: e.target.value } : item))
+                      )
+                    }
+                    placeholder="Popisek snímku…"
+                  />
+                  <Button
+                    type="button"
+                    variant="tertiary"
+                    size="sm"
+                    onClick={() => setDraftPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                    aria-label="Odebrat snímek"
+                  >
+                    <Trash2 size={14} />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </Field>
         </form>
       </SlideoutDrawer>
 
@@ -898,6 +1079,38 @@ export const VisitsWorkspace: React.FC<{
                 </div>
               </Card>
             )}
+            <Card
+              title={`Fotodokumentace (${
+                showAllPatientPhotos
+                  ? visitPhotos.length
+                  : visitPhotos.filter((p) => p.visitId === selectedVisit.id).length
+              })`}
+              action={
+                <Button
+                  type="button"
+                  variant="tertiary"
+                  size="sm"
+                  onClick={() => setShowAllPatientPhotos((v) => !v)}
+                >
+                  {showAllPatientPhotos
+                    ? 'Pouze tato návštěva'
+                    : `Vše u pacienta (${visitPhotos.length})`}
+                </Button>
+              }
+            >
+              <PatientPhotoGallery
+                photos={
+                  showAllPatientPhotos
+                    ? visitPhotos
+                    : visitPhotos.filter((p) => p.visitId === selectedVisit.id)
+                }
+                fixedVisitId={selectedVisit.id}
+                loading={loadingVisitPhotos}
+                emptyText="K této návštěvě zatím nejsou přiloženy žádné fotografie."
+                onUpload={handleUploadSelectedVisitPhotos}
+                onDelete={handleDeleteSelectedVisitPhoto}
+              />
+            </Card>
           </div>
         )}
       </SlideoutDrawer>
