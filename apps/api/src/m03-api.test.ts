@@ -92,6 +92,15 @@ describe('M03 Inventory API + EventBus integration + strict independence', () =>
     expect(ledger.data.ledger.length).toBe(1);
     expect(ledger.data.ledger[0].withdrawalEndMeat).toBeDefined();
 
+    const controlled = await jsonReq(baseUrl, 'GET', '/api/v1/m03/controlled-book', token);
+    expect(controlled.status).toBe(200);
+    expect(controlled.data.batches.some((b: any) => b.isControlledSubstance === true)).toBe(true);
+
+    const prep = await jsonReq(baseUrl, 'GET', '/api/v1/m03/van-prep', token);
+    expect(prep.status).toBe(200);
+    expect(Array.isArray(prep.data.scheduledVisits)).toBe(true);
+    expect(Array.isArray(prep.data.expiringSoonBatches)).toBe(true);
+
     // 4. Disable M01 -> M03 standalone dispensation still works!
     await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', token, { M01: false });
     const standalone = await jsonReq(baseUrl, 'POST', '/api/v1/m03/dispense', token, {

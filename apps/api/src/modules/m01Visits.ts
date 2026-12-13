@@ -73,6 +73,27 @@ export function ensureM01Schema(db: DatabaseSync): void {
       data_url TEXT NOT NULL,
       taken_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS patient_weights (
+      id TEXT PRIMARY KEY,
+      practice_id TEXT NOT NULL,
+      patient_id TEXT NOT NULL,
+      weight_kg REAL NOT NULL,
+      measured_at TEXT NOT NULL,
+      note TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS patient_vaccinations (
+      id TEXT PRIMARY KEY,
+      practice_id TEXT NOT NULL,
+      patient_id TEXT NOT NULL,
+      vaccine_name TEXT NOT NULL,
+      batch_number TEXT,
+      applied_at TEXT NOT NULL,
+      next_due_date TEXT NOT NULL,
+      reminder_sent_at TEXT,
+      notes TEXT
+    );
   `);
 
   const tplCols = db.prepare('PRAGMA table_info(advice_templates)').all() as Array<{ name: string }>;
@@ -357,6 +378,63 @@ export function ensureDemoPatientPhotos(db: DatabaseSync): void {
   );
 }
 
+export function ensureDemoWeightsAndVaccinations(db: DatabaseSync): void {
+  const wCnt = db.prepare('SELECT COUNT(*) AS cnt FROM patient_weights').get() as { cnt: number };
+  if (wCnt.cnt === 0) {
+    const insertW = db.prepare(
+      `INSERT OR IGNORE INTO patient_weights (id, practice_id, patient_id, weight_kg, measured_at, note)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    insertW.run('wgt_rex_1', 'prac_jana', 'pat_1', 35.4, '2026-06-15T09:30:00.000Z', 'Roční vakcinace');
+    insertW.run('wgt_rex_2', 'prac_jana', 'pat_1', 36.2, '2026-09-10T11:00:00.000Z', 'Preventivní převážení');
+    insertW.run('wgt_rex_3', 'prac_jana', 'pat_1', 35.9, '2026-11-20T10:00:00.000Z', 'Vyšetření ucha');
+    insertW.run('wgt_mica_1', 'prac_jana', 'pat_2', 4.1, '2026-10-12T14:00:00.000Z', 'Vakcinace RCP');
+    insertW.run('wgt_bety_1', 'prac_jana', 'pat_3', 542, '2026-08-18T08:00:00.000Z', 'Letní kontrola');
+    insertW.run('wgt_bety_2', 'prac_jana', 'pat_3', 548, '2026-11-02T08:15:00.000Z', 'Kontrolní vážení');
+  }
+
+  const vCnt = db.prepare('SELECT COUNT(*) AS cnt FROM patient_vaccinations').get() as { cnt: number };
+  if (vCnt.cnt === 0) {
+    const insertV = db.prepare(
+      `INSERT OR IGNORE INTO patient_vaccinations (id, practice_id, patient_id, vaccine_name, batch_number, applied_at, next_due_date, reminder_sent_at, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, null, ?)`
+    );
+    const soonIso = new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 10);
+    const futureIso = new Date(Date.now() + 90 * 86400_000).toISOString().slice(0, 10);
+    const overdueIso = new Date(Date.now() - 4 * 86400_000).toISOString().slice(0, 10);
+    insertV.run(
+      'vac_rex_1',
+      'prac_jana',
+      'pat_1',
+      'Nobivac DHPPi + RL (Vzteklina + infekce)',
+      'A219B01',
+      '2025-12-18',
+      soonIso,
+      'Nutné připomenout majitelce před vánoci.'
+    );
+    insertV.run(
+      'vac_mica_1',
+      'prac_jana',
+      'pat_2',
+      'Purevax RCP',
+      'PV-8812',
+      '2026-10-12',
+      futureIso,
+      'Bytová kočka — roční revakcinace.'
+    );
+    insertV.run(
+      'vac_bety_1',
+      'prac_jana',
+      'pat_3',
+      'Equilis Prequenza Te (Chřipka + Tetanus)',
+      'EQ-4401',
+      '2025-12-09',
+      overdueIso,
+      'Revakcinace po termínu — domluvit výjezd do stáje.'
+    );
+  }
+}
+
 export function seedM01DemoData(db: DatabaseSync): void {
   const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM advice_templates').get() as { cnt: number };
   if (cnt.cnt > 0) return;
@@ -444,6 +522,7 @@ export function registerM01Module(
   ensureSpeciesAdviceTemplates(db);
   ensureRichDemoVisitHistory(db);
   ensureDemoPatientPhotos(db);
+  ensureDemoWeightsAndVaccinations(db);
 
   function checkM01Enabled(practiceId: string, res: any): boolean {
     const flags = getPracticeModules(db, practiceId);
@@ -930,5 +1009,227 @@ export function registerM01Module(
     });
 
     sendJson(ctx.res, 200, { ok: true });
+  });
+
+  // Patient weights (for weight curve & dosage calculator)
+  router.add('GET', '/api/v1/m01/patients/:patientId/weights', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const pat = ctx.db
+      .prepare('SELECT id, client_id FROM patients WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.patientId, s.practiceId) as { id: string; client_id: string } | undefined;
+    if (!pat) {
+      return sendJson(ctx.res, 404, { error: 'Pacient nebyl v této praxi nalezen.' });
+    }
+    if (s.role === 'client_portal' && pat.client_id !== s.clientId) {
+      return sendJson(ctx.res, 403, { error: 'Přístup k hmotnostem cizího pacienta není povolen.' });
+    }
+    const rows = ctx.db
+      .prepare(
+        `SELECT id, practice_id, patient_id, weight_kg, measured_at, note
+         FROM patient_weights
+         WHERE practice_id = ? AND patient_id = ?
+         ORDER BY measured_at ASC`
+      )
+      .all(s.practiceId, pat.id) as Array<Record<string, unknown>>;
+
+    sendJson(ctx.res, 200, {
+      weights: rows.map((r) => ({
+        id: String(r.id),
+        practiceId: String(r.practice_id),
+        patientId: String(r.patient_id),
+        weightKg: Number(r.weight_kg),
+        measuredAt: String(r.measured_at),
+        note: r.note ? String(r.note) : undefined,
+      })),
+    });
+  });
+
+  router.add('POST', '/api/v1/m01/patients/:patientId/weights', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const pat = ctx.db
+      .prepare('SELECT id, uid FROM patients WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.patientId, s.practiceId) as { id: string; uid: string } | undefined;
+    if (!pat) {
+      return sendJson(ctx.res, 404, { error: 'Pacient nebyl v této praxi nalezen.' });
+    }
+    const b = (ctx.body ?? {}) as { weightKg?: number; measuredAt?: string; note?: string };
+    const weightKg = Number(b.weightKg);
+    if (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg > 2500) {
+      return sendJson(ctx.res, 400, { error: 'Zadejte platnou hmotnost v kg (> 0).' });
+    }
+    const id = `wgt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const measuredAt = b.measuredAt?.trim() || new Date().toISOString();
+    if (Number.isNaN(Date.parse(measuredAt))) {
+      return sendJson(ctx.res, 400, { error: 'Neplatné datum vážení.' });
+    }
+    const note = b.note?.trim() || null;
+    ctx.db
+      .prepare(
+        `INSERT INTO patient_weights (id, practice_id, patient_id, weight_kg, measured_at, note)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, s.practiceId, pat.id, Math.round(weightKg * 100) / 100, measuredAt, note);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'patient_weight',
+      entityId: id,
+      action: 'RECORD_PATIENT_WEIGHT',
+      summary: `Zapsána hmotnost ${Math.round(weightKg * 100) / 100} kg u pacienta ${pat.uid}.`,
+    });
+
+    sendJson(ctx.res, 201, {
+      weight: {
+        id,
+        practiceId: s.practiceId,
+        patientId: pat.id,
+        weightKg: Math.round(weightKg * 100) / 100,
+        measuredAt,
+        note: note ?? undefined,
+      },
+    });
+  });
+
+  router.add('DELETE', '/api/v1/m01/weights/:id', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const row = ctx.db
+      .prepare('SELECT id FROM patient_weights WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as { id: string } | undefined;
+    if (!row) {
+      return sendJson(ctx.res, 404, { error: 'Záznam hmotnosti nebyl nalezen.' });
+    }
+    ctx.db.prepare('DELETE FROM patient_weights WHERE id = ? AND practice_id = ?').run(row.id, s.practiceId);
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  // Vaccination registry & reminder log
+  router.add('GET', '/api/v1/m01/vaccinations', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const patientFilter = ctx.query.get('patientId')?.trim();
+    let rows: Array<Record<string, unknown>>;
+    if (s.role === 'client_portal') {
+      rows = ctx.db
+        .prepare(
+          `SELECT v.* FROM patient_vaccinations v
+           JOIN patients p ON p.id = v.patient_id AND p.practice_id = v.practice_id
+           WHERE v.practice_id = ? AND p.client_id = ?
+           ORDER BY v.next_due_date ASC`
+        )
+        .all(s.practiceId, s.clientId ?? '') as Array<Record<string, unknown>>;
+    } else if (patientFilter) {
+      rows = ctx.db
+        .prepare(
+          `SELECT * FROM patient_vaccinations
+           WHERE practice_id = ? AND patient_id = ?
+           ORDER BY next_due_date ASC`
+        )
+        .all(s.practiceId, patientFilter) as Array<Record<string, unknown>>;
+    } else {
+      rows = ctx.db
+        .prepare(
+          `SELECT * FROM patient_vaccinations
+           WHERE practice_id = ?
+           ORDER BY next_due_date ASC`
+        )
+        .all(s.practiceId) as Array<Record<string, unknown>>;
+    }
+
+    sendJson(ctx.res, 200, {
+      vaccinations: rows.map((r) => ({
+        id: String(r.id),
+        practiceId: String(r.practice_id),
+        patientId: String(r.patient_id),
+        vaccineName: String(r.vaccine_name),
+        batchNumber: r.batch_number ? String(r.batch_number) : undefined,
+        appliedAt: String(r.applied_at),
+        nextDueDate: String(r.next_due_date),
+        reminderSentAt: r.reminder_sent_at ? String(r.reminder_sent_at) : undefined,
+        notes: r.notes ? String(r.notes) : undefined,
+      })),
+    });
+  });
+
+  router.add('POST', '/api/v1/m01/vaccinations', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const b = (ctx.body ?? {}) as {
+      patientId?: string;
+      vaccineName?: string;
+      batchNumber?: string;
+      appliedAt?: string;
+      nextDueDate?: string;
+      notes?: string;
+    };
+    if (!b.patientId || !b.vaccineName?.trim() || !b.nextDueDate?.trim()) {
+      return sendJson(ctx.res, 400, {
+        error: 'Pacient, název vakcíny a datum příští revakcinace jsou povinné.',
+      });
+    }
+    const pat = ctx.db
+      .prepare('SELECT id, uid FROM patients WHERE id = ? AND practice_id = ?')
+      .get(b.patientId, s.practiceId) as { id: string; uid: string } | undefined;
+    if (!pat) {
+      return sendJson(ctx.res, 404, { error: 'Pacient nebyl v této praxi nalezen.' });
+    }
+    const id = `vac_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const appliedAt = (b.appliedAt?.trim() || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const nextDueDate = b.nextDueDate.trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(appliedAt) || !/^\d{4}-\d{2}-\d{2}$/.test(nextDueDate)) {
+      return sendJson(ctx.res, 400, { error: 'Neplatný formát data (očekává se YYYY-MM-DD).' });
+    }
+    const batchNumber = b.batchNumber?.trim() || null;
+    const notes = b.notes?.trim() || null;
+
+    ctx.db
+      .prepare(
+        `INSERT INTO patient_vaccinations (id, practice_id, patient_id, vaccine_name, batch_number, applied_at, next_due_date, reminder_sent_at, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, null, ?)`
+      )
+      .run(id, s.practiceId, pat.id, b.vaccineName.trim(), batchNumber, appliedAt, nextDueDate, notes);
+
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'patient_vaccination',
+      entityId: id,
+      action: 'RECORD_VACCINATION',
+      summary: `Zapsána vakcinace ${b.vaccineName.trim()} pro ${pat.uid}, revakcinace ${nextDueDate}.`,
+    });
+
+    sendJson(ctx.res, 201, {
+      vaccination: {
+        id,
+        practiceId: s.practiceId,
+        patientId: pat.id,
+        vaccineName: b.vaccineName.trim(),
+        batchNumber: batchNumber ?? undefined,
+        appliedAt,
+        nextDueDate,
+        notes: notes ?? undefined,
+      },
+    });
+  });
+
+  router.add('PATCH', '/api/v1/m01/vaccinations/:id/remind', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM01Enabled(s.practiceId, ctx.res)) return;
+    const row = ctx.db
+      .prepare('SELECT id FROM patient_vaccinations WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as { id: string } | undefined;
+    if (!row) {
+      return sendJson(ctx.res, 404, { error: 'Záznam vakcinace nebyl nalezen.' });
+    }
+    const now = new Date().toISOString();
+    ctx.db
+      .prepare('UPDATE patient_vaccinations SET reminder_sent_at = ? WHERE id = ? AND practice_id = ?')
+      .run(now, row.id, s.practiceId);
+    sendJson(ctx.res, 200, { ok: true, reminderSentAt: now });
   });
 }

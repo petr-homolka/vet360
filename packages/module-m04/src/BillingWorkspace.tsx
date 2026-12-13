@@ -98,17 +98,22 @@ export const BillingWorkspace: React.FC<{
     await loadDocs();
   };
 
-  const handleDownloadExport = async (format: 'csv' | 'pohoda') => {
-    const res = await api.get<{ content: string; filename: string }>(
-      `/api/v1/m04/export?format=${format}`
-    );
-    const blob = new Blob([res.content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = res.filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleDownloadExport = async (format: 'csv' | 'pohoda' | 'isdoc', documentId?: string) => {
+    try {
+      const qs = documentId ? `&documentId=${encodeURIComponent(documentId)}` : '';
+      const res = await api.get<{ content: string; filename: string }>(
+        `/api/v1/m04/export?format=${format}${qs}`
+      );
+      const blob = new Blob([res.content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = res.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setNotice(err?.message ?? 'Export dokladů se nezdařil.');
+    }
   };
 
   const filteredDocs = docs.filter((d) => {
@@ -135,6 +140,9 @@ export const BillingWorkspace: React.FC<{
             </Button>
             <Button variant="secondary" onClick={() => handleDownloadExport('pohoda')}>
               <Download size={15} /> Pohoda XML
+            </Button>
+            <Button variant="secondary" onClick={() => handleDownloadExport('isdoc')}>
+              <Download size={15} /> ISDOC 6.0.2
             </Button>
             <Button onClick={() => setIssueOpen(true)}>
               <Plus size={16} /> Vystavit doklad
@@ -336,9 +344,21 @@ export const BillingWorkspace: React.FC<{
         width={540}
         onClose={() => setSelectedDoc(null)}
         footer={
-          <Button variant="tertiary" onClick={() => setSelectedDoc(null)}>
-            Zavřít
-          </Button>
+          selectedDoc ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 8 }}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleDownloadExport('isdoc', selectedDoc.id)}
+              >
+                <Download size={14} /> Stáhnout ISDOC 6.0.2
+              </Button>
+              <Button variant="tertiary" onClick={() => setSelectedDoc(null)}>
+                Zavřít
+              </Button>
+            </div>
+          ) : null
         }
       >
         {selectedDoc && (

@@ -190,4 +190,40 @@ describe('M01 Visits API & strict module independence', () => {
     expect(delOwn.status).toBe(200);
     expect(delOwn.data.deleted).toBe(true);
   });
+
+  it('records and deletes patient weights and manages vaccinations with reminders', async () => {
+    const vet = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const vetToken = vet.data.token as string;
+    await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', vetToken, { M01: true });
+
+    const wPost = await jsonReq(baseUrl, 'POST', '/api/v1/m01/patients/pat_1/weights', vetToken, {
+      weightKg: 37.2,
+      note: 'Kontrola hmotnosti',
+    });
+    expect(wPost.status).toBe(201);
+    const weightId = wPost.data.weight.id as string;
+
+    const wList = await jsonReq(baseUrl, 'GET', '/api/v1/m01/patients/pat_1/weights', vetToken);
+    expect(wList.status).toBe(200);
+    expect(wList.data.weights.some((w: any) => w.id === weightId && w.weightKg === 37.2)).toBe(true);
+
+    const wDel = await jsonReq(baseUrl, 'DELETE', `/api/v1/m01/weights/${weightId}`, vetToken);
+    expect(wDel.status).toBe(200);
+
+    const vacPost = await jsonReq(baseUrl, 'POST', '/api/v1/m01/vaccinations', vetToken, {
+      patientId: 'pat_1',
+      vaccineName: 'Biocan Novel DHPPi/L4R',
+      batchNumber: 'B-2026-9',
+      nextDueDate: '2027-12-13',
+    });
+    expect(vacPost.status).toBe(201);
+    const vacId = vacPost.data.vaccination.id as string;
+
+    const remind = await jsonReq(baseUrl, 'PATCH', `/api/v1/m01/vaccinations/${vacId}/remind`, vetToken, {});
+    expect(remind.status).toBe(200);
+    expect(typeof remind.data.reminderSentAt).toBe('string');
+  });
 });
