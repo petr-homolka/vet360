@@ -1,0 +1,178 @@
+<?php
+declare(strict_types=1);
+
+namespace Vet360;
+
+use PDO;
+
+final class Router
+{
+    /** @var array<int, array{method: string, segments: array<int, string>, handler: callable}> */
+    private array $routes = [];
+
+    public function add(string $method, string $pattern, callable $handler): void
+    {
+        $segments = array_values(array_filter(explode('/', trim($pattern, '/')), static fn($s) => $s !== ''));
+        $this->routes[] = [
+            'method' => strtoupper($method),
+            'segments' => $segments,
+            'handler' => $handler,
+        ];
+    }
+
+    public function dispatch(string $method, string $rawPath, PDO $pdo): void
+    {
+        $path = parse_url($rawPath, PHP_URL_PATH) ?: '/';
+        $apiPos = strpos($path, '/api/v1');
+        if ($apiPos !== false) {
+            $path = substr($path, $apiPos);
+        }
+        $reqSegs = array_values(array_filter(explode('/', trim($path, '/')), static fn($s) => $s !== ''));
+        $upper = strtoupper($method);
+
+        foreach ($this->routes as $route) {
+            if ($route['method'] !== $upper) {
+                continue;
+            }
+            if (count($route['segments']) !== count($reqSegs)) {
+                continue;
+            }
+            $params = [];
+            $ok = true;
+            foreach ($route['segments'] as $i => $pattern) {
+                $actual = rawurldecode($reqSegs[$i]);
+                if (str_starts_with($pattern, ':')) {
+                    $params[substr($pattern, 1)] = $actual;
+                } elseif ($pattern !== $actual) {
+                    $ok = false;
+                    break;
+                }
+            }
+            if ($ok) {
+                ($route['handler'])([
+                    'pdo' => $pdo,
+                    'params' => $params,
+                    'query' => $_GET,
+                    'body' => self::readJsonBody(),
+                ]);
+                return;
+            }
+        }
+
+        self::json(404, ['error' => 'Koncový bod nebyl nalezen.']);
+    }
+
+    public static function sendCorsHeaders(): void
+    {
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+        $allowed = Config::get('cors_origins', []);
+        if (is_string($origin) && $origin !== '') {
+            if (empty($allowed)) {
+                // Allow same-origin by default; mirror localhost dev origins in non-production
+                if (!Config::isProduction() && preg_match('#^https?://(localhost|127\.0\.0\.1)(:\d+)?$#', $origin)) {
+                    header("Access-Control-Allow-Origin: {$origin}");
+                }
+            } elseif (in_array($origin, $allowed, true) || in_array('*', $allowed, true)) {
+                header("Access-Control-Allow-Origin: {$origin}");
+            }
+        }
+        header('Vary: Origin');
+        header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization');
+    }
+
+    public static function json(int $status, array $payload): never
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    public static function readJsonBody(): array
+    {
+        $raw = file_get_contents('php://input');
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    public static function nowIso(): string
+    {
+        return gmdate('Y-m-d\TH:i:s.000\Z');
+    }
+
+    public static function id(string $prefix): string
+    {
+        return $prefix . '_' . bin2hex(random_bytes(6));
+    }
+
+    public static function parseJson(mixed $raw, mixed $fallback = []): mixed
+    {
+        if (!is_string($raw) || trim($raw) === '') {
+            return $fallback;
+        }
+        $decoded = json_decode($raw, true);
+        return json_last_error() === JSON_ERROR_NONE ? $decoded : $fallback;
+    }
+
+    public static function getPracticeModules(PDO $pdo, string $practiceId): array
+    {
+        $flags = [
+            'M01' => false,
+            'M02' => false,
+            'M03' => false,
+            'M04' => false,
+            'M11' => false,
+        ];
+        $stmt = $pdo->prepare('SELECT module_id, enabled FROM practice_modules WHERE practice_id = ?');
+        $stmt->execute([$practiceId]);
+        foreach ($stmt->fetchAll() as $row) {
+            $id = (string)$row['module_id'];
+            if (array_key_exists($id, $flags)) {
+                $flags[$id] = ((int)$row['enabled']) === 1;
+            }
+        }
+        return $flags;
+    }
+
+    public static function requireModule(PDO $pdo, string $practiceId, string $moduleId): void
+    {
+        $flags = self::getPracticeModules($pdo, $practiceId);
+        if (empty($flags[$moduleId])) {
+            self::json(403, ['error' => "Placený modul {$moduleId} není v této praxi aktivní."]);
+        }
+    }
+
+    public static function writeAuditLog(
+        PDO $pdo,
+        string $practiceId,
+        array $user,
+        string $entityType,
+        string $entityId,
+        string $action,
+        string $summary
+    ): void {
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO audit_logs (id, practice_id, actor_user_id, actor_name, entity_type, entity_id, action, summary, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                self::id('aud'),
+                $practiceId,
+                $user['userId'],
+                $user['fullName'],
+                $entityType,
+                $entityId,
+                $action,
+                $summary,
+                self::nowIso(),
+            ]);
+        } catch (\Throwable) {
+            // Do not fail business request if audit insert fails
+        }
+    }
+}

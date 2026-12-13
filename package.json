@@ -18,6 +18,7 @@
     "test": "vitest run",
     "build": "npm --workspace=@vet360/desktop run build && npm --workspace=@vet360/mobile run build && npm --workspace=@vet360/tablet run build && npm --workspace=@vet360/portal run build",
     "build:all": "npm run typecheck && npm run build",
+    "build:ftp": "npm run build && node scripts/build-ftp-bundle.mjs",
     "start": "npm --workspace=@vet360/api run start"
   },
   "devDependencies": {

@@ -809,4 +809,20 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     });
     expect(portalPreview.status).toBe(403);
   });
+
+  it('rate-limits repeated failed login attempts with HTTP 429', async () => {
+    const email = 'bruteforce-test@vet360.cz';
+    for (let i = 0; i < 25; i++) {
+      const res = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+        email,
+        password: 'wrong-password',
+      });
+      expect(res.status).toBe(401);
+    }
+    const blocked = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email,
+      password: 'wrong-password',
+    });
+    expect(blocked.status).toBe(429);
+  });
 });

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-ftp/
+backend-php/config.php
 .vite/
 .env
 .env.local
