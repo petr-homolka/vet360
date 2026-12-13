@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LogOut,
   PawPrint,
@@ -27,6 +27,7 @@ import type {
   UskvblSpcDetail,
 } from '@vet360/shared-domain';
 import {
+  clearVet360OfflineCache,
   createDefaultStorage,
   OutboxQueue,
   useOnlineStatus,
@@ -115,6 +116,7 @@ export const App: React.FC = () => {
   const offlineStorage = useMemo(() => createDefaultStorage(), []);
   const outbox = useMemo(() => new OutboxQueue(offlineStorage, 'mobile'), [offlineStorage]);
   const [pendingCount, setPendingCount] = useState(0);
+  const flushingRef = useRef(false);
 
   const api = useMemo(
     () =>
@@ -250,6 +252,7 @@ export const App: React.FC = () => {
         localStorage.removeItem(TOKEN_KEY);
         setToken(null);
         setUser(null);
+        void clearVet360OfflineCache();
         return;
       }
       await hydrateFromCache();
@@ -257,34 +260,42 @@ export const App: React.FC = () => {
   }, [api, hydrateFromCache, offlineStorage, token]);
 
   const flushOutbox = useCallback(async () => {
-    const queue = await outbox.list();
-    setPendingCount(queue.length);
-    if (!online || !token || queue.length === 0) return;
+    if (!online || !token || flushingRef.current) return;
+    flushingRef.current = true;
+    try {
+      const queue = await outbox.list();
+      setPendingCount(queue.length);
+      if (queue.length === 0) return;
 
-    await outbox.flush(async (mutation) => {
-      try {
-        if (mutation.method === 'POST') {
-          await api.post(mutation.path, mutation.body);
-        } else if (mutation.method === 'PATCH') {
-          await api.patch(mutation.path, mutation.body);
-        } else if (mutation.method === 'DELETE') {
-          await api.del(mutation.path);
+      const result = await outbox.flush(async (mutation) => {
+        try {
+          if (mutation.method === 'POST') {
+            await api.post(mutation.path, mutation.body);
+          } else if (mutation.method === 'PATCH') {
+            await api.patch(mutation.path, mutation.body);
+          } else if (mutation.method === 'DELETE') {
+            await api.del(mutation.path);
+          }
+          return { ok: true, status: 200 };
+        } catch (err) {
+          if (err instanceof ApiError) {
+            return { ok: false, status: err.status, error: err.message };
+          }
+          return {
+            ok: false,
+            status: 0,
+            error: err instanceof Error ? err.message : 'Síťová chyba',
+          };
         }
-        return { ok: true, status: 200 };
-      } catch (err) {
-        if (err instanceof ApiError) {
-          return { ok: false, status: err.status, error: err.message };
-        }
-        return {
-          ok: false,
-          status: 0,
-          error: err instanceof Error ? err.message : 'Síťová chyba',
-        };
+      });
+      const remaining = await outbox.list();
+      setPendingCount(remaining.length);
+      if (result.syncedCount > 0) {
+        await loadAll();
       }
-    });
-    const remaining = await outbox.list();
-    setPendingCount(remaining.length);
-    await loadAll();
+    } finally {
+      flushingRef.current = false;
+    }
   }, [api, loadAll, online, outbox, token]);
 
   useEffect(() => {
@@ -905,6 +916,8 @@ export const App: React.FC = () => {
               localStorage.removeItem(TOKEN_KEY);
               setToken(null);
               setUser(null);
+              void api.post('/api/v1/auth/logout', {}).catch(() => undefined);
+              void clearVet360OfflineCache();
             }}
           >
             <LogOut size={16} />

@@ -23,6 +23,7 @@ import {
   type User,
 } from '@vet360/shared-domain';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
+import { clearVet360OfflineCache } from '@vet360/offline-sync';
 import {
   AutocompleteInput,
   Badge,
@@ -133,6 +134,7 @@ export const App: React.FC = () => {
     setReportPatientFilter('all');
     setReqPatientId('');
     setNotice(null);
+    void clearVet360OfflineCache();
   }, []);
 
   const loadData = useCallback(async () => {
@@ -428,7 +430,10 @@ export const App: React.FC = () => {
           <Button
             variant="secondary"
             size="sm"
-            onClick={clearSessionState}
+            onClick={() => {
+              void api.post('/api/v1/auth/logout', {}).catch(() => undefined);
+              clearSessionState();
+            }}
           >
             <LogOut size={14} /> Odhlásit se
           </Button>

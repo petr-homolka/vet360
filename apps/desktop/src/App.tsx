@@ -39,7 +39,7 @@ import { CalendarRoutesWorkspace } from '@vet360/module-m02';
 import { InventoryWorkspace } from '@vet360/module-m03';
 import { BillingWorkspace } from '@vet360/module-m04';
 import { AiAssistantWorkspace } from '@vet360/module-m11';
-import { OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
+import { clearVet360OfflineCache, OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
 import {
   AutocompleteInput,
   Badge,
@@ -168,6 +168,7 @@ export const App: React.FC = () => {
       localStorage.removeItem(TOKEN_KEY);
       setToken(null);
       setUser(null);
+      void clearVet360OfflineCache();
     }
     const q = await outbox.list();
     setPendingCount(q.length);
@@ -196,6 +197,7 @@ export const App: React.FC = () => {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
+    void clearVet360OfflineCache();
   };
 
   const handleToggleModule = async (id: ModuleId) => {

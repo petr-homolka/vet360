@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryStorage, OutboxQueue, decryptDraft, encryptDraft } from './index.js';
+import {
+  MemoryStorage,
+  OutboxQueue,
+  clearVet360OfflineCache,
+  decryptDraft,
+  encryptDraft,
+  registerVet360ServiceWorker,
+} from './index.js';
 
-describe('offline-sync outbox and encrypted drafts', () => {
+describe('offline-sync outbox, service worker, and encrypted drafts', () => {
   it('queues mutations offline and handles success, retry, and 409 conflicts', async () => {
     const queue = new OutboxQueue(new MemoryStorage(), 'test');
     await queue.enqueue({ method: 'POST', path: '/api/v1/clients', body: { name: 'A' } });
@@ -18,6 +25,13 @@ describe('offline-sync outbox and encrypted drafts', () => {
     const left = await queue.list();
     expect(left).toHaveLength(2);
     expect(left.find((x) => x.path.endsWith('/stock'))?.conflict).toBe(true);
+
+    // Reconnect flush succeeds for the retried mutation, keeps conflict item flagged
+    const reconnect = await queue.flush(async () => ({ ok: true, status: 201 }));
+    expect(reconnect).toEqual({ syncedCount: 1, failedCount: 0, conflictCount: 1 });
+    const remaining = await queue.list();
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].conflict).toBe(true);
   });
 
   it('encrypts and decrypts sensitive field drafts with AES-GCM', async () => {
@@ -27,5 +41,11 @@ describe('offline-sync outbox and encrypted drafts', () => {
     expect(cipher).not.toContain('Kolika');
     const plain = await decryptDraft(cipher, secret);
     expect(plain).toBe(payload);
+  });
+
+  it('no-ops SW helpers safely outside browser DOM', async () => {
+    const reg = await registerVet360ServiceWorker();
+    expect(reg).toBeNull();
+    await expect(clearVet360OfflineCache()).resolves.toBeUndefined();
   });
 });

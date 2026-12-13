@@ -3,6 +3,14 @@
   "short_name": "Vet360 Portál",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#F7F9F8",
-  "theme_color": "#0B6E4F"
+  "background_color": "#ffffff",
+  "theme_color": "#0b996f",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
