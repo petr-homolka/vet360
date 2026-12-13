@@ -14,7 +14,7 @@ import {
   type User,
 } from '@vet360/shared-domain';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
-import { OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
+import { clearVet360OfflineCache, OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
 import {
   ApiError,
   Badge,
@@ -108,6 +108,7 @@ export const App: React.FC = () => {
     setSelectedId(null);
     setActiveTab('card');
     setSyncNotice(null);
+    void clearVet360OfflineCache();
   }, []);
 
   const refreshPending = useCallback(async () => {
@@ -176,12 +177,12 @@ export const App: React.FC = () => {
 
   const flushOutbox = useCallback(async () => {
     if (!token || !online || flushingRef.current) return;
-    const outbox = outboxRef.current!;
-    const current = await outbox.list();
-    if (current.length === 0) return;
-
     flushingRef.current = true;
     try {
+      const outbox = outboxRef.current!;
+      const current = await outbox.list();
+      if (current.length === 0) return;
+
       const result = await outbox.flush(async (mut) => {
         try {
           if (mut.method === 'POST') {
@@ -441,7 +442,14 @@ export const App: React.FC = () => {
             pendingCount={pendingCount}
             onSync={() => void flushOutbox()}
           />
-          <Button variant="secondary" size="sm" onClick={clearSessionState}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void api.post('/api/v1/auth/logout', {}).catch(() => undefined);
+              clearSessionState();
+            }}
+          >
             <LogOut size={14} /> Odhlásit
           </Button>
         </div>

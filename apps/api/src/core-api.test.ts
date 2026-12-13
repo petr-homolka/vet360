@@ -705,7 +705,11 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     fs.mkdirSync(desktopDir, { recursive: true });
     fs.mkdirSync(mobileDir, { recursive: true });
     fs.writeFileSync(path.join(desktopDir, 'index.html'), '<html><body>VET360_DESKTOP</body></html>', 'utf8');
+    fs.writeFileSync(path.join(desktopDir, 'sw.js'), 'self.addEventListener("fetch", () => {});', 'utf8');
+    fs.writeFileSync(path.join(desktopDir, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>', 'utf8');
     fs.writeFileSync(path.join(mobileDir, 'index.html'), '<html><body>VET360_MOBILE</body></html>', 'utf8');
+    fs.writeFileSync(path.join(mobileDir, 'sw.js'), 'self.addEventListener("install", () => {});', 'utf8');
+    fs.writeFileSync(path.join(mobileDir, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>', 'utf8');
 
     const { handler } = createVet360App({
       dbPath: ':memory:',
@@ -723,6 +727,14 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
       expect(rootRes.status).toBe(200);
       expect(await rootRes.text()).toContain('VET360_DESKTOP');
 
+      const swRes = await fetch(`${origin}/sw.js`);
+      expect(swRes.status).toBe(200);
+      expect(swRes.headers.get('content-type')).toContain('application/javascript');
+
+      const iconRes = await fetch(`${origin}/icon.svg`);
+      expect(iconRes.status).toBe(200);
+      expect(iconRes.headers.get('content-type')).toContain('image/svg+xml');
+
       const redirRes = await fetch(`${origin}/mobile`, { redirect: 'manual' });
       expect(redirRes.status).toBe(302);
       expect(redirRes.headers.get('location')).toBe('/mobile/');
@@ -730,6 +742,10 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
       const mobRes = await fetch(`${origin}/mobile/`);
       expect(mobRes.status).toBe(200);
       expect(await mobRes.text()).toContain('VET360_MOBILE');
+
+      const mobSwRes = await fetch(`${origin}/mobile/sw.js`);
+      expect(mobSwRes.status).toBe(200);
+      expect(mobSwRes.headers.get('content-type')).toContain('application/javascript');
 
       const healthRes = await fetch(`${origin}/api/v1/health`, {
         headers: { Origin: 'https://test.vet360.cz' },
