@@ -121,5 +121,19 @@ describe('M11 Optional AI Assistant (strictly gated, USKVBL box scan)', () => {
     expect(calCopilot.data.calendarDraft.savedEventId).toBeDefined();
     expect(calCopilot.data.calendarDraft.address).toContain('Kořenov');
     expect(calCopilot.data.calendarDraft.priority).toBe('urgent');
+
+    // Grounded Lab Report Reader (M11 gated)
+    const lab = await jsonReq(baseUrl, 'POST', '/api/v1/m11/parse-lab-report', token, {
+      rawText: 'ALT 184 U/l (10 - 100) H\nGlukoza 5.1 mmol/l (3.9 - 6.7)',
+    });
+    expect(lab.status).toBe(200);
+    expect(lab.data.abnormalCount).toBe(1);
+    expect(lab.data.parameters[0].sourceQuote).toContain('ALT 184');
+
+    await jsonReq(baseUrl, 'PATCH', '/api/v1/modules', token, { M11: false });
+    const labLocked = await jsonReq(baseUrl, 'POST', '/api/v1/m11/parse-lab-report', token, {
+      rawText: 'ALT 184 U/l',
+    });
+    expect(labLocked.status).toBe(403);
   });
 });

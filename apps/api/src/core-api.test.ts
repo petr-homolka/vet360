@@ -761,4 +761,52 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('previews and commits CSV client+patient imports with phone deduplication and gates portal users', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+    const csvText =
+      '\uFEFF' +
+      [
+        'Druh zvířete,Jméno zvířete,Majitel,Telefon,Email,Město,Plemeno,Čip',
+        'Pes domácí,Alík,Nový Chovatel,+420 779 987 654,chov-import@test.cz,Benešov,Jezevčík,203098199999',
+        'Kočka domácí,Čiči,Nový Chovatel,+420 779 987 654,chov-import@test.cz,Benešov,,',
+        'Drak,Šmak,Neplatný Druh,+420 601 222 333,,,,',
+      ].join('\r\n');
+
+    const prev = await jsonReq(baseUrl, 'POST', '/api/v1/import/clients-patients/preview', token, { csvText });
+    expect(prev.status).toBe(200);
+    expect(prev.data.delimiter).toBe(',');
+    expect(prev.data.totalRows).toBe(3);
+    expect(prev.data.validRows).toBe(2);
+    expect(prev.data.rows[0].clientAction).toBe('new');
+    expect(prev.data.rows[1].clientAction).toBe('existing');
+    expect(prev.data.rows[2].clientAction).toBe('error');
+    expect(prev.data.rows[2].error).toContain('Neznámý druh');
+
+    const commit = await jsonReq(baseUrl, 'POST', '/api/v1/import/clients-patients/commit', token, { csvText });
+    expect(commit.status).toBe(200);
+    expect(commit.data.createdClients).toBe(1); // deduplicated by phone within batch
+    expect(commit.data.createdPatients).toBe(2);
+
+    const clientsRes = await jsonReq(baseUrl, 'GET', '/api/v1/clients', token);
+    const createdCli = clientsRes.data.clients.find((c: any) => c.displayName === 'Nový Chovatel');
+    expect(createdCli?.preferredPaymentMethod).toBe('bank_transfer');
+
+    const patientsRes = await jsonReq(baseUrl, 'GET', '/api/v1/patients', token);
+    const alik = patientsRes.data.patients.find((p: any) => p.name === 'Alík');
+    expect(alik?.externalIds?.[0]?.type).toBe('CHIP');
+
+    const portalLogin = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'klient@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const portalPreview = await jsonReq(baseUrl, 'POST', '/api/v1/import/clients-patients/preview', portalLogin.data.token, {
+      csvText,
+    });
+    expect(portalPreview.status).toBe(403);
+  });
 });

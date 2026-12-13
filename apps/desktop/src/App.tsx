@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
+  FileSpreadsheet,
   Home,
   Package,
   PawPrint,
@@ -69,6 +70,7 @@ import {
   type VetTheme,
 } from '@vet360/ui';
 import { CatalogWorkspace } from './CatalogWorkspace.js';
+import { ClientCsvImportDrawer } from './ClientCsvImportDrawer.js';
 import { ClientFormDrawer } from './ClientFormDrawer.js';
 import { ClientProfilePage } from './ClientProfilePage.js';
 import { PatientProfilePage } from './PatientProfilePage.js';
@@ -124,6 +126,8 @@ export const App: React.FC = () => {
   const [patientSearch, setPatientSearch] = useState('');
   const [patientCategoryFilter, setPatientCategoryFilter] = useState<'ALL' | PatientCategory>('ALL');
   const [clientDrawerOpen, setClientDrawerOpen] = useState(false);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
+  const [csvNotice, setCsvNotice] = useState<string | null>(null);
   const [patientDrawerOpen, setPatientDrawerOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
@@ -209,7 +213,11 @@ export const App: React.FC = () => {
   };
 
   const downloadCsv = (filename: string, headers: string[], dataRows: Array<Array<string | number>>) => {
-    const escapeCell = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const escapeCell = (v: string | number) => {
+      const raw = String(v ?? '');
+      const safe = /^[=@\t\r]/.test(raw) || (/^[+-]/.test(raw) && !/^\+\d/.test(raw)) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const csv = [headers.map(escapeCell).join(';'), ...dataRows.map((r) => r.map(escapeCell).join(';'))].join('\n');
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -698,11 +706,28 @@ export const App: React.FC = () => {
             count={clients.length}
             subtitle="Správa majitelů pacientů, stájí a hospodářství včetně přímého napojení na ARES 2."
             actions={
-              <Button onClick={() => setClientDrawerOpen(true)}>
-                <Plus size={16} /> Nový klient
-              </Button>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <Button variant="secondary" onClick={() => setCsvImportOpen(true)}>
+                  <FileSpreadsheet size={16} /> Import CSV
+                </Button>
+                <Button onClick={() => setClientDrawerOpen(true)}>
+                  <Plus size={16} /> Nový klient
+                </Button>
+              </div>
             }
           />
+          {csvNotice && (
+            <div style={{ marginBottom: 14 }}>
+              <Card tone="mint">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontWeight: 600, color: 'var(--vet-brand-green)' }}>{csvNotice}</span>
+                  <Button variant="tertiary" size="sm" onClick={() => setCsvNotice(null)}>
+                    Skrýt
+                  </Button>
+                </div>
+              </Card>
+            </div>
+          )}
 
           <div
             style={{
@@ -1166,6 +1191,15 @@ export const App: React.FC = () => {
         )}
         api={api}
         onSaved={async () => {
+          await loadData();
+        }}
+      />
+      <ClientCsvImportDrawer
+        open={csvImportOpen}
+        api={api}
+        onClose={() => setCsvImportOpen(false)}
+        onImported={async (msg) => {
+          setCsvNotice(msg);
           await loadData();
         }}
       />
