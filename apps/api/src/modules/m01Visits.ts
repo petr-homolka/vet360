@@ -279,6 +279,84 @@ export function ensureRichDemoVisitHistory(db: DatabaseSync): void {
   );
 }
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function makeDemoClinicalPhotoDataUrl(title: string, subtitle: string, accent: string): string {
+  const safeTitle = escapeXml(title);
+  const safeSubtitle = escapeXml(subtitle);
+  const safeAccent = /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : '#0b996f';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4f7f6"/>
+      <stop offset="100%" stop-color="#e8f3ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="520" fill="url(#bg)"/>
+  <circle cx="400" cy="240" r="148" fill="${safeAccent}" fill-opacity="0.14" stroke="${safeAccent}" stroke-width="4" stroke-dasharray="10 8"/>
+  <circle cx="400" cy="240" r="96" fill="${safeAccent}" fill-opacity="0.22"/>
+  <path d="M355 240h90M400 195v90" stroke="${safeAccent}" stroke-width="8" stroke-linecap="round"/>
+  <rect x="40" y="390" width="720" height="92" rx="16" fill="#ffffff" stroke="#e3e3e3" stroke-width="2"/>
+  <text x="64" y="428" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#1b1b1b">${safeTitle}</text>
+  <text x="64" y="460" font-family="Inter, Arial, sans-serif" font-size="18" fill="#696969">${safeSubtitle}</text>
+</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+}
+
+export function ensureDemoPatientPhotos(db: DatabaseSync): void {
+  const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM patient_photos').get() as { cnt: number };
+  if (cnt.cnt > 0) return;
+
+  const rex = db.prepare('SELECT id FROM patients WHERE id = ?').get('pat_1') as
+    | { id: string }
+    | undefined;
+  if (!rex) return;
+
+  const vis1 = db.prepare('SELECT id FROM visits WHERE id = ?').get('vis_1') as
+    | { id: string }
+    | undefined;
+
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO patient_photos (id, practice_id, patient_id, visit_id, caption, data_url, taken_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  insert.run(
+    'pho_demo_rex_1',
+    'prac_jana',
+    'pat_1',
+    vis1 ? 'vis_1' : null,
+    'Otoskopie pravého zvukovodu — vstupní nález',
+    makeDemoClinicalPhotoDataUrl(
+      'Otoskopie AD — vstupní nález',
+      'Rex (VET-PES-2600001) · Zarudlý zvukovod, ceruminózní sekret',
+      '#0b996f'
+    ),
+    '2026-11-20T10:12:00.000Z'
+  );
+
+  insert.run(
+    'pho_demo_rex_2',
+    'prac_jana',
+    'pat_1',
+    vis1 ? 'vis_1' : null,
+    'Pravý boltec — lokální erytém po čištění',
+    makeDemoClinicalPhotoDataUrl(
+      'Kontrolní snímek po výplachu',
+      'Rex (VET-PES-2600001) · Vyčištěno, nasazen Surolan 2× denně',
+      '#6358de'
+    ),
+    '2026-11-20T10:25:00.000Z'
+  );
+}
+
 export function seedM01DemoData(db: DatabaseSync): void {
   const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM advice_templates').get() as { cnt: number };
   if (cnt.cnt > 0) return;
@@ -365,6 +443,7 @@ export function registerM01Module(
   seedM01DemoData(db);
   ensureSpeciesAdviceTemplates(db);
   ensureRichDemoVisitHistory(db);
+  ensureDemoPatientPhotos(db);
 
   function checkM01Enabled(practiceId: string, res: any): boolean {
     const flags = getPracticeModules(db, practiceId);
@@ -770,11 +849,11 @@ export function registerM01Module(
     };
     if (
       typeof b.dataUrl !== 'string' ||
-      !b.dataUrl.startsWith('data:image/') ||
+      !/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(b.dataUrl) ||
       b.dataUrl.length > 4_500_000
     ) {
       return sendJson(ctx.res, 400, {
-        error: 'Neplatný obrázek (očekává se data:image/... do 4,5 MB).',
+        error: 'Neplatný obrázek (povoleno JPG, PNG, WebP nebo GIF v base64 do 4,5 MB).',
       });
     }
 
@@ -782,6 +861,17 @@ export function registerM01Module(
     const caption = (b.caption ?? '').trim() || 'Terénní fotografie';
     const takenAt = b.takenAt?.trim() || new Date().toISOString();
     const visitId = b.visitId?.trim() || null;
+
+    if (visitId) {
+      const visitRow = ctx.db
+        .prepare('SELECT id FROM visits WHERE id = ? AND patient_id = ? AND practice_id = ?')
+        .get(visitId, pat.id, s.practiceId) as { id: string } | undefined;
+      if (!visitRow) {
+        return sendJson(ctx.res, 400, {
+          error: 'Vybraná návštěva nepatří tomuto pacientovi.',
+        });
+      }
+    }
 
     ctx.db
       .prepare(

@@ -8,4 +8,6 @@ export * from './apiClient.js';
 export * from './layouts.js';
 export * from './ProfileBlockBoard.js';
 export * from './SpeciesIcon.js';
+export * from './photoUtils.js';
+export * from './PatientPhotoGallery.js';
 export type { VetTheme } from './data-display.js';

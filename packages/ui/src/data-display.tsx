@@ -789,7 +789,9 @@ export const SlideoutDrawer: React.FC<{
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (
-          document.querySelector('.vet-popover-menu, .vet-datepicker-popover, .vet-slash-menu')
+          document.querySelector(
+            '.vet-popover-menu, .vet-datepicker-popover, .vet-slash-menu, .vet-photo-lightbox'
+          )
         ) {
           return;
         }

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BellRing,
+  Camera,
   FileText,
   Pencil,
   Plus,
@@ -32,11 +33,13 @@ import {
   formatExternalIdType,
   formatVisitStatus,
   Input,
+  PatientPhotoGallery,
   PatientQrCard,
   ProfileBlockBoard,
   RichTextSlashEditor,
   Select,
   UnderlineTabs,
+  type PatientPhotoItem,
   type ProfileBlockDef,
 } from '@vet360/ui';
 
@@ -121,6 +124,8 @@ export const PatientProfilePage: React.FC<{
 
   const [visits, setVisits] = useState<PatientVisitRecord[]>([]);
   const [loadingVisits, setLoadingVisits] = useState(false);
+  const [photos, setPhotos] = useState<PatientPhotoItem[]>([]);
+  const [loadingPhotos, setLoadingPhotos] = useState(false);
   const [expandedVisitIds, setExpandedVisitIds] = useState<Set<string>>(() => new Set());
 
   const [historyFilter, setHistoryFilter] = useState<'all' | 'visit' | 'medication' | 'calendar'>(
@@ -144,23 +149,37 @@ export const PatientProfilePage: React.FC<{
 
     if (!m01Enabled) {
       setVisits([]);
+      setPhotos([]);
       return;
     }
 
     let cancelled = false;
     setLoadingVisits(true);
-    api
-      .get<{ visits: PatientVisitRecord[] }>(
-        `/api/v1/m01/visits?patientId=${encodeURIComponent(patient.id)}`
-      )
-      .then((res) => {
-        if (!cancelled) setVisits(res.visits ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setVisits([]);
+    setLoadingPhotos(true);
+    Promise.all([
+      api
+        .get<{ visits: PatientVisitRecord[] }>(
+          `/api/v1/m01/visits?patientId=${encodeURIComponent(patient.id)}`
+        )
+        .then((res) => res.visits ?? [])
+        .catch(() => []),
+      api
+        .get<{ photos: PatientPhotoItem[] }>(
+          `/api/v1/m01/patients/${encodeURIComponent(patient.id)}/photos`
+        )
+        .then((res) => res.photos ?? [])
+        .catch(() => []),
+    ])
+      .then(([loadedVisits, loadedPhotos]) => {
+        if (cancelled) return;
+        setVisits(loadedVisits);
+        setPhotos(loadedPhotos);
       })
       .finally(() => {
-        if (!cancelled) setLoadingVisits(false);
+        if (!cancelled) {
+          setLoadingVisits(false);
+          setLoadingPhotos(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -380,6 +399,27 @@ export const PatientProfilePage: React.FC<{
     }
   };
 
+  const handleUploadPhotos = async (
+    items: Array<{ caption: string; dataUrl: string; visitId?: string }>
+  ) => {
+    for (const item of items) {
+      const res = await api.post<{ photo: PatientPhotoItem }>(
+        `/api/v1/m01/patients/${encodeURIComponent(patient.id)}/photos`,
+        {
+          caption: item.caption,
+          dataUrl: item.dataUrl,
+          visitId: item.visitId,
+        }
+      );
+      setPhotos((prev) => [res.photo, ...prev]);
+    }
+  };
+
+  const handleDeletePhoto = async (photoId: string) => {
+    await api.del(`/api/v1/m01/photos/${encodeURIComponent(photoId)}`);
+    setPhotos((prev) => prev.filter((p) => p.id !== photoId));
+  };
+
   const toggleExpandedVisit = (id: string) => {
     setExpandedVisitIds((prev) => {
       const next = new Set(prev);
@@ -463,6 +503,41 @@ export const PatientProfilePage: React.FC<{
                     {applyCzechTypography(entry.visit.privateNotes)}
                   </div>
                 )}
+                {(() => {
+                  const visitPhotos = photos.filter((p) => p.visitId === entry.visit?.id);
+                  if (visitPhotos.length === 0) return null;
+                  return (
+                    <div style={{ marginTop: 4 }}>
+                      <strong>Fotodokumentace ({visitPhotos.length}):</strong>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                        {visitPhotos.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setActiveTab('photos')}
+                            style={{
+                              padding: 0,
+                              border: '1px solid var(--vet-border)',
+                              borderRadius: 10,
+                              overflow: 'hidden',
+                              width: 72,
+                              height: 54,
+                              background: '#ffffff',
+                              cursor: 'pointer',
+                            }}
+                            title={p.caption}
+                          >
+                            <img
+                              src={p.dataUrl}
+                              alt={p.caption}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>
@@ -516,6 +591,18 @@ export const PatientProfilePage: React.FC<{
               <span>Návštěva</span>
             </button>
           )}
+          {m01Enabled && (
+            <button
+              type="button"
+              className="vet-profile-quick-btn"
+              onClick={() => setActiveTab('photos')}
+            >
+              <span className="vet-profile-quick-icon">
+                <Camera size={17} />
+              </span>
+              <span>Fotky</span>
+            </button>
+          )}
           <button
             type="button"
             className="vet-profile-quick-btn"
@@ -561,6 +648,9 @@ export const PatientProfilePage: React.FC<{
           tabs={[
             { id: 'overview', label: 'Přehled' },
             { id: 'history', label: 'Historie', count: timelineItems.length },
+            ...(m01Enabled
+              ? [{ id: 'photos', label: 'Fotodokumentace', count: photos.length }]
+              : []),
             { id: 'notes', label: 'Poznámky' },
             ...customTabsDraft.map((t) => ({ id: t.id, label: t.title || 'Bez názvu' })),
           ]}
@@ -958,6 +1048,81 @@ export const PatientProfilePage: React.FC<{
             defaultWidth: 'q2',
             content: <PatientQrCard patient={patient} ownerName={owner?.displayName} frameless />,
           },
+          ...(m01Enabled
+            ? [
+                {
+                  id: 'photos',
+                  title: 'Fotodokumentace',
+                  defaultWidth: 'q2' as const,
+                  headerAction: (
+                    <Button
+                      type="button"
+                      variant="tertiary"
+                      size="sm"
+                      onClick={() => setActiveTab('photos')}
+                    >
+                      Galerie ({photos.length})
+                    </Button>
+                  ),
+                  content: loadingPhotos ? (
+                    <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                      Načítám fotografie…
+                    </div>
+                  ) : photos.length === 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                      <span>Zatím žádné snímky z terénu či ordinace.</span>
+                      <div>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setActiveTab('photos')}
+                        >
+                          <Camera size={14} /> Nahrát fotografii
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                      {photos.slice(0, 4).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setActiveTab('photos')}
+                          style={{
+                            padding: 0,
+                            border: '1px solid var(--vet-border)',
+                            borderRadius: 12,
+                            overflow: 'hidden',
+                            background: '#ffffff',
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <img
+                            src={p.dataUrl}
+                            alt={p.caption}
+                            style={{ width: '100%', height: 92, objectFit: 'cover', display: 'block' }}
+                          />
+                          <div
+                            style={{
+                              padding: '6px 8px',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {p.caption}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  ),
+                },
+              ]
+            : []),
           ...(patient.ownerHistory.length > 0
             ? [
                 {
@@ -1059,6 +1224,24 @@ export const PatientProfilePage: React.FC<{
             ) : (
               <div className="vet-timeline">{filteredTimeline.map(renderTimelineCard)}</div>
             )}
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 2B: Fotodokumentace */}
+      {activeTab === 'photos' && m01Enabled && (
+        <div style={{ maxWidth: 1040 }}>
+          <Card
+            title="Fotodokumentace pacienta"
+            subtitle="Klinické snímky z ordinace i mobilní aplikace v terénu včetně vazby na konkrétní návštěvu."
+          >
+            <PatientPhotoGallery
+              photos={photos}
+              visits={visits}
+              loading={loadingPhotos}
+              onUpload={handleUploadPhotos}
+              onDelete={handleDeletePhoto}
+            />
           </Card>
         </div>
       )}
