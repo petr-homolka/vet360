@@ -57,7 +57,13 @@ describe('M02 Calendars, availability blocking, visit requests, and route optimi
     });
     expect(blocked.status).toBe(409);
 
-    // 2. Vet approves seeded urgent request vreq_1 -> creates vet_work calendar event
+    // 2. Client portal sees only own visit requests
+    const portalReqs = await jsonReq(baseUrl, 'GET', '/api/v1/m02/visit-requests', clientToken);
+    expect(portalReqs.status).toBe(200);
+    expect(Array.isArray(portalReqs.data.requests)).toBe(true);
+    expect(portalReqs.data.requests.every((r: any) => r.clientId === 'cli_1')).toBe(true);
+
+    // 3. Vet approves seeded urgent request vreq_1 -> creates vet_work calendar event
     const approved = await jsonReq(baseUrl, 'PATCH', '/api/v1/m02/visit-requests/vreq_1', vetToken, {
       status: 'approved',
     });
