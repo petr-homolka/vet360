@@ -5,6 +5,7 @@ import {
   buildClinicalAdvice,
   parseDictationDeterministic,
   parseExternalClinicalRecord,
+  parseLabReportText,
   parseStockIntakeText,
   runDeterministicCopilot,
   type CopilotContextData,
@@ -476,5 +477,96 @@ export function registerM11Module(
     });
 
     sendJson(ctx.res, 200, result);
+  });
+
+  // Grounded Lab Report Reader (Laboklin / Vetlab / hematology & biochemistry)
+  router.add('POST', '/api/v1/m11/parse-lab-report', async (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s || !checkM11Enabled(s.practiceId, ctx.res)) return;
+    const b = (ctx.body ?? {}) as { rawText?: unknown };
+    if (typeof b.rawText !== 'string' || !b.rawText.trim()) {
+      return sendJson(ctx.res, 400, { error: 'Vložte prosím text laboratorní zprávy.' });
+    }
+    const rawText = b.rawText;
+    const fallback = parseLabReportText(rawText);
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (geminiKey) {
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(8000),
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `Vytěž laboratorní parametry z veterinární zprávy do JSON { parameters: [{ analyte, value, unit, refRange, status: "low"|"normal"|"high", sourceQuote, confidence: "high"|"medium"|"low", needsReview }], clinicalSummary, warnings }. Každou hodnotu podlož přesnou doslovnou citací řádku v sourceQuote: ${rawText}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: { responseMimeType: 'application/json' },
+            }),
+          }
+        );
+        if (resp.ok) {
+          const data = (await resp.json()) as any;
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) {
+            const parsed = JSON.parse(text);
+            if (Array.isArray(parsed?.parameters)) {
+              const sanitized = parsed.parameters
+                .map((p: any) => {
+                  const analyte = typeof p?.analyte === 'string' ? p.analyte.trim() : '';
+                  const value = Number(p?.value);
+                  const quote = typeof p?.sourceQuote === 'string' ? p.sourceQuote.trim() : '';
+                  const isGrounded = quote.length > 0 && rawText.includes(quote);
+                  if (!analyte || !Number.isFinite(value) || !isGrounded) return null;
+                  const status: 'low' | 'normal' | 'high' =
+                    p?.status === 'low' || p?.status === 'high' ? p.status : 'normal';
+                  const confidence: 'high' | 'medium' | 'low' =
+                    p?.confidence === 'high' || p?.confidence === 'medium' || p?.confidence === 'low'
+                      ? p.confidence
+                      : 'medium';
+                  return {
+                    analyte,
+                    value,
+                    unit: typeof p?.unit === 'string' && p.unit.trim() ? p.unit.trim() : '',
+                    refRange: typeof p?.refRange === 'string' ? p.refRange.trim() : '—',
+                    status,
+                    sourceQuote: quote,
+                    confidence,
+                    needsReview: Boolean(p?.needsReview) || status !== 'normal' || confidence !== 'high',
+                  };
+                })
+                .filter((x: unknown): x is NonNullable<typeof x> => Boolean(x));
+
+              if (sanitized.length > 0) {
+                const abnormalCount = sanitized.filter((p: any) => p.status !== 'normal').length;
+                return sendJson(ctx.res, 200, {
+                  source: 'gemini-live',
+                  parameters: sanitized,
+                  abnormalCount,
+                  clinicalSummary:
+                    typeof parsed.clinicalSummary === 'string' && parsed.clinicalSummary.trim()
+                      ? parsed.clinicalSummary
+                      : fallback.clinicalSummary,
+                  warnings: Array.isArray(parsed.warnings) && parsed.warnings.length > 0
+                    ? parsed.warnings.map((w: unknown) => String(w))
+                    : fallback.warnings,
+                });
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback deterministically when Gemini is unavailable
+      }
+    }
+
+    sendJson(ctx.res, 200, fallback);
   });
 }

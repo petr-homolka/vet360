@@ -52,6 +52,7 @@ import {
 } from '../router.js';
 import { buildStandaloneProhlizecHtml } from '../backupViewer.js';
 import { parseCatalogImportInput } from '../catalogImportParser.js';
+import { parseClientsPatientsCsv } from '../clientImportParser.js';
 import { buildUskvblSpcUrl, fetchAndParseUskvblSpc } from '../uskvblSpcParser.js';
 
 function safeJsonArray<T>(raw: unknown): T[] | undefined {
@@ -2845,6 +2846,195 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const limit = Number(ctx.query.get('limit') ?? 40);
     const res = searchTaxonomyBreeds({ speciesCode, q, limit });
     sendJson(ctx.res, 200, res);
+  });
+
+  // Bulk CSV/TSV Import (Clients + Patients)
+  router.add('POST', '/api/v1/import/clients-patients/preview', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as { csvText?: unknown };
+    if (typeof b.csvText !== 'string' || !b.csvText.trim()) {
+      return sendJson(ctx.res, 400, { error: 'Vložte nebo nahrajte obsah CSV souboru.' });
+    }
+    const parsed = parseClientsPatientsCsv(b.csvText);
+    const existingClients = ctx.db
+      .prepare('SELECT id, display_name, phone, email FROM clients WHERE practice_id = ? AND is_active = 1')
+      .all(s.practiceId) as Array<{ id: string; display_name: string; phone: string; email: string | null }>;
+
+    const byPhone = new Map<string, string>();
+    const byEmail = new Map<string, string>();
+    for (const c of existingClients) {
+      const pKey = c.phone.replace(/[^\d]/g, '').slice(-9);
+      if (pKey) byPhone.set(pKey, c.display_name);
+      if (c.email) byEmail.set(c.email.trim().toLowerCase(), c.display_name);
+    }
+
+    const enrichedRows = parsed.rows.map((r) => {
+      if (r.error) {
+        return {
+          ...r,
+          clientAction: 'error' as const,
+          matchedClientName: undefined,
+        };
+      }
+      const pKey = r.phone.replace(/[^\d]/g, '').slice(-9);
+      const eKey = r.email?.trim().toLowerCase();
+      const matchedName = (pKey ? byPhone.get(pKey) : undefined) ?? (eKey ? byEmail.get(eKey) : undefined);
+      if (!matchedName) {
+        if (pKey) byPhone.set(pKey, r.clientName);
+        if (eKey) byEmail.set(eKey, r.clientName);
+      }
+      return {
+        ...r,
+        clientAction: matchedName ? ('existing' as const) : ('new' as const),
+        matchedClientName: matchedName,
+      };
+    });
+
+    sendJson(ctx.res, 200, {
+      delimiter: parsed.delimiter,
+      totalRows: parsed.totalRows,
+      validRows: parsed.validRows,
+      rows: enrichedRows,
+    });
+  });
+
+  router.add('POST', '/api/v1/import/clients-patients/commit', (ctx) => {
+    const s = requireClinicalStaff(ctx);
+    if (!s) return;
+    const b = (ctx.body ?? {}) as { csvText?: unknown };
+    if (typeof b.csvText !== 'string' || !b.csvText.trim()) {
+      return sendJson(ctx.res, 400, { error: 'Vložte nebo nahrajte obsah CSV souboru.' });
+    }
+    const parsed = parseClientsPatientsCsv(b.csvText);
+    const validRows = parsed.rows.filter((r) => !r.error);
+    if (validRows.length === 0) {
+      return sendJson(ctx.res, 400, { error: 'Soubor neobsahuje žádné platné řádky k importu.' });
+    }
+
+    const existingClients = ctx.db
+      .prepare('SELECT id, display_name, phone, email FROM clients WHERE practice_id = ? AND is_active = 1')
+      .all(s.practiceId) as Array<{ id: string; display_name: string; phone: string; email: string | null }>;
+
+    const phoneToClient = new Map<string, { id: string; name: string }>();
+    const emailToClient = new Map<string, { id: string; name: string }>();
+    for (const c of existingClients) {
+      const pKey = c.phone.replace(/[^\d]/g, '').slice(-9);
+      if (pKey) phoneToClient.set(pKey, { id: c.id, name: c.display_name });
+      if (c.email) emailToClient.set(c.email.trim().toLowerCase(), { id: c.id, name: c.display_name });
+    }
+
+    let patSeq = (
+      ctx.db.prepare('SELECT COUNT(*) AS cnt FROM patients WHERE practice_id = ?').get(s.practiceId) as { cnt: number }
+    ).cnt;
+    const year = new Date().getUTCFullYear();
+    const now = new Date().toISOString();
+
+    let createdClients = 0;
+    let createdPatients = 0;
+
+    ctx.db.exec('BEGIN');
+    try {
+      for (const row of validRows) {
+        const pKey = row.phone.replace(/[^\d]/g, '').slice(-9);
+        const eKey = row.email?.trim().toLowerCase();
+        let targetClient = (pKey ? phoneToClient.get(pKey) : undefined) ?? (eKey ? emailToClient.get(eKey) : undefined);
+
+        if (!targetClient) {
+          const clientId = `cli_imp_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+          const addr = {
+            street: row.street ?? '',
+            city: row.city ?? '',
+            zip: row.zip ?? '',
+            country: 'CZ',
+          };
+          ctx.db
+            .prepare(
+              `INSERT INTO clients (
+                 id, practice_id, type, display_name, ico, dic, farm_number,
+                 billing_address_json, field_address_json, gps_lat, gps_lng, arrival_note,
+                 phone, phone_secondary, email, fax, data_box_id, website,
+                 bank_account, preferred_payment_method, due_days, tags_json, contacts_json,
+                 notes, is_active, created_at, updated_at
+               ) VALUES (?, ?, ?, ?, ?, null, null, ?, null, null, null, null, ?, null, ?, null, null, null, null, 'bank_transfer', 14, '[]', '[]', 'Import z CSV', 1, ?, ?)`
+            )
+            .run(
+              clientId,
+              s.practiceId,
+              row.ico ? 'company' : 'person',
+              row.clientName,
+              row.ico ?? null,
+              JSON.stringify(addr),
+              row.phone,
+              row.email ?? null,
+              now,
+              now
+            );
+          targetClient = { id: clientId, name: row.clientName };
+          if (pKey) phoneToClient.set(pKey, targetClient);
+          if (eKey) emailToClient.set(eKey, targetClient);
+          createdClients++;
+        }
+
+        if (row.patientName) {
+          let uid = '';
+          for (let tries = 0; tries < 50; tries++) {
+            patSeq++;
+            const candidate = buildPatientUid(row.speciesCode, year, patSeq);
+            const clash = ctx.db.prepare('SELECT id FROM patients WHERE uid = ?').get(candidate);
+            if (!clash) {
+              uid = candidate;
+              break;
+            }
+          }
+          if (!uid) {
+            uid = `VET-${row.speciesCode.toUpperCase()}-${year}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+          }
+          const patId = `pat_imp_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+          const extIds = row.microchip ? [{ type: 'CHIP', value: row.microchip }] : [];
+          ctx.db
+            .prepare(
+              `INSERT INTO patients
+               (id, practice_id, uid, qr_payload_url, client_id, name, category, is_food_producing, equine_passport_status, species_code, species_name, latin_name, family_name, itis_tsn, breed, sex, birth_date, is_birth_date_approx, is_group, animal_count, group_or_location_tag, external_ids_json, clinical_alerts_json, tags_json, husbandry_notes, wildlife_origin_note, wildlife_outcome, owner_history_json, is_active, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NOT_APPLICABLE', ?, ?, null, null, null, ?, 'UNKNOWN', null, 0, 0, 1, null, ?, '[]', '[]', null, null, null, ?, 1, ?, ?)`
+            )
+            .run(
+              patId,
+              s.practiceId,
+              uid,
+              buildPatientQrUrl('https://vet360.cz', uid),
+              targetClient.id,
+              row.patientName,
+              row.category,
+              row.isFoodProducing ? 1 : 0,
+              row.speciesCode.toUpperCase(),
+              row.speciesName,
+              row.breed ?? null,
+              JSON.stringify(extIds),
+              JSON.stringify([{ clientId: targetClient.id, clientName: targetClient.name, fromDate: now.slice(0, 10) }]),
+              now,
+              now
+            );
+          createdPatients++;
+        }
+      }
+
+      writeAuditLog(ctx.db, {
+        practiceId: s.practiceId,
+        actorUserId: s.userId,
+        actorName: s.fullName,
+        entityType: 'import',
+        entityId: 'csv_clients_patients',
+        action: 'IMPORT_CLIENTS_PATIENTS',
+        summary: `Hromadný CSV import: ${createdClients} nových klientů, ${createdPatients} pacientů.`,
+      });
+      ctx.db.exec('COMMIT');
+    } catch (err) {
+      ctx.db.exec('ROLLBACK');
+      throw err;
+    }
+
+    sendJson(ctx.res, 200, { createdClients, createdPatients, totalProcessed: validRows.length });
   });
 }
 
