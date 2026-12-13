@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Patient } from '@vet360/shared-domain';
 import {
+  buildClinicalReportHtml,
+  buildFoodAnimalTreatmentRecordHtml,
+  calculateVetDosage,
   findOverdueReviews,
   getDiagnosisSuggestions,
   getRecommendedMedicationPlan,
@@ -146,5 +149,65 @@ describe('module-m01 species-aware clinical presets', () => {
     const suggestions = getDiagnosisSuggestions(horse, []);
     expect(suggestions[0].label).toContain('Kolika');
     expect(suggestions[0].badge).toBe('Doporučeno');
+  });
+
+  it('calculates mg/kg dosages safely and flags max-dose overflow', () => {
+    const ok = calculateVetDosage({
+      weightKg: 36,
+      doseMgPerKg: 0.2,
+      concentrationMgPerUnit: 5,
+      unitLabel: 'ml',
+      maxSafeDoseMgPerKg: 0.3,
+    });
+    expect(ok.valid).toBe(true);
+    expect(ok.totalMg).toBe(7.2);
+    expect(ok.roundedUnits).toBe(1.44);
+    expect(ok.exceedsMaxSafeDose).toBe(false);
+
+    const overdose = calculateVetDosage({
+      weightKg: 4,
+      doseMgPerKg: 0.8,
+      concentrationMgPerUnit: 5,
+      unitLabel: 'ml',
+      maxSafeDoseMgPerKg: 0.3,
+    });
+    expect(overdose.exceedsMaxSafeDose).toBe(true);
+    expect(overdose.warning).toContain('0.3 mg/kg');
+
+    const tbl = calculateVetDosage({
+      weightKg: 15,
+      doseMgPerKg: 12.5,
+      concentrationMgPerUnit: 250,
+      unitLabel: 'tbl',
+    });
+    expect(tbl.roundedUnits).toBe(0.75);
+  });
+
+  it('builds escaped A4 clinical and SVS food-animal HTML print reports', () => {
+    const reportHtml = buildClinicalReportHtml({
+      practiceName: 'Praxe <Test>',
+      patient: horse,
+      visit: {
+        visitNumber: 'NAV-2026-00010',
+        visitDate: '2026-12-10T10:00:00Z',
+        status: 'completed',
+        diagnosisText: 'Kolika <acute>',
+        clientInstructions: 'Klidový režim',
+      },
+    });
+    expect(reportHtml).toContain('Praxe &lt;Test&gt;');
+    expect(reportHtml).toContain('Kolika &lt;acute&gt;');
+
+    const svsHtml = buildFoodAnimalTreatmentRecordHtml({
+      practiceName: 'Vet360',
+      patient: { ...horse, isFoodProducing: true },
+      visit: {
+        visitNumber: 'NAV-2026-00011',
+        visitDate: '2026-12-10T10:00:00Z',
+        status: 'completed',
+      },
+    });
+    expect(svsHtml).toContain('344/2008 Sb.');
+    expect(svsHtml).toContain('SVS ČR');
   });
 });

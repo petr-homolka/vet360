@@ -77,5 +77,19 @@ describe('M04 Billing API, EET 2.0, SPAYD QR, and Bank matching', () => {
     expect(byClient.status).toBe(200);
     expect(byClient.data.documents.length).toBeGreaterThanOrEqual(1);
     expect(byClient.data.documents.every((d: any) => d.clientId === 'cli_1')).toBe(true);
+
+    // 5. ISDOC 6.0.2 export & explicit 404 for unknown documentId
+    const isdoc = await jsonReq(baseUrl, 'GET', '/api/v1/m04/export?format=isdoc', token);
+    expect(isdoc.status).toBe(200);
+    expect(isdoc.data.filename).toContain('.isdoc');
+    expect(isdoc.data.content).toContain('version="6.0.2"');
+
+    const missingIsdoc = await jsonReq(
+      baseUrl,
+      'GET',
+      '/api/v1/m04/export?format=isdoc&documentId=does_not_exist',
+      token
+    );
+    expect(missingIsdoc.status).toBe(404);
   });
 });

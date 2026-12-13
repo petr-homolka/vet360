@@ -55,6 +55,7 @@ export function ensureM03Schema(db: DatabaseSync): void {
       default_withdrawal_days_eggs INTEGER NOT NULL DEFAULT 0,
       target_species_json TEXT NOT NULL DEFAULT '[]',
       supplier_name TEXT,
+      is_controlled_substance INTEGER NOT NULL DEFAULT 0,
       received_at TEXT NOT NULL
     );
 
@@ -103,6 +104,7 @@ export function ensureM03Schema(db: DatabaseSync): void {
   ensureBatchCol('document_ref', 'TEXT');
   ensureBatchCol('notes', 'TEXT');
   ensureBatchCol('is_active', 'INTEGER NOT NULL DEFAULT 1');
+  ensureBatchCol('is_controlled_substance', 'INTEGER NOT NULL DEFAULT 0');
 
   const movCols = db.prepare('PRAGMA table_info(stock_movements)').all() as Array<{ name: string }>;
   const ensureMovCol = (name: string, ddl: string) => {
@@ -200,6 +202,32 @@ function ensureM03EnhancedDemoData(db: DatabaseSync): void {
   }
 }
 
+function ensureControlledSubstanceDemo(db: DatabaseSync): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT OR IGNORE INTO medication_batches
+     (id, practice_id, location_id, item_category, medication_name, active_substance, batch_number, expiration_date, opened_at, opened_shelf_life_days, stock_qty, min_stock_qty, unit, purchase_price_net, document_ref, notes, is_active, food_producing_allowed, default_withdrawal_days_meat, default_withdrawal_days_milk, default_withdrawal_days_eggs, target_species_json, supplier_name, is_controlled_substance, received_at)
+     VALUES (?, 'prac_jana', 'loc_van', 'MEDICATION', ?, ?, ?, '2028-03-31', null, 28, 30, 10, 'ml', 42, 'OPIAT-2026-01', 'Evidence návykových látek — trezor / uzamčený kufr', 1, 0, 0, 0, 0, '["psi","kočky","koně"]', 'Vetoquinol', 1, ?)`
+  ).run(
+    'bat_controlled_ket_1',
+    'Narketan 100 mg/ml inj. (Ketamin)',
+    'Ketaminum (návyková látka)',
+    'KET-26A',
+    now
+  );
+
+  db.prepare(
+    `UPDATE medication_batches
+     SET is_controlled_substance = 1
+     WHERE is_controlled_substance = 0
+       AND (LOWER(medication_name) LIKE '%ketamin%'
+            OR LOWER(medication_name) LIKE '%narketan%'
+            OR LOWER(medication_name) LIKE '%butorfanol%'
+            OR LOWER(medication_name) LIKE '%torbugesic%'
+            OR LOWER(medication_name) LIKE '%diazepam%')`
+  ).run();
+}
+
 export function seedM03DemoData(db: DatabaseSync): void {
   const cnt = db.prepare('SELECT COUNT(*) AS cnt FROM medication_batches').get() as { cnt: number };
   if (cnt.cnt === 0) {
@@ -239,6 +267,7 @@ export function seedM03DemoData(db: DatabaseSync): void {
   }
 
   ensureM03EnhancedDemoData(db);
+  ensureControlledSubstanceDemo(db);
 }
 
 function mapBatchRow(r: Record<string, unknown>) {
@@ -276,6 +305,7 @@ function mapBatchRow(r: Record<string, unknown>) {
     defaultWithdrawalDaysEggs: Number(r.default_withdrawal_days_eggs),
     targetSpecies: safeJsonArray<string>(r.target_species_json),
     supplierName: r.supplier_name ? String(r.supplier_name) : undefined,
+    isControlledSubstance: Boolean(r.is_controlled_substance),
     receivedAt: String(r.received_at),
   };
 }
@@ -774,8 +804,8 @@ export function registerM03Module(
       ctx.db
         .prepare(
           `INSERT INTO medication_batches
-           (id, practice_id, location_id, item_category, catalog_item_id, uskvbl_preparation_id, medication_name, active_substance, batch_number, expiration_date, opened_at, opened_shelf_life_days, stock_qty, min_stock_qty, unit, purchase_price_net, document_ref, notes, is_active, food_producing_allowed, default_withdrawal_days_meat, default_withdrawal_days_milk, default_withdrawal_days_eggs, target_species_json, supplier_name, received_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`
+           (id, practice_id, location_id, item_category, catalog_item_id, uskvbl_preparation_id, medication_name, active_substance, batch_number, expiration_date, opened_at, opened_shelf_life_days, stock_qty, min_stock_qty, unit, purchase_price_net, document_ref, notes, is_active, food_producing_allowed, default_withdrawal_days_meat, default_withdrawal_days_milk, default_withdrawal_days_eggs, target_species_json, supplier_name, is_controlled_substance, received_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           id,
@@ -802,6 +832,7 @@ export function registerM03Module(
           Number(b.defaultWithdrawalDaysEggs ?? 0),
           JSON.stringify(Array.isArray(b.targetSpecies) ? b.targetSpecies : []),
           supplierName ?? null,
+          b.isControlledSubstance ? 1 : 0,
           now
         );
 
@@ -1027,8 +1058,8 @@ export function registerM03Module(
       ctx.db
         .prepare(
           `INSERT INTO medication_batches
-           (id, practice_id, location_id, item_category, catalog_item_id, uskvbl_preparation_id, medication_name, active_substance, batch_number, expiration_date, opened_at, opened_shelf_life_days, stock_qty, min_stock_qty, unit, purchase_price_net, document_ref, notes, is_active, food_producing_allowed, default_withdrawal_days_meat, default_withdrawal_days_milk, default_withdrawal_days_eggs, target_species_json, supplier_name, received_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`
+           (id, practice_id, location_id, item_category, catalog_item_id, uskvbl_preparation_id, medication_name, active_substance, batch_number, expiration_date, opened_at, opened_shelf_life_days, stock_qty, min_stock_qty, unit, purchase_price_net, document_ref, notes, is_active, food_producing_allowed, default_withdrawal_days_meat, default_withdrawal_days_milk, default_withdrawal_days_eggs, target_species_json, supplier_name, is_controlled_substance, received_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           newId,
@@ -1055,6 +1086,7 @@ export function registerM03Module(
           src.defaultWithdrawalDaysEggs,
           JSON.stringify(src.targetSpecies),
           src.supplierName ?? null,
+          src.isControlledSubstance ? 1 : 0,
           now
         );
       ctx.db
@@ -1418,6 +1450,157 @@ export function registerM03Module(
         withdrawalEndEggs: r.withdrawal_end_eggs ? String(r.withdrawal_end_eggs) : undefined,
         recordedAt: String(r.recorded_at),
       })),
+    });
+  });
+
+  // Kniha návykových látek (controlled substances: opiates, anesthetics, ketamine...)
+  router.add('GET', '/api/v1/m03/controlled-book', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s || !checkM03Enabled(s.practiceId, ctx.res)) return;
+    const controlledBatches = ctx.db
+      .prepare(
+        `SELECT * FROM medication_batches
+         WHERE practice_id = ? AND is_active = 1
+           AND (is_controlled_substance = 1
+                OR LOWER(medication_name) LIKE '%ketamin%'
+                OR LOWER(medication_name) LIKE '%narketan%'
+                OR LOWER(medication_name) LIKE '%butorfanol%'
+                OR LOWER(medication_name) LIKE '%torbugesic%'
+                OR LOWER(medication_name) LIKE '%diazepam%')
+         ORDER BY medication_name ASC, expiration_date ASC`
+      )
+      .all(s.practiceId) as Array<Record<string, unknown>>;
+
+    const batchIds = controlledBatches.map((b) => String(b.id));
+    let ledgerEntries: Array<Record<string, unknown>> = [];
+    if (batchIds.length > 0) {
+      const placeholders = batchIds.map(() => '?').join(',');
+      ledgerEntries = ctx.db
+        .prepare(
+          `SELECT l.*, p.name AS patient_name, p.uid AS patient_uid
+           FROM medication_ledger l
+           LEFT JOIN patients p ON p.id = l.patient_id AND p.practice_id = l.practice_id
+           WHERE l.practice_id = ? AND l.batch_id IN (${placeholders})
+           ORDER BY l.recorded_at DESC`
+        )
+        .all(s.practiceId, ...batchIds) as Array<Record<string, unknown>>;
+    }
+
+    sendJson(ctx.res, 200, {
+      batches: enrichBatchRows(ctx.db, controlledBatches),
+      entries: ledgerEntries.map((r) => ({
+        id: String(r.id),
+        patientId: String(r.patient_id),
+        patientName: r.patient_name ? String(r.patient_name) : String(r.patient_id),
+        patientUid: r.patient_uid ? String(r.patient_uid) : '',
+        batchId: String(r.batch_id),
+        medicationName: String(r.medication_name),
+        batchNumber: String(r.batch_number),
+        quantity: Number(r.quantity),
+        unit: String(r.unit),
+        recordedAt: String(r.recorded_at),
+      })),
+    });
+  });
+
+  // Ranní příprava auta (van prep checklist for today's route & stock health)
+  router.add('GET', '/api/v1/m03/van-prep', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s || !checkM03Enabled(s.practiceId, ctx.res)) return;
+    const rawDate = ctx.query.get('date');
+    const dateParam = (rawDate ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateParam) || Number.isNaN(Date.parse(`${dateParam}T00:00:00Z`))) {
+      return sendJson(ctx.res, 400, { error: 'Neplatný formát data (očekává se YYYY-MM-DD).' });
+    }
+    const soonIso = addDaysIso(dateParam, 30);
+
+    const hasCalendarTable = Boolean(
+      ctx.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='calendar_events'")
+        .get()
+    );
+    const scheduledVisits = hasCalendarTable
+      ? (ctx.db
+          .prepare(
+            `SELECT e.id, e.title, e.start_at, e.address, p.name AS patient_name, p.species_name
+             FROM calendar_events e
+             LEFT JOIN patients p ON p.id = e.patient_id AND p.practice_id = e.practice_id
+             WHERE e.practice_id = ? AND e.layer = 'vet_work' AND e.status != 'cancelled'
+               AND substr(e.start_at, 1, 10) = ?
+             ORDER BY e.start_at ASC`
+          )
+          .all(s.practiceId, dateParam) as Array<Record<string, unknown>>)
+      : [];
+
+    const allBatches = ctx.db
+      .prepare(
+        `SELECT b.*, loc.name AS location_name, loc.type AS location_type
+         FROM medication_batches b
+         LEFT JOIN locations loc ON loc.id = b.location_id AND loc.practice_id = b.practice_id
+         WHERE b.practice_id = ? AND b.is_active = 1
+         ORDER BY b.expiration_date ASC`
+      )
+      .all(s.practiceId) as Array<Record<string, unknown>>;
+
+    const vanBatches = allBatches.filter(
+      (b) => String(b.location_type ?? '') === 'mobile_van' || /auto|vůz/i.test(String(b.location_name ?? ''))
+    );
+    const warehouseBatches = allBatches.filter(
+      (b) => String(b.location_type ?? '') !== 'mobile_van' && !/auto|vůz/i.test(String(b.location_name ?? ''))
+    );
+
+    const lowStockVanBatches = vanBatches
+      .filter((b) => Number(b.stock_qty) <= Number(b.min_stock_qty))
+      .map((b) => ({
+        id: String(b.id),
+        medicationName: String(b.medication_name),
+        batchNumber: String(b.batch_number),
+        stockQty: Number(b.stock_qty),
+        minStockQty: Number(b.min_stock_qty),
+        unit: String(b.unit),
+        locationName: String(b.location_name ?? b.location_id),
+      }));
+
+    const expiringSoonBatches = allBatches
+      .filter((b) => String(b.expiration_date).slice(0, 10) <= soonIso && Number(b.stock_qty) > 0)
+      .map((b) => ({
+        id: String(b.id),
+        medicationName: String(b.medication_name),
+        batchNumber: String(b.batch_number),
+        expirationDate: String(b.expiration_date),
+        stockQty: Number(b.stock_qty),
+        unit: String(b.unit),
+        locationName: String(b.location_name ?? b.location_id),
+      }));
+
+    const suggestedTransfers = lowStockVanBatches.map((low) => {
+      const source = warehouseBatches.find(
+        (w) =>
+          String(w.medication_name).toLowerCase() === low.medicationName.toLowerCase() &&
+          Number(w.stock_qty) > 1
+      );
+      return {
+        medicationName: low.medicationName,
+        neededQty: Math.max(1, Math.ceil(low.minStockQty - low.stockQty + 2)),
+        unit: low.unit,
+        targetVan: low.locationName,
+        sourceWarehouse: source ? String(source.location_name ?? 'Centrální sklad') : null,
+      };
+    });
+
+    sendJson(ctx.res, 200, {
+      date: dateParam,
+      scheduledVisits: scheduledVisits.map((v) => ({
+        id: String(v.id),
+        title: String(v.title),
+        startAt: String(v.start_at),
+        address: v.address ? String(v.address) : undefined,
+        patientName: v.patient_name ? String(v.patient_name) : undefined,
+        speciesName: v.species_name ? String(v.species_name) : undefined,
+      })),
+      lowStockVanBatches,
+      expiringSoonBatches,
+      suggestedTransfers,
     });
   });
 }

@@ -1,9 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+  Copy,
+  ImagePlus,
+  Mail,
+  MessageCircle,
+  Plus,
+  Printer,
+  Sparkles,
+  Syringe,
+  Trash2,
+} from 'lucide-react';
 import {
   applyCzechTypography,
   CATEGORY_SHORT_LABELS,
   filterAdviceTemplatesForPatient,
+  type Client,
   type Patient,
   type PatientCategory,
 } from '@vet360/shared-domain';
@@ -39,6 +50,10 @@ import {
   getRecommendedMedicationPlan,
   type DiagnosisPreset,
 } from './clinicalPresets.js';
+import {
+  openClinicalReportPrintWindow,
+  openFoodAnimalTreatmentPrintWindow,
+} from './clinicalPrint.js';
 import type {
   AdviceTemplate,
   ClinicalCase,
@@ -47,18 +62,32 @@ import type {
   VisitStatus,
 } from './types.js';
 
+interface PatientVaccinationEntry {
+  id: string;
+  patientId: string;
+  vaccineName: string;
+  batchNumber?: string;
+  appliedAt: string;
+  nextDueDate: string;
+  reminderSentAt?: string;
+  notes?: string;
+}
+
 export const VisitsWorkspace: React.FC<{
   api: ReturnType<typeof createApiClient>;
   patients: Patient[];
+  clients?: Client[];
+  practiceName?: string;
   openNewTrigger?: number;
   onCreatePatient?: () => void;
-}> = ({ api, patients, openNewTrigger, onCreatePatient }) => {
+}> = ({ api, patients, clients = [], practiceName, openNewTrigger, onCreatePatient }) => {
   const [visits, setVisits] = useState<ClinicalVisit[]>([]);
   const [cases, setCases] = useState<ClinicalCase[]>([]);
   const [templates, setTemplates] = useState<AdviceTemplate[]>([]);
   const [overdue, setOverdue] = useState<OverdueReviewItem[]>([]);
+  const [vaccinations, setVaccinations] = useState<PatientVaccinationEntry[]>([]);
 
-  const [subTab, setSubTab] = useState<'visits' | 'overdue' | 'templates'>('visits');
+  const [subTab, setSubTab] = useState<'visits' | 'overdue' | 'vaccinations' | 'templates'>('visits');
   const [search, setSearch] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedVisit, setSelectedVisit] = useState<ClinicalVisit | null>(null);
@@ -96,17 +125,31 @@ export const VisitsWorkspace: React.FC<{
   const [loadingVisitPhotos, setLoadingVisitPhotos] = useState(false);
   const [showAllPatientPhotos, setShowAllPatientPhotos] = useState(false);
 
+  const [vacDrawerOpen, setVacDrawerOpen] = useState(false);
+  const [vacPatientId, setVacPatientId] = useState('');
+  const [vacName, setVacName] = useState('');
+  const [vacBatch, setVacBatch] = useState('');
+  const [vacNextDue, setVacNextDue] = useState(() => addDaysIso(365));
+  const [vacNotes, setVacNotes] = useState('');
+  const [savingVac, setSavingVac] = useState(false);
+  const [vacFormError, setVacFormError] = useState<string | null>(null);
+  const [remindingId, setRemindingId] = useState<string | null>(null);
+
   const loadAll = useCallback(async () => {
-    const [vRes, cRes, tRes, oRes] = await Promise.all([
+    const [vRes, cRes, tRes, oRes, vacRes] = await Promise.all([
       api.get<{ visits: ClinicalVisit[] }>('/api/v1/m01/visits'),
       api.get<{ cases: ClinicalCase[] }>('/api/v1/m01/cases'),
       api.get<{ templates: AdviceTemplate[] }>('/api/v1/m01/advice-templates'),
       api.get<{ overdue: OverdueReviewItem[] }>('/api/v1/m01/overdue-reviews'),
+      api
+        .get<{ vaccinations: PatientVaccinationEntry[] }>('/api/v1/m01/vaccinations')
+        .catch(() => ({ vaccinations: [] })),
     ]);
     setVisits(vRes.visits);
     setCases(cRes.cases);
     setTemplates(tRes.templates);
     setOverdue(oRes.overdue);
+    setVaccinations(vacRes.vaccinations ?? []);
   }, [api]);
 
   useEffect(() => {
@@ -150,6 +193,7 @@ export const VisitsWorkspace: React.FC<{
   }, [api, selectedVisit]);
 
   const patientMap = useMemo(() => new Map(patients.map((p) => [p.id, p])), [patients]);
+  const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const currentPatient = patientMap.get(patientId);
   const patientCases = cases.filter((c) => c.patientId === patientId);
   const speciesTemplates = useMemo(
@@ -432,6 +476,53 @@ export const VisitsWorkspace: React.FC<{
     setVisitPhotos((prev) => prev.filter((p) => p.id !== photoId));
   };
 
+  const handleRecordVaccination = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!vacPatientId || !vacName.trim() || !vacNextDue || savingVac) return;
+    setSavingVac(true);
+    setVacFormError(null);
+    try {
+      await api.post('/api/v1/m01/vaccinations', {
+        patientId: vacPatientId,
+        vaccineName: vacName.trim(),
+        batchNumber: vacBatch.trim() || undefined,
+        nextDueDate: vacNextDue,
+        notes: vacNotes.trim() || undefined,
+      });
+      setVacName('');
+      setVacBatch('');
+      setVacNotes('');
+      setVacDrawerOpen(false);
+      setSavedNotice('Záznam o vakcinaci uložen do knihy očkování.');
+      await loadAll();
+    } catch (err: any) {
+      setVacFormError(err?.message ?? 'Záznam o vakcinaci se nepodařilo uložit.');
+    } finally {
+      setSavingVac(false);
+    }
+  };
+
+  const markVaccinationReminded = async (vac: PatientVaccinationEntry, channelLabel: string) => {
+    if (remindingId === vac.id) return;
+    setRemindingId(vac.id);
+    try {
+      const res = await api.patch<{ reminderSentAt: string }>(
+        `/api/v1/m01/vaccinations/${encodeURIComponent(vac.id)}/remind`,
+        {}
+      );
+      setVaccinations((prev) =>
+        prev.map((item) =>
+          item.id === vac.id ? { ...item, reminderSentAt: res.reminderSentAt } : item
+        )
+      );
+      setSavedNotice(`Připomínka revakcinace (${channelLabel}) označena jako odeslaná.`);
+    } catch (err: any) {
+      setSavedNotice(err?.message ?? 'Nepodařilo se zaznamenat odeslání připomínky.');
+    } finally {
+      setRemindingId(null);
+    }
+  };
+
   const filteredVisits = visits.filter((v) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
@@ -483,6 +574,7 @@ export const VisitsWorkspace: React.FC<{
         tabs={[
           { id: 'visits', label: 'Návštěvy', count: visits.length },
           { id: 'overdue', label: 'Zmeškané kontroly', count: overdue.length },
+          { id: 'vaccinations', label: 'Vakcinace a připomínky', count: vaccinations.length },
           { id: 'templates', label: 'Šablony rad', count: templates.length },
         ]}
       />
@@ -572,6 +664,139 @@ export const VisitsWorkspace: React.FC<{
             },
           ]}
         />
+      )}
+
+      {subTab === 'vaccinations' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+              Hlídání revakcinací a rychlé pozvánky majitelům přes WhatsApp, e-mail nebo SMS.
+            </span>
+            <Button
+              size="sm"
+              onClick={() => {
+                setVacPatientId(patients[0]?.id ?? '');
+                setVacName('');
+                setVacBatch('');
+                setVacNextDue(addDaysIso(365));
+                setVacNotes('');
+                setVacFormError(null);
+                setVacDrawerOpen(true);
+              }}
+            >
+              <Syringe size={15} /> Zapsat vakcinaci
+            </Button>
+          </div>
+          <DataTable
+            rows={vaccinations}
+            rowKey={(v) => v.id}
+            emptyText="Zatím nejsou evidované žádné vakcinace."
+            columns={[
+              {
+                key: 'pat',
+                header: 'Pacient a majitel',
+                render: (v) => {
+                  const pat = patientMap.get(v.patientId);
+                  const owner = pat ? clientMap.get(pat.clientId) : undefined;
+                  return (
+                    <div>
+                      <strong>{pat?.name ?? v.patientId}</strong>
+                      <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                        {pat?.speciesName ?? ''}
+                        {owner ? ` · ${owner.displayName}` : ''}
+                      </div>
+                    </div>
+                  );
+                },
+              },
+              {
+                key: 'vaccine',
+                header: 'Vakcína a šarže',
+                render: (v) => (
+                  <div>
+                    <strong>{v.vaccineName}</strong>
+                    <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                      Podáno {formatDateCz(v.appliedAt)}
+                      {v.batchNumber ? ` · šarže ${v.batchNumber}` : ''}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'due',
+                header: 'Termín revakcinace',
+                numeric: true,
+                render: (v) => {
+                  const todayIso = new Date().toISOString().slice(0, 10);
+                  const soonIso = addDaysIso(14);
+                  const isOverdue = v.nextDueDate < todayIso;
+                  const isSoon = !isOverdue && v.nextDueDate <= soonIso;
+                  return (
+                    <Badge tone={isOverdue ? 'danger' : isSoon ? 'warning' : 'success'}>
+                      {isOverdue ? 'Po termínu ' : isSoon ? 'Brzy ' : ''}
+                      {formatDateCz(v.nextDueDate)}
+                    </Badge>
+                  );
+                },
+              },
+              {
+                key: 'remind',
+                header: 'Připomínka majiteli',
+                render: (v) => {
+                  const pat = patientMap.get(v.patientId);
+                  const owner = pat ? clientMap.get(pat.clientId) : undefined;
+                  const msgText = `Dobrý den, připomínáme termín přeočkování (${v.vaccineName}) pro pacienta ${pat?.name ?? 'vaše zvíře'} dne ${formatDateCz(v.nextDueDate)}. Budeme se těšit na potvrzení termínu.`;
+                  const rawDigits = (owner?.phone ?? '').replace(/[^\d]/g, '');
+                  const phoneDigits = rawDigits.startsWith('00420') ? rawDigits.slice(2) : rawDigits;
+                  const waPhone = phoneDigits.length === 9 ? `420${phoneDigits}` : phoneDigits;
+                  return (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {waPhone && (
+                        <a
+                          href={`https://wa.me/${waPhone}?text=${encodeURIComponent(msgText)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="vet-btn vet-btn-secondary vet-btn-sm"
+                          style={{ textDecoration: 'none' }}
+                          onClick={() => void markVaccinationReminded(v, 'WhatsApp')}
+                        >
+                          <MessageCircle size={13} /> WhatsApp
+                        </a>
+                      )}
+                      {owner?.email && (
+                        <a
+                          href={`mailto:${encodeURIComponent(owner.email)}?subject=${encodeURIComponent(`Připomínka revakcinace – ${pat?.name ?? 'Vet360'}`)}&body=${encodeURIComponent(msgText)}`}
+                          className="vet-btn vet-btn-secondary vet-btn-sm"
+                          style={{ textDecoration: 'none' }}
+                          onClick={() => void markVaccinationReminded(v, 'E-mail')}
+                        >
+                          <Mail size={13} /> E-mail
+                        </a>
+                      )}
+                      <Button
+                        type="button"
+                        variant="tertiary"
+                        size="sm"
+                        disabled={remindingId === v.id}
+                        onClick={() => {
+                          if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                            void navigator.clipboard.writeText(msgText);
+                          }
+                          void markVaccinationReminded(v, 'SMS text');
+                        }}
+                      >
+                        <Copy size={13} /> SMS
+                      </Button>
+                      {v.reminderSentAt && (
+                        <Badge tone="info">Odesláno {formatDateCz(v.reminderSentAt)}</Badge>
+                      )}
+                    </div>
+                  );
+                },
+              },
+            ]}
+          />
+        </div>
       )}
 
       {subTab === 'templates' && (
@@ -1015,9 +1240,57 @@ export const VisitsWorkspace: React.FC<{
         width={520}
         onClose={() => setSelectedVisit(null)}
         footer={
-          <Button variant="tertiary" onClick={() => setSelectedVisit(null)}>
-            Zavřít
-          </Button>
+          selectedVisit ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const pat = patientMap.get(selectedVisit.patientId);
+                    const owner = pat ? clientMap.get(pat.clientId) : undefined;
+                    const ok = openClinicalReportPrintWindow({
+                      practiceName,
+                      patient: pat,
+                      owner,
+                      visit: selectedVisit,
+                    });
+                    if (!ok) {
+                      setSavedNotice('Povolte vyskakovací okna prohlížeče pro tisk A4 zprávy.');
+                    }
+                  }}
+                >
+                  <Printer size={14} /> A4 lékařská zpráva
+                </Button>
+                {patientMap.get(selectedVisit.patientId)?.isFoodProducing && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const pat = patientMap.get(selectedVisit.patientId);
+                      const owner = pat ? clientMap.get(pat.clientId) : undefined;
+                      const ok = openFoodAnimalTreatmentPrintWindow({
+                        practiceName,
+                        patient: pat,
+                        owner,
+                        visit: selectedVisit,
+                      });
+                      if (!ok) {
+                        setSavedNotice('Povolte vyskakovací okna prohlížeče pro tisk záznamu SVS.');
+                      }
+                    }}
+                  >
+                    <Printer size={14} /> Záznam SVS ČR
+                  </Button>
+                )}
+              </div>
+              <Button variant="tertiary" onClick={() => setSelectedVisit(null)}>
+                Zavřít
+              </Button>
+            </div>
+          ) : null
         }
       >
         {selectedVisit && (
@@ -1113,6 +1386,93 @@ export const VisitsWorkspace: React.FC<{
             </Card>
           </div>
         )}
+      </SlideoutDrawer>
+
+      <SlideoutDrawer
+        open={vacDrawerOpen}
+        title="Zapsat vakcinaci"
+        width={480}
+        onClose={() => setVacDrawerOpen(false)}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="tertiary"
+              onClick={() => setVacDrawerOpen(false)}
+              disabled={savingVac}
+            >
+              Zrušit
+            </Button>
+            <Button type="submit" form="m01-new-vac-form" disabled={savingVac}>
+              {savingVac ? 'Ukládám…' : 'Uložit vakcinaci'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="m01-new-vac-form"
+          onSubmit={handleRecordVaccination}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          {vacFormError && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 12,
+                background: '#ffecee',
+                color: '#b51d37',
+                fontSize: 14,
+                fontWeight: 500,
+              }}
+            >
+              {vacFormError}
+            </div>
+          )}
+          <Field label="Pacient" required>
+            <Select
+              searchable
+              clearable
+              value={vacPatientId}
+              onChange={(e) => setVacPatientId(e.target.value)}
+              required
+            >
+              <option value="">Vyberte pacienta…</option>
+              {patients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.speciesName})
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Název vakcíny" required>
+            <Input
+              value={vacName}
+              onChange={(e) => setVacName(e.target.value)}
+              placeholder="Např. Nobivac DHPPi + RL, Purevax RCP…"
+              required
+            />
+          </Field>
+          <Field label="Číslo šarže">
+            <Input
+              value={vacBatch}
+              onChange={(e) => setVacBatch(e.target.value)}
+              placeholder="Např. A219B01"
+            />
+          </Field>
+          <Field label="Příští termín revakcinace" required>
+            <DatePicker value={vacNextDue} onChange={setVacNextDue} required />
+          </Field>
+          <Field label="Poznámka">
+            <Textarea
+              rows={2}
+              style={{ minHeight: 80 }}
+              fieldHint="Poznámka k očkování"
+              value={vacNotes}
+              onChange={(e) => setVacNotes(e.target.value)}
+              placeholder="Reakce, doporučení…"
+            />
+          </Field>
+        </form>
       </SlideoutDrawer>
     </div>
   );

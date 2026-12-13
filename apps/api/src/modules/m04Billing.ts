@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { EventBus } from '@vet360/module-sdk';
+import { buildIsdocXml } from '@vet360/module-m04';
 import {
   buildCzechSpaydQr,
   calculateDocumentTotals,
@@ -239,7 +240,7 @@ export function registerM04Module(
         b.clientId,
         b.patientId ?? null,
         b.visitId ?? null,
-        JSON.stringify(b.items),
+        JSON.stringify(totals.items),
         totals.totalNet,
         totals.totalVat,
         totals.totalGross,
@@ -337,12 +338,68 @@ export function registerM04Module(
   router.add('GET', '/api/v1/m04/export', (ctx) => {
     const s = requireStaff(ctx);
     if (!s || !checkM04Enabled(s.practiceId, ctx.res)) return;
-    const format = ctx.query.get('format') === 'pohoda' ? 'pohoda' : 'csv';
+    const rawFormat = ctx.query.get('format');
+    const format = rawFormat === 'pohoda' ? 'pohoda' : rawFormat === 'isdoc' ? 'isdoc' : 'csv';
     const docs = (
       ctx.db
         .prepare('SELECT * FROM documents WHERE practice_id = ? ORDER BY issued_at ASC')
         .all(s.practiceId) as Array<Record<string, unknown>>
     ).map(mapDocRow);
+
+    if (format === 'isdoc') {
+      const targetDocId = ctx.query.get('documentId')?.trim();
+      const target = targetDocId
+        ? docs.find((d) => d.id === targetDocId)
+        : docs[docs.length - 1];
+      if (!target) {
+        return sendJson(ctx.res, 404, {
+          error: targetDocId
+            ? 'Vybraný doklad pro export ISDOC nebyl nalezen.'
+            : 'V praxi zatím není žádný doklad k exportu ISDOC.',
+        });
+      }
+      const prac = ctx.db
+        .prepare('SELECT name, ico, dic, iban, is_vat_payer FROM practices WHERE id = ?')
+        .get(s.practiceId) as
+        | { name: string; ico: string | null; dic: string | null; iban: string | null; is_vat_payer: number }
+        | undefined;
+      const cli = ctx.db
+        .prepare('SELECT display_name, ico, dic, billing_address_json FROM clients WHERE id = ? AND practice_id = ?')
+        .get(target.clientId, s.practiceId) as
+        | { display_name: string; ico: string | null; dic: string | null; billing_address_json?: string }
+        | undefined;
+      let addr: { street?: string; city?: string; zip?: string } = {};
+      if (cli?.billing_address_json) {
+        try {
+          addr = JSON.parse(cli.billing_address_json);
+        } catch {
+          addr = {};
+        }
+      }
+      return sendJson(ctx.res, 200, {
+        filename: `${target.docNumber.replace(/[^a-zA-Z0-9_-]+/g, '-')}.isdoc`,
+        content: buildIsdocXml({
+          doc: target,
+          practice: {
+            name: prac?.name ?? 'Vet360',
+            ico: prac?.ico ?? undefined,
+            dic: prac?.dic ?? undefined,
+            iban: prac?.iban ?? undefined,
+            isVatPayer: prac ? Boolean(prac.is_vat_payer) : false,
+          },
+          client: cli
+            ? {
+                displayName: cli.display_name,
+                ico: cli.ico ?? undefined,
+                dic: cli.dic ?? undefined,
+                street: addr.street,
+                city: addr.city,
+                zip: addr.zip,
+              }
+            : undefined,
+        }),
+      });
+    }
 
     if (format === 'pohoda') {
       const rows = docs

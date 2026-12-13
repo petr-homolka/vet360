@@ -43,6 +43,15 @@ import {
   type ProfileBlockDef,
 } from '@vet360/ui';
 
+import {
+  openClinicalReportPrintWindow,
+  openFoodAnimalTreatmentPrintWindow,
+} from '@vet360/module-m01';
+import {
+  PatientWeightDosageCard,
+  type PatientWeightEntry,
+} from './PatientWeightDosageCard.js';
+
 export interface PatientVisitRecord {
   id: string;
   visitNumber: string;
@@ -126,6 +135,8 @@ export const PatientProfilePage: React.FC<{
   const [loadingVisits, setLoadingVisits] = useState(false);
   const [photos, setPhotos] = useState<PatientPhotoItem[]>([]);
   const [loadingPhotos, setLoadingPhotos] = useState(false);
+  const [weights, setWeights] = useState<PatientWeightEntry[]>([]);
+  const [loadingWeights, setLoadingWeights] = useState(false);
   const [expandedVisitIds, setExpandedVisitIds] = useState<Set<string>>(() => new Set());
 
   const [historyFilter, setHistoryFilter] = useState<'all' | 'visit' | 'medication' | 'calendar'>(
@@ -150,12 +161,14 @@ export const PatientProfilePage: React.FC<{
     if (!m01Enabled) {
       setVisits([]);
       setPhotos([]);
+      setWeights([]);
       return;
     }
 
     let cancelled = false;
     setLoadingVisits(true);
     setLoadingPhotos(true);
+    setLoadingWeights(true);
     Promise.all([
       api
         .get<{ visits: PatientVisitRecord[] }>(
@@ -169,16 +182,24 @@ export const PatientProfilePage: React.FC<{
         )
         .then((res) => res.photos ?? [])
         .catch(() => []),
+      api
+        .get<{ weights: PatientWeightEntry[] }>(
+          `/api/v1/m01/patients/${encodeURIComponent(patient.id)}/weights`
+        )
+        .then((res) => res.weights ?? [])
+        .catch(() => []),
     ])
-      .then(([loadedVisits, loadedPhotos]) => {
+      .then(([loadedVisits, loadedPhotos, loadedWeights]) => {
         if (cancelled) return;
         setVisits(loadedVisits);
         setPhotos(loadedPhotos);
+        setWeights(loadedWeights);
       })
       .finally(() => {
         if (!cancelled) {
           setLoadingVisits(false);
           setLoadingPhotos(false);
+          setLoadingWeights(false);
         }
       });
     return () => {
@@ -420,6 +441,19 @@ export const PatientProfilePage: React.FC<{
     setPhotos((prev) => prev.filter((p) => p.id !== photoId));
   };
 
+  const handleAddWeight = async (weightKg: number, note?: string) => {
+    const res = await api.post<{ weight: PatientWeightEntry }>(
+      `/api/v1/m01/patients/${encodeURIComponent(patient.id)}/weights`,
+      { weightKg, note }
+    );
+    setWeights((prev) => [...prev, res.weight]);
+  };
+
+  const handleDeleteWeight = async (weightId: string) => {
+    await api.del(`/api/v1/m01/weights/${encodeURIComponent(weightId)}`);
+    setWeights((prev) => prev.filter((w) => w.id !== weightId));
+  };
+
   const toggleExpandedVisit = (id: string) => {
     setExpandedVisitIds((prev) => {
       const next = new Set(prev);
@@ -538,6 +572,44 @@ export const PatientProfilePage: React.FC<{
                     </div>
                   );
                 })()}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 6 }}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                  onClick={() => {
+                    const ok = openClinicalReportPrintWindow({
+                      patient,
+                      owner,
+                      visit: entry.visit!,
+                    });
+                    if (!ok) {
+                      setNoteStatus('Povolte vyskakovací okna prohlížeče pro tisk A4 zprávy.');
+                    }
+                  }}
+                >
+                  <Printer size={13} /> Tisk A4 zprávy
+                </Button>
+                {patient.isFoodProducing && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const ok = openFoodAnimalTreatmentPrintWindow({
+                        patient,
+                        owner,
+                        visit: entry.visit!,
+                      });
+                      if (!ok) {
+                        setNoteStatus('Povolte vyskakovací okna prohlížeče pro tisk záznamu SVS.');
+                      }
+                    }}
+                    >
+                      <Printer size={13} /> Záznam SVS ČR (vyhl. 344/2008)
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1119,6 +1191,19 @@ export const PatientProfilePage: React.FC<{
                         </button>
                       ))}
                     </div>
+                  ),
+                },
+                {
+                  id: 'weights_dosage',
+                  title: 'Hmotnost a kalkulačka dávek',
+                  defaultWidth: 'q2' as const,
+                  content: (
+                    <PatientWeightDosageCard
+                      weights={weights}
+                      loading={loadingWeights}
+                      onAddWeight={handleAddWeight}
+                      onDeleteWeight={handleDeleteWeight}
+                    />
                   ),
                 },
               ]

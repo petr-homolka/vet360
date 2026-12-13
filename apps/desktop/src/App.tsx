@@ -597,6 +597,8 @@ export const App: React.FC = () => {
         <VisitsWorkspace
           api={api}
           patients={patients}
+          clients={clients}
+          practiceName={practice?.name}
           openNewTrigger={openNewVisitNonce}
           onCreatePatient={() => setPatientDrawerOpen(true)}
         />

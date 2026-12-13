@@ -54,7 +54,55 @@ import type {
   StockMovement,
 } from './types.js';
 
-type InventoryTab = 'MEDICATION' | 'MATERIAL' | 'OTHER' | 'movements' | 'ledger';
+type InventoryTab = 'MEDICATION' | 'MATERIAL' | 'OTHER' | 'movements' | 'ledger' | 'controlled' | 'van_prep';
+
+interface ControlledBookEntry {
+  id: string;
+  patientName: string;
+  patientUid: string;
+  medicationName: string;
+  batchNumber: string;
+  quantity: number;
+  unit: string;
+  recordedAt: string;
+}
+
+interface VanPrepReport {
+  date: string;
+  scheduledVisits: Array<{
+    id: string;
+    title: string;
+    startAt: string;
+    address?: string;
+    patientName?: string;
+    speciesName?: string;
+  }>;
+  lowStockVanBatches: Array<{
+    id: string;
+    medicationName: string;
+    batchNumber: string;
+    stockQty: number;
+    minStockQty: number;
+    unit: string;
+    locationName: string;
+  }>;
+  expiringSoonBatches: Array<{
+    id: string;
+    medicationName: string;
+    batchNumber: string;
+    expirationDate: string;
+    stockQty: number;
+    unit: string;
+    locationName: string;
+  }>;
+  suggestedTransfers: Array<{
+    medicationName: string;
+    neededQty: number;
+    unit: string;
+    targetVan: string;
+    sourceWarehouse: string | null;
+  }>;
+}
 type StockStatusFilter = 'ALL' | 'LOW' | 'EXPIRING_SOON' | 'EXPIRED' | 'OPENED';
 
 interface ParsedStockImportRow {
@@ -256,17 +304,33 @@ export const InventoryWorkspace: React.FC<{
   const [spcError, setSpcError] = useState<string | null>(null);
   const [spcShowFullText, setSpcShowFullText] = useState(false);
 
+  const [controlledBatches, setControlledBatches] = useState<MedicationBatch[]>([]);
+  const [controlledEntries, setControlledEntries] = useState<ControlledBookEntry[]>([]);
+  const [vanPrep, setVanPrep] = useState<VanPrepReport | null>(null);
+  const [vanPrepFailed, setVanPrepFailed] = useState(false);
+
   const loadAll = useCallback(async () => {
-    const [bRes, lRes, movRes, ledRes] = await Promise.all([
+    setVanPrepFailed(false);
+    const [bRes, lRes, movRes, ledRes, ctrlRes, prepRes] = await Promise.all([
       api.get<{ batches: MedicationBatch[] }>('/api/v1/m03/batches'),
       api.get<{ locations: Location[] }>('/api/v1/locations'),
       api.get<{ movements: StockMovement[] }>('/api/v1/m03/movements'),
       api.get<{ ledger: MedicationLedgerEntry[] }>('/api/v1/m03/ledger'),
+      api
+        .get<{ batches: MedicationBatch[]; entries: ControlledBookEntry[] }>('/api/v1/m03/controlled-book')
+        .catch(() => ({ batches: [], entries: [] })),
+      api.get<VanPrepReport>('/api/v1/m03/van-prep').catch(() => {
+        setVanPrepFailed(true);
+        return null;
+      }),
     ]);
     setBatches(bRes.batches ?? []);
     setLocations(lRes.locations ?? []);
     setMovements(movRes.movements ?? []);
     setLedger(ledRes.ledger ?? []);
+    setControlledBatches(ctrlRes.batches ?? []);
+    setControlledEntries(ctrlRes.entries ?? []);
+    setVanPrep(prepRes);
   }, [api]);
 
   useEffect(() => {
@@ -311,7 +375,14 @@ export const InventoryWorkspace: React.FC<{
   }, []);
 
   const tabBatches = useMemo(() => {
-    if (activeTab === 'movements' || activeTab === 'ledger') return [];
+    if (
+      activeTab === 'movements' ||
+      activeTab === 'ledger' ||
+      activeTab === 'controlled' ||
+      activeTab === 'van_prep'
+    ) {
+      return [];
+    }
     return batches.filter((b) => (b.itemCategory ?? 'MEDICATION') === activeTab);
   }, [activeTab, batches]);
 
@@ -932,6 +1003,12 @@ export const InventoryWorkspace: React.FC<{
           { id: 'OTHER', label: 'Ostatní', count: categoryCounts.OTHER },
           { id: 'movements', label: 'Pohyby', count: movements.length },
           { id: 'ledger', label: 'Léková kniha (5 let)', count: ledger.length },
+          { id: 'controlled', label: 'Kniha návykových látek', count: controlledBatches.length },
+          {
+            id: 'van_prep',
+            label: 'Příprava auta',
+            count: (vanPrep?.lowStockVanBatches.length ?? 0) + (vanPrep?.expiringSoonBatches.length ?? 0),
+          },
         ]}
       />
 
@@ -1609,6 +1686,150 @@ export const InventoryWorkspace: React.FC<{
               },
             ]}
           />
+        </div>
+      )}
+
+      {activeTab === 'controlled' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+              Přísná evidence návykových a psychotropních látek (ketamin, opiáty, benzodiazepiny) dle SVS/MZ ČR.
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  downloadCsvFile(
+                    `kniha-navykovych-latek-${new Date().toISOString().slice(0, 10)}.csv`,
+                    ['Datum', 'Pacient', 'UID', 'Přípravek', 'Šarže', 'Výdej', 'Jednotka'],
+                    controlledEntries.map((e) => [
+                      e.recordedAt.slice(0, 10),
+                      e.patientName,
+                      e.patientUid,
+                      e.medicationName,
+                      e.batchNumber,
+                      e.quantity,
+                      e.unit,
+                    ])
+                  )
+                }
+              >
+                <Download size={14} /> Stáhnout protokol CSV
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => window.print()}>
+                Tisk protokolu SVS
+              </Button>
+            </div>
+          </div>
+
+          <Card title={`Aktuální stav trezorových / kontrolovaných zásob (${controlledBatches.length})`}>
+            <DataTable
+              rows={controlledBatches}
+              rowKey={(b) => b.id}
+              emptyText="Žádné šarže návykových látek na skladě."
+              columns={[
+                { key: 'name', header: 'Přípravek a účinná látka', render: (b) => (<div><strong>{b.medicationName}</strong><div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>{b.activeSubstance ?? '—'}</div></div>) },
+                { key: 'batch', header: 'Šarže', numeric: true, render: (b) => b.batchNumber },
+                { key: 'loc', header: 'Umístění', render: (b) => renderLocationPill(b.locationId) },
+                { key: 'qty', header: 'Inventurní zůstatek', numeric: true, render: (b) => <Badge tone={b.stockQty <= b.minStockQty ? 'warning' : 'success'}>{formatUnitQtyCz(b.stockQty, b.unit)}</Badge> },
+                { key: 'exp', header: 'Expirace', numeric: true, render: (b) => formatDateCz(b.expirationDate) },
+              ]}
+            />
+          </Card>
+
+          <Card title={`Deník výdejů návykových látek (${controlledEntries.length})`}>
+            <DataTable
+              rows={controlledEntries}
+              rowKey={(e) => e.id}
+              emptyText="Zatím žádné výdeje kontrolovaných látek."
+              columns={[
+                { key: 'date', header: 'Datum', numeric: true, render: (e) => formatDateCz(e.recordedAt) },
+                { key: 'pat', header: 'Pacient', render: (e) => `${e.patientName}${e.patientUid ? ` (${e.patientUid})` : ''}` },
+                { key: 'med', header: 'Přípravek / Šarže', render: (e) => `${e.medicationName} · ${e.batchNumber}` },
+                { key: 'qty', header: 'Vydané množství', numeric: true, render: (e) => `${e.quantity} ${e.unit}` },
+              ]}
+            />
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'van_prep' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 14 }}>
+          {vanPrepFailed ? (
+            <Card>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <span style={{ color: '#b51d37', fontWeight: 500 }}>
+                  Nepodařilo se načíst přehled ranní přípravy auta.
+                </span>
+                <Button size="sm" variant="secondary" onClick={() => void loadAll()}>
+                  Zkusit znovu
+                </Button>
+              </div>
+            </Card>
+          ) : !vanPrep ? (
+            <Card>Načítám ranní přípravu auta…</Card>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+                <Card title={`Dnešní výjezdy v kalendáři (${vanPrep.scheduledVisits.length})`}>
+                  {vanPrep.scheduledVisits.length === 0 ? (
+                    <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                      Pro dnešní datum ({formatDateCz(vanPrep.date)}) nejsou naplánované žádné výjezdy.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {vanPrep.scheduledVisits.map((v) => (
+                        <div key={v.id} style={{ padding: 10, borderRadius: 10, border: '1px solid var(--vet-border)', fontSize: 13.5 }}>
+                          <strong>{v.startAt.slice(11, 16)} · {v.title}</strong>
+                          <div style={{ color: 'var(--vet-text-muted)' }}>
+                            {v.patientName ? `${v.patientName} (${v.speciesName ?? ''})` : ''}
+                            {v.address ? ` · ${v.address}` : ''}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+
+                <Card title={`Doporučené doplnění auta z centrálního skladu (${vanPrep.suggestedTransfers.length})`}>
+                  {vanPrep.suggestedTransfers.length === 0 ? (
+                    <div style={{ fontSize: 14, color: 'var(--vet-brand-green)', fontWeight: 600 }}>
+                      Zásoby v terénním autě jsou dostatečné.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {vanPrep.suggestedTransfers.map((t, idx) => (
+                        <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 10, borderRadius: 10, border: '1px solid var(--vet-border)', fontSize: 13.5 }}>
+                          <div>
+                            <strong>{t.medicationName}</strong>
+                            <div style={{ color: 'var(--vet-text-muted)' }}>
+                              {t.sourceWarehouse ? `Ze skladu ${t.sourceWarehouse} → ` : ''}{t.targetVan}
+                            </div>
+                          </div>
+                          <Badge tone="warning">+{t.neededQty} {t.unit}</Badge>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              </div>
+
+              <Card title={`Šarže před expirací do 30 dnů nebo po expiraci (${vanPrep.expiringSoonBatches.length})`}>
+                <DataTable
+                  rows={vanPrep.expiringSoonBatches}
+                  rowKey={(b) => b.id}
+                  emptyText="Žádné šarže neexpirují v nejbližších 30 dnech."
+                  columns={[
+                    { key: 'med', header: 'Přípravek / Šarže', render: (b) => <strong>{b.medicationName} · {b.batchNumber}</strong> },
+                    { key: 'loc', header: 'Umístění', render: (b) => b.locationName },
+                    { key: 'qty', header: 'Zůstatek', numeric: true, render: (b) => `${b.stockQty} ${b.unit}` },
+                    { key: 'exp', header: 'Expirace', numeric: true, render: (b) => <Badge tone="danger">{formatDateCz(b.expirationDate)}</Badge> },
+                  ]}
+                />
+              </Card>
+            </>
+          )}
         </div>
       )}
 
