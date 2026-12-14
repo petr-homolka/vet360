@@ -44,7 +44,6 @@ import { clearVet360OfflineCache, OutboxQueue, useOnlineStatus } from '@vet360/o
 import {
   AutocompleteInput,
   Badge,
-  BrevoKanbanBoard,
   Button,
   Card,
   createApiClient,
@@ -773,50 +772,83 @@ export const App: React.FC = () => {
                   />
                 </div>
               </div>
-              <BrevoKanbanBoard
-                columns={[
-                  { id: 'person', title: 'Fyzické osoby', dotColor: '#6358de' },
-                  { id: 'company', title: 'Firmy a stáje', dotColor: '#2563eb' },
-                  { id: 'farm', title: 'Farmy (ÚEHz)', dotColor: '#16a34a' },
-                  { id: 'municipality', title: 'Obce a města', dotColor: '#d97706' },
-                  { id: 'rescue_station', title: 'Záchranné stanice', dotColor: '#dc2626' },
-                ]}
-                items={filteredClients}
-                itemKey={(c) => c.id}
-                getColumnId={(c) => c.type}
-                onCardClick={(c) => setSelectedClient(c)}
-                renderCardTitle={(c) => c.displayName}
-                renderCardMeta={(c) => (
-                  <>
-                    <span>{c.phone}</span>
-                    <span>
-                      {c.billingAddress.city || '—'} ·{' '}
-                      {formatPluralCz(
-                        patients.filter((p) => p.clientId === c.id).length,
-                        'pacient',
-                        'pacienti',
-                        'pacientů'
-                      )}
-                    </span>
-                  </>
-                )}
-                cardActionLabel="Akce"
-                getCardActions={(c) => [
-                  {
-                    id: 'profile',
-                    label: 'Otevřít profil klienta',
-                    onClick: () => setSelectedClient(c),
-                  },
-                  {
-                    id: 'add-pet',
-                    label: '+ Přidat pacienta',
-                    onClick: () => {
-                      setPrefillPatientClientId(c.id);
-                      setPatientDrawerOpen(true);
-                    },
-                  },
-                ]}
-              />
+              {filteredClients.length === 0 ? (
+                <div
+                  style={{
+                    padding: '40px 20px',
+                    textAlign: 'center',
+                    borderRadius: 12,
+                    border: '1px solid var(--vet-border)',
+                    background: '#ffffff',
+                    color: 'var(--vet-text-muted)',
+                    fontSize: 15,
+                  }}
+                >
+                  Zatím zde nejsou žádní klienti.
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+                    gap: 14,
+                  }}
+                >
+                  {filteredClients.map((c) => {
+                    const petCount = patients.filter((p) => p.clientId === c.id).length;
+                    return (
+                      <div
+                        key={c.id}
+                        onClick={() => setSelectedClient(c)}
+                        style={{
+                          padding: '16px',
+                          borderRadius: 12,
+                          border: '1px solid var(--vet-border)',
+                          background: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                          <strong style={{ fontSize: 16, color: 'var(--vet-text)' }}>{c.displayName}</strong>
+                          <Badge tone="neutral">{formatClientType(c.type)}</Badge>
+                        </div>
+                        <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                          {c.phone || '—'} · {c.billingAddress.city || '—'}
+                        </div>
+                        <div
+                          style={{
+                            marginTop: 4,
+                            paddingTop: 10,
+                            borderTop: '1px solid var(--vet-border-subtle)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                            {formatPluralCz(petCount, 'pacient', 'pacienti', 'pacientů')}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPrefillPatientClientId(c.id);
+                              setPatientDrawerOpen(true);
+                            }}
+                          >
+                            + Pacient
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ) : (
             <DataTable
@@ -1003,54 +1035,74 @@ export const App: React.FC = () => {
                   />
                 </div>
               </div>
-              <BrevoKanbanBoard
-                columns={[
-                  { id: 'COMPANION', title: 'Domácí zvířata', dotColor: '#6358de' },
-                  { id: 'EQUINE', title: 'Koně a lichokopytníci', dotColor: '#2563eb' },
-                  { id: 'LIVESTOCK', title: 'Hospodářská', dotColor: '#16a34a' },
-                  { id: 'EXOTIC', title: 'Exotická', dotColor: '#d97706' },
-                  { id: 'WILDLIFE', title: 'Divoká', dotColor: '#6b7280' },
-                ]}
-                items={filteredPatients}
-                itemKey={(p) => p.id}
-                getColumnId={(p) => p.category}
-                onCardClick={(p) => setSelectedPatient(p)}
-                renderCardTitle={(p) => p.name}
-                renderCardMeta={(p) => (
-                  <>
-                    <span>
-                      {p.speciesName}
-                      {p.breed ? ` · ${p.breed}` : ''}
-                    </span>
-                    <span className="tabular-nums">
-                      {p.uid} · {clientMap.get(p.clientId)?.displayName ?? '—'}
-                    </span>
-                  </>
-                )}
-                cardActionLabel="Akce"
-                getCardActions={(p) => {
-                  const owner = clientMap.get(p.clientId);
-                  return [
-                    {
-                      id: 'profile',
-                      label: 'Otevřít kartu pacienta',
-                      onClick: () => setSelectedPatient(p),
-                    },
-                    ...(owner
-                      ? [
-                          {
-                            id: 'owner',
-                            label: 'Otevřít profil majitele',
-                            onClick: () => {
-                              setSelectedClient(owner);
-                              setTab('clients');
-                            },
-                          },
-                        ]
-                      : []),
-                  ];
-                }}
-              />
+              {filteredPatients.length === 0 ? (
+                <div
+                  style={{
+                    padding: '40px 20px',
+                    textAlign: 'center',
+                    borderRadius: 12,
+                    border: '1px solid var(--vet-border)',
+                    background: '#ffffff',
+                    color: 'var(--vet-text-muted)',
+                    fontSize: 15,
+                  }}
+                >
+                  Zatím zde nejsou žádní pacienti.
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+                    gap: 14,
+                  }}
+                >
+                  {filteredPatients.map((p) => {
+                    const owner = clientMap.get(p.clientId);
+                    return (
+                      <div
+                        key={p.id}
+                        onClick={() => setSelectedPatient(p)}
+                        style={{
+                          padding: '16px',
+                          borderRadius: 12,
+                          border: '1px solid var(--vet-border)',
+                          background: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                          <strong style={{ fontSize: 16, color: 'var(--vet-text)' }}>{p.name}</strong>
+                          <Badge tone="neutral">{CATEGORY_LABELS[p.category]}</Badge>
+                        </div>
+                        <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                          {p.speciesName}
+                          {p.breed ? ` · ${p.breed}` : ''}
+                        </div>
+                        <div
+                          style={{
+                            marginTop: 4,
+                            paddingTop: 10,
+                            borderTop: '1px solid var(--vet-border-subtle)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            fontSize: 13.5,
+                            color: 'var(--vet-text-muted)',
+                          }}
+                        >
+                          <span className="tabular-nums">{p.uid}</span>
+                          <span>{owner?.displayName ?? '—'}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ) : (
             <DataTable
