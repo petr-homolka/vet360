@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Plus } from 'lucide-react';
+import { Download, Plus, Trash2 } from 'lucide-react';
 import {
   formatCzk,
   type CatalogItem,
@@ -25,6 +25,31 @@ import {
 } from '@vet360/ui';
 import type { BillingDocument, DocumentType, PaymentMethod } from './types.js';
 
+interface DraftDocItem {
+  id: string;
+  catalogItemId?: string;
+  code: string;
+  name: string;
+  itemType: CatalogItem['itemType'];
+  quantity: string;
+  unit: string;
+  unitPriceNet: string;
+  vatRate: number;
+}
+
+function makeEmptyDraftItem(): DraftDocItem {
+  return {
+    id: `row_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    code: 'VLASTNI',
+    name: '',
+    itemType: 'PROCEDURE',
+    quantity: '1',
+    unit: 'úkon',
+    unitPriceNet: '',
+    vatRate: 21,
+  };
+}
+
 export const BillingWorkspace: React.FC<{
   api: ReturnType<typeof createApiClient>;
   clients: Client[];
@@ -40,9 +65,10 @@ export const BillingWorkspace: React.FC<{
   const [clientId, setClientId] = useState(clients[0]?.id ?? '');
   const [patientId, setPatientId] = useState(patients[0]?.id ?? '');
   const [docType, setDocType] = useState<DocumentType>('receipt');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('qr');
-  const [selectedItemId, setSelectedItemId] = useState(catalog[0]?.id ?? '');
-  const [qty, setQty] = useState('1');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [draftItems, setDraftItems] = useState<DraftDocItem[]>(() => [makeEmptyDraftItem()]);
+  const [issuing, setIssuing] = useState(false);
+  const [issueError, setIssueError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadDocs = useCallback(async () => {
@@ -57,45 +83,92 @@ export const BillingWorkspace: React.FC<{
   useEffect(() => {
     if (!clientId && clients[0]) setClientId(clients[0].id);
     if (!patientId && patients[0]) setPatientId(patients[0].id);
-    if (!selectedItemId && catalog[0]) setSelectedItemId(catalog[0].id);
-  }, [catalog, clientId, clients, patientId, patients, selectedItemId]);
+  }, [clientId, clients, patientId, patients]);
 
   const clientMap = new Map(clients.map((c) => [c.id, c.displayName]));
 
-  const selectedCatalogItem = catalog.find((c) => c.id === selectedItemId) ?? catalog[0];
-  const parsedQty = Math.max(0, Number(qty) || 0);
-  const previewNet = selectedCatalogItem ? selectedCatalogItem.unitPriceNet * parsedQty : 0;
-  const previewVat = selectedCatalogItem ? previewNet * (selectedCatalogItem.vatRate / 100) : 0;
-  const previewGross = previewNet + previewVat;
+  const previewTotals = draftItems.reduce(
+    (acc, row) => {
+      const q = Math.max(0, Number(row.quantity) || 0);
+      const price = Math.max(0, Number(row.unitPriceNet) || 0);
+      const net = q * price;
+      const vat = net * ((Number(row.vatRate) || 0) / 100);
+      return {
+        net: acc.net + net,
+        vat: acc.vat + vat,
+        gross: acc.gross + net + vat,
+      };
+    },
+    { net: 0, vat: 0, gross: 0 }
+  );
+
+  const updateDraftItem = (id: string, patch: Partial<DraftDocItem>) => {
+    setDraftItems((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  };
+
+  const applyCatalogToRow = (rowId: string, catId: string) => {
+    const cat = catalog.find((c) => c.id === catId);
+    if (!cat) {
+      updateDraftItem(rowId, { catalogItemId: undefined });
+      return;
+    }
+    updateDraftItem(rowId, {
+      catalogItemId: cat.id,
+      code: cat.code,
+      name: cat.name,
+      itemType: cat.itemType,
+      unit: cat.unit,
+      unitPriceNet: String(cat.unitPriceNet),
+      vatRate: cat.vatRate,
+    });
+  };
 
   const handleIssue = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cat = catalog.find((c) => c.id === selectedItemId);
-    if (!cat) return;
-    const isContactPayment = paymentMethod !== 'bank_transfer';
-    const res = await api.post<{ document: BillingDocument }>('/api/v1/m04/documents', {
-      docType,
-      clientId,
-      patientId: patientId || undefined,
-      paymentMethod,
-      isContactPayment,
-      items: [
-        {
-          catalogItemId: cat.id,
-          code: cat.code,
-          name: cat.name,
-          itemType: cat.itemType,
-          quantity: Number(qty) || 1,
-          unit: cat.unit,
-          unitPriceNet: cat.unitPriceNet,
-          vatRate: cat.vatRate,
-        },
-      ],
-    });
-    setNotice(`Vystaven doklad ${res.document.docNumber} (${formatCzk(res.document.totalGross)}).`);
-    setIssueOpen(false);
-    setSelectedDoc(res.document);
-    await loadDocs();
+    setIssueError(null);
+    if (!clientId) {
+      setIssueError('Vyberte klienta (nebo nejdříve přidejte nového klienta).');
+      return;
+    }
+    const validItems = draftItems
+      .map((r) => ({
+        catalogItemId: r.catalogItemId,
+        code: r.code.trim() || 'POL',
+        name: r.name.trim(),
+        itemType: r.itemType,
+        quantity: Math.max(0.01, Number(r.quantity) || 1),
+        unit: r.unit.trim() || 'ks',
+        unitPriceNet: Math.max(0, Number(r.unitPriceNet) || 0),
+        vatRate: Number(r.vatRate) || 0,
+      }))
+      .filter((r) => r.name.length > 0);
+
+    if (validItems.length === 0) {
+      setIssueError('Zadejte alespoň jednu položku dokladu (název a cenu).');
+      return;
+    }
+
+    setIssuing(true);
+    try {
+      const isContactPayment = paymentMethod !== 'bank_transfer';
+      const res = await api.post<{ document: BillingDocument }>('/api/v1/m04/documents', {
+        docType,
+        clientId,
+        patientId: patientId || undefined,
+        paymentMethod,
+        isContactPayment,
+        items: validItems,
+      });
+      setNotice(`Vystaven doklad ${res.document.docNumber} (${formatCzk(res.document.totalGross)}).`);
+      setIssueOpen(false);
+      setDraftItems([makeEmptyDraftItem()]);
+      setSelectedDoc(res.document);
+      await loadDocs();
+    } catch (err: any) {
+      setIssueError(err?.message ?? 'Vystavení dokladu se nezdařilo.');
+    } finally {
+      setIssuing(false);
+    }
   };
 
   const handleDownloadExport = async (format: 'csv' | 'pohoda' | 'isdoc', documentId?: string) => {
@@ -230,15 +303,15 @@ export const BillingWorkspace: React.FC<{
       <SlideoutDrawer
         open={issueOpen}
         title="Vystavit doklad"
-        width={480}
+        width={560}
         onClose={() => setIssueOpen(false)}
         footer={
           <>
             <Button type="button" variant="tertiary" onClick={() => setIssueOpen(false)}>
               Zrušit
             </Button>
-            <Button type="submit" form="m04-issue-form">
-              Vystavit ({formatCzk(previewGross)})
+            <Button type="submit" form="m04-issue-form" disabled={issuing}>
+              {issuing ? 'Vystavuji…' : `Vystavit (${formatCzk(previewTotals.gross)})`}
             </Button>
           </>
         }
@@ -246,15 +319,38 @@ export const BillingWorkspace: React.FC<{
         <form
           id="m04-issue-form"
           onSubmit={handleIssue}
-          style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
         >
-          <Field label="Typ">
+          {issueError && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                border: '1px solid #f5c2cb',
+                color: '#b51d37',
+                fontSize: 14,
+              }}
+            >
+              {issueError}
+            </div>
+          )}
+
+          <Field label="Typ dokladu">
             <Select value={docType} onChange={(e) => setDocType(e.target.value as DocumentType)}>
               <option value="receipt">Pokladní účtenka</option>
               <option value="invoice">Faktura</option>
             </Select>
           </Field>
-          <Field label="Klient" required>
+
+          <Field
+            label="Klient"
+            required
+            hint={
+              clients.length === 0
+                ? 'V kartotéce zatím není žádný klient — přidejte ho tlačítkem „+ Přidat klienta“.'
+                : undefined
+            }
+          >
             <Select
               searchable
               searchPlaceholder="Hledat klienta…"
@@ -270,6 +366,7 @@ export const BillingWorkspace: React.FC<{
               ))}
             </Select>
           </Field>
+
           <Field label="Úhrada">
             <Select
               allowCreate
@@ -277,61 +374,154 @@ export const BillingWorkspace: React.FC<{
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
             >
-              <option value="qr">QR platba u lékařky (EET 2.0)</option>
               <option value="cash">Hotovost (EET 2.0)</option>
+              <option value="qr">QR platba u lékařky (EET 2.0)</option>
               <option value="card">Terminál / karta (EET 2.0)</option>
               <option value="bank_transfer">Bankovní převod na dálku (mimo EET)</option>
             </Select>
           </Field>
-          <Field label="Položka" required>
-            <Select
-              searchable
-              searchPlaceholder="Hledat výkon, výjezd nebo lék…"
-              value={selectedItemId}
-              onChange={(e) => setSelectedItemId(e.target.value)}
-            >
-              {catalog.map((i) => (
-                <option key={i.id} value={i.id}>
-                  [{formatCatalogItemType(i.itemType)}] {i.name} ({i.unitPriceNet} Kč / {i.unit})
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label={selectedCatalogItem ? `Množství (${selectedCatalogItem.unit})` : 'Množství'}
-          >
-            <Input type="number" step="0.5" min="0.5" value={qty} onChange={(e) => setQty(e.target.value)} />
-          </Field>
 
-          {selectedCatalogItem && (
-            <Card tone="mint">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--vet-text-muted)' }}>Základ bez DPH</span>
-                  <span className="tabular-nums">{formatCzk(previewNet)}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--vet-text-muted)' }}>
-                    DPH ({selectedCatalogItem.vatRate} %)
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ fontSize: 15 }}>Položky dokladu ({draftItems.length})</strong>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setDraftItems((prev) => [...prev, makeEmptyDraftItem()])}
+              >
+                <Plus size={14} /> Přidat položku
+              </Button>
+            </div>
+
+            {draftItems.map((row, idx) => (
+              <div
+                key={row.id}
+                style={{
+                  padding: '14px',
+                  borderRadius: 10,
+                  border: '1px solid var(--vet-border)',
+                  background: '#ffffff',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--vet-text-muted)' }}>
+                    Položka #{idx + 1}
                   </span>
-                  <span className="tabular-nums">{formatCzk(previewVat)}</span>
+                  {draftItems.length > 1 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="tertiary"
+                      onClick={() => setDraftItems((prev) => prev.filter((x) => x.id !== row.id))}
+                    >
+                      <Trash2 size={14} /> Odebrat
+                    </Button>
+                  )}
                 </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    paddingTop: 8,
-                    borderTop: '1px solid var(--vet-sidebar-border)',
-                    fontSize: 16,
-                    fontWeight: 700,
-                  }}
-                >
-                  <span>Celkem k úhradě</span>
-                  <span className="tabular-nums">{formatCzk(previewGross)}</span>
+
+                {catalog.length > 0 && (
+                  <Field label="Vybrat z ceníku (volitelné)">
+                    <Select
+                      searchable
+                      clearable
+                      searchPlaceholder="Hledat výkon, výjezd nebo lék…"
+                      value={row.catalogItemId ?? ''}
+                      onChange={(e) => applyCatalogToRow(row.id, e.target.value)}
+                    >
+                      <option value="">— Zadat položku ručně —</option>
+                      {catalog.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          [{formatCatalogItemType(i.itemType)}] {i.name} ({i.unitPriceNet} Kč / {i.unit})
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+
+                <Field label="Název položky" required>
+                  <Input
+                    value={row.name}
+                    onChange={(e) => updateDraftItem(row.id, { name: e.target.value })}
+                    placeholder="Např. Klinické vyšetření, vakcinace, výjezd…"
+                    required
+                  />
+                </Field>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <Field label="Množství">
+                    <Input
+                      type="number"
+                      step="0.5"
+                      min="0.1"
+                      value={row.quantity}
+                      onChange={(e) => updateDraftItem(row.id, { quantity: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Jednotka">
+                    <Input
+                      value={row.unit}
+                      onChange={(e) => updateDraftItem(row.id, { unit: e.target.value })}
+                      placeholder="úkon / ks / ml"
+                    />
+                  </Field>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <Field label="Cena za j. bez DPH (Kč)" required>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={row.unitPriceNet}
+                      onChange={(e) => updateDraftItem(row.id, { unitPriceNet: e.target.value })}
+                      placeholder="0"
+                      required
+                    />
+                  </Field>
+                  <Field label="Sazba DPH">
+                    <Select
+                      value={String(row.vatRate)}
+                      onChange={(e) => updateDraftItem(row.id, { vatRate: Number(e.target.value) })}
+                    >
+                      <option value="21">21 % (základní – výkony)</option>
+                      <option value="12">12 % (snížená – léčiva)</option>
+                      <option value="0">0 % (osvobozeno / neplátce)</option>
+                    </Select>
+                  </Field>
                 </div>
               </div>
-            </Card>
-          )}
+            ))}
+          </div>
+
+          <Card tone="mint">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--vet-text-muted)' }}>Základ bez DPH</span>
+                <span className="tabular-nums">{formatCzk(previewTotals.net)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--vet-text-muted)' }}>DPH celkem</span>
+                <span className="tabular-nums">{formatCzk(previewTotals.vat)}</span>
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  paddingTop: 8,
+                  borderTop: '1px solid var(--vet-sidebar-border)',
+                  fontSize: 16,
+                  fontWeight: 700,
+                }}
+              >
+                <span>Celkem k úhradě</span>
+                <span className="tabular-nums">{formatCzk(previewTotals.gross)}</span>
+              </div>
+            </div>
+          </Card>
         </form>
       </SlideoutDrawer>
 
