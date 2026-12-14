@@ -25,6 +25,8 @@ use Vet360\M11Controller;
 use Vet360\Router;
 
 Router::sendCorsHeaders();
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0, private');
+header('X-LiteSpeed-Cache-Control: no-cache');
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     http_response_code(204);

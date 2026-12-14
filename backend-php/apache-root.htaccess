@@ -2,12 +2,20 @@
 DirectoryIndex index.html
 Options -Indexes
 
+# Zakázat LiteSpeed cache pro veškeré API požadavky (kritické pro aktuálnost dat i bezpečnost)
+<IfModule LiteSpeed>
+  CacheDisable public /api/
+  CacheDisable private /api/
+</IfModule>
+
 <IfModule mod_rewrite.c>
 RewriteEngine On
 RewriteBase /
 
 # Předání hlavičky Authorization do PHP (FastCGI / FPM / LiteSpeed)
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteCond %{REQUEST_URI} ^/api/
+RewriteRule .* - [E=Cache-Control:no-cache]
 
 # Doporučené vynucení HTTPS (odkomentujte po aktivaci Let's Encrypt certifikátu):
 # RewriteCond %{HTTPS} !=on
