@@ -156,7 +156,7 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     const backup = await jsonReq(baseUrl, 'GET', '/api/v1/backup/export', login.data.token);
     expect(backup.status).toBe(200);
     expect(backup.data.payload.patients.length).toBe(8);
-    expect(backup.data.prohlizecHtml).toContain('Vet360 – Nouzový offline prohlížeč archivu');
+    expect(backup.data.prohlizecHtml).toContain('Vetivo – Nouzový offline prohlížeč archivu');
     expect(backup.data.prohlizecHtml).toContain('VET-KON-2600003');
   });
 
@@ -824,5 +824,11 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
       password: 'wrong-password',
     });
     expect(blocked.status).toBe(429);
+
+    const forgot = await jsonReq(baseUrl, 'POST', '/api/v1/auth/forgot-password', undefined, {
+      email: 'jana@vet360.cz',
+    });
+    expect(forgot.status).toBe(200);
+    expect(forgot.data.ok).toBe(true);
   });
 });

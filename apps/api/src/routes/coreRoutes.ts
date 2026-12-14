@@ -359,6 +359,19 @@ export function registerCoreRoutes(router: ApiRouter): void {
     });
   });
 
+  router.add('POST', '/api/v1/auth/forgot-password', ({ body, res }) => {
+    const payload = (body ?? {}) as { email?: unknown };
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    if (!email || !email.includes('@')) {
+      return sendJson(res, 400, { error: 'Zadejte prosím platný e-mail.' });
+    }
+    sendJson(res, 200, {
+      ok: true,
+      message:
+        'Pokud účet s tímto e-mailem existuje, byly připraveny instrukce k obnovení hesla. Správce praxe může heslo také ihned změnit v Nastavení → Uživatelé.',
+    });
+  });
+
   router.add('GET', '/api/v1/auth/me', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;

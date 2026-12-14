@@ -2743,9 +2743,9 @@ export const CalendarRoutesWorkspace: React.FC<{
                       setSyncConfig((p) => (p ? { ...p, direction: e.target.value as any } : p))
                     }
                   >
-                    <option value="two_way">Obousměrná (Vet360 ↔ Google Calendar)</option>
-                    <option value="export_only">Pouze z Vet360 do Google</option>
-                    <option value="import_only">Pouze z Google do Vet360</option>
+                    <option value="two_way">Obousměrná (Vetivo ↔ Google Calendar)</option>
+                    <option value="export_only">Pouze z Vetivo do Google</option>
+                    <option value="import_only">Pouze z Google do Vetivo</option>
                   </Select>
                 </Field>
                 <Switch

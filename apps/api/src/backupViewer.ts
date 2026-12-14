@@ -19,7 +19,7 @@ export function buildStandaloneProhlizecHtml(payload: PracticeBackupPayload): st
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vet360 – Nouzový offline archiv praxe</title>
+  <title>Vetivo – Nouzový offline archiv praxe</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #F7F9F8; color: #15201C; margin: 0; padding: 24px; }
     .wrap { max-width: 1100px; margin: 0 auto; }
@@ -35,7 +35,7 @@ export function buildStandaloneProhlizecHtml(payload: PracticeBackupPayload): st
 <body>
   <div class="wrap">
     <div class="card">
-      <h1 style="margin:0 0 6px 0; color:#0B6E4F;">Vet360 – Nouzový offline prohlížeč archivu</h1>
+      <h1 style="margin:0 0 6px 0; color:#0B6E4F;">Vetivo – Nouzový offline prohlížeč archivu</h1>
       <div id="meta" style="color:#4A5E56; font-size:14px;"></div>
     </div>
     <div class="card">

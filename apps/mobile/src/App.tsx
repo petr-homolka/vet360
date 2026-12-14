@@ -580,7 +580,7 @@ export const App: React.FC = () => {
   if (!token) {
     return (
       <LoginCard
-        title="Vet360 Terén"
+        title="Vetivo Terén"
         subtitle="Mobilní aplikace pro výjezdního veterináře"
         onLogin={async (email, password) => {
           const res = await api.post<{ token: string; user: User }>('/api/v1/auth/login', {

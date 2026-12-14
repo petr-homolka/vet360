@@ -259,7 +259,7 @@ export const App: React.FC = () => {
   if (!token || !user) {
     return (
       <LoginCard
-        title="Vet360 · Řídicí centrum"
+        title="Vetivo · Řídicí centrum"
         subtitle="Přihlášení do desktopové kanceláře veterinární praxe"
         onLogin={handleLogin}
       />
@@ -375,7 +375,7 @@ export const App: React.FC = () => {
       }}
     >
     <SidebarLayout
-      appTitle="Vet360"
+      appTitle="Vetivo"
       practiceName={practice?.name ?? 'Veterinární praxe'}
       userName={user.fullName}
       navItems={navItems}

@@ -1,6 +1,6 @@
 {
-  "name": "Vet360 Klientský portál",
-  "short_name": "Vet360 Portál",
+  "name": "Vetivo Klientský portál",
+  "short_name": "Vetivo Portál",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#ffffff",

@@ -765,7 +765,7 @@ export const VisitsWorkspace: React.FC<{
                       )}
                       {owner?.email && (
                         <a
-                          href={`mailto:${encodeURIComponent(owner.email)}?subject=${encodeURIComponent(`Připomínka revakcinace – ${pat?.name ?? 'Vet360'}`)}&body=${encodeURIComponent(msgText)}`}
+                          href={`mailto:${encodeURIComponent(owner.email)}?subject=${encodeURIComponent(`Připomínka revakcinace – ${pat?.name ?? 'Vetivo'}`)}&body=${encodeURIComponent(msgText)}`}
                           className="vet-btn vet-btn-secondary vet-btn-sm"
                           style={{ textDecoration: 'none' }}
                           onClick={() => void markVaccinationReminded(v, 'E-mail')}

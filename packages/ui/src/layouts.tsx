@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { LogOut, PanelLeftClose, PanelLeftOpen, RefreshCw, Stethoscope } from 'lucide-react';
 import type { Patient } from '@vet360/shared-domain';
+import { formatHttpFallbackError, resolveApiBaseUrl } from './apiClient.js';
 import { Button, Card, Field, Input } from './components.js';
 import {
   OfflineStatusBar,
@@ -487,6 +488,7 @@ export const LoginCard: React.FC<{
   defaultPassword?: string;
   demoMode?: boolean;
   onLogin: (email: string, password: string) => Promise<void>;
+  onForgotPassword?: (email: string) => Promise<string | void>;
 }> = ({
   title,
   subtitle,
@@ -494,6 +496,7 @@ export const LoginCard: React.FC<{
   defaultPassword = 'vet360-demo',
   demoMode,
   onLogin,
+  onForgotPassword,
 }) => {
   const isLocalDemo =
     demoMode ??
@@ -502,16 +505,52 @@ export const LoginCard: React.FC<{
   const [email, setEmail] = useState(isLocalDemo ? defaultEmail : '');
   const [password, setPassword] = useState(isLocalDemo ? defaultPassword : '');
   const [error, setError] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [forgotMode, setForgotMode] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoMessage(null);
     setLoading(true);
     try {
-      await onLogin(email, password);
+      if (forgotMode) {
+        if (onForgotPassword) {
+          const customMsg = await onForgotPassword(email);
+          setInfoMessage(
+            customMsg ||
+              'Pokud účet s tímto e-mailem existuje, připravili jsme instrukce k obnovení hesla. Správce praxe může heslo změnit také v Nastavení → Uživatelé.'
+          );
+        } else {
+          const res = await fetch(`${resolveApiBaseUrl()}/api/v1/auth/forgot-password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email }),
+          });
+          const text = await res.text();
+          let data: Record<string, unknown> | null = null;
+          try {
+            data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+          } catch {
+            data = null;
+          }
+          if (!res.ok) {
+            throw new Error(
+              data && typeof data.error === 'string' ? data.error : formatHttpFallbackError(res.status)
+            );
+          }
+          setInfoMessage(
+            data && typeof data.message === 'string'
+              ? data.message
+              : 'Pokud účet s tímto e-mailem existuje, připravili jsme instrukce k obnovení hesla.'
+          );
+        }
+      } else {
+        await onLogin(email, password);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Přihlášení se nezdařilo.');
+      setError(err instanceof Error ? err.message : 'Operace se nezdařila.');
     } finally {
       setLoading(false);
     }
@@ -562,7 +601,7 @@ export const LoginCard: React.FC<{
               borderRadius: 8,
             }}
           >
-            Vet360 Cloud
+            Vetivo Cloud
           </span>
         </div>
 
@@ -586,25 +625,60 @@ export const LoginCard: React.FC<{
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="vas@email.cz"
               required
             />
           </Field>
-          <Field label="Heslo">
-            <Input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </Field>
+          {!forgotMode && (
+            <Field label="Heslo">
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </Field>
+          )}
           {error && (
-            <div className="vet-badge vet-badge-danger" style={{ borderRadius: 12, padding: '10px 14px', whiteSpace: 'normal' }}>
+            <div className="vet-badge vet-badge-danger" style={{ borderRadius: 12, padding: '10px 14px', whiteSpace: 'normal', lineHeight: 1.45 }}>
               {error}
             </div>
           )}
+          {infoMessage && (
+            <div className="vet-badge vet-badge-success" style={{ borderRadius: 12, padding: '10px 14px', whiteSpace: 'normal', lineHeight: 1.45 }}>
+              {infoMessage}
+            </div>
+          )}
           <Button type="submit" disabled={loading} style={{ width: '100%', height: 44 }}>
-            {loading ? 'Přihlašuji…' : 'Přihlásit se'}
+            {loading
+              ? forgotMode
+                ? 'Odesílám…'
+                : 'Přihlašuji…'
+              : forgotMode
+                ? 'Odeslat instrukce k obnovení hesla'
+                : 'Přihlásit se'}
           </Button>
+          <div style={{ textAlign: 'center', marginTop: 2 }}>
+            <button
+              type="button"
+              onClick={() => {
+                setForgotMode((v) => !v);
+                setError(null);
+                setInfoMessage(null);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 4,
+                color: 'var(--vet-iris)',
+                fontWeight: 600,
+                fontSize: 15,
+                cursor: 'pointer',
+              }}
+            >
+              {forgotMode ? '← Zpět na přihlášení' : 'Zapomněli jste heslo?'}
+            </button>
+          </div>
         </form>
       </Card>
     </div>

@@ -27,6 +27,25 @@ export function resolveApiBaseUrl(explicitBaseUrl?: string): string {
   return 'http://localhost:3001';
 }
 
+export function formatHttpFallbackError(status: number): string {
+  if (status === 401) {
+    return 'Neplatný e-mail nebo heslo, případně vypršelo přihlášení.';
+  }
+  if (status === 403) {
+    return 'Server odmítl přístup (HTTP 403). Nemáte oprávnění, nebo hosting blokuje spouštění PHP API.';
+  }
+  if (status === 404) {
+    return 'Serverové API nebylo nalezeno (HTTP 404). Zkontrolujte .htaccess a nasazení složky /api/.';
+  }
+  if (status === 429) {
+    return 'Příliš mnoho pokusů o přihlášení. Počkejte prosím několik minut a zkuste to znovu.';
+  }
+  if (status >= 500) {
+    return `Dočasná chyba serveru nebo databáze (HTTP ${status}). Zkuste to prosím za okamžik.`;
+  }
+  return `Server vrátil neočekávanou odpověď (HTTP ${status}).`;
+}
+
 export function createApiClient(config: ApiClientConfig) {
   const baseUrl = resolveApiBaseUrl(config.baseUrl);
 
@@ -60,7 +79,7 @@ export function createApiClient(config: ApiClientConfig) {
       const msg =
         typeof parsed === 'object' && parsed !== null && 'error' in parsed
           ? String((parsed as { error: unknown }).error)
-          : `Chyba API (${res.status})`;
+          : formatHttpFallbackError(res.status);
       throw new ApiError(res.status, msg);
     }
 

@@ -235,7 +235,7 @@ final class M04Controller
                 }
                 Router::json(200, [
                     'filename' => 'vet360-pohoda.xml',
-                    'content' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<dat:dataPack version=\"2.0\" application=\"Vet360\">\n{$entries}</dat:dataPack>",
+                    'content' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<dat:dataPack version=\"2.0\" application=\"Vetivo\">\n{$entries}</dat:dataPack>",
                 ]);
             }
 
@@ -342,13 +342,13 @@ final class M04Controller
             . "  <IssueDate>{$issuedDate}</IssueDate>\n"
             . "  <TaxPointDate>{$issuedDate}</TaxPointDate>\n"
             . "  <VATApplicable>" . ($isVat ? 'true' : 'false') . "</VATApplicable>\n"
-            . "  <ElectronicPossibilityAgreementReference>Vet360</ElectronicPossibilityAgreementReference>\n"
+            . "  <ElectronicPossibilityAgreementReference>Vetivo</ElectronicPossibilityAgreementReference>\n"
             . "  <LocalCurrencyCode>CZK</LocalCurrencyCode>\n"
             . "  <CurrRate>1</CurrRate>\n"
             . "  <RefCurrRate>1</RefCurrRate>\n"
             . "  <AccountingSupplierParty><Party>\n"
             . '    <PartyIdentification><ID>' . $esc($prac['ico'] ?? '') . "</ID></PartyIdentification>\n"
-            . '    <PartyName><Name>' . $esc($prac['name'] ?? 'Vet360') . "</Name></PartyName>\n"
+            . '    <PartyName><Name>' . $esc($prac['name'] ?? 'Vetivo') . "</Name></PartyName>\n"
             . '    <PostalAddress><StreetName>' . $esc($prac['street'] ?? '') . '</StreetName><CityName>' . $esc($prac['city'] ?? '') . '</CityName><PostalZone>' . $esc($prac['zip'] ?? '') . "</PostalZone><Country><IdentificationCode>CZ</IdentificationCode></Country></PostalAddress>\n"
             . '    <PartyTaxScheme><CompanyID>' . $esc($prac['dic'] ?? '') . "</CompanyID><TaxScheme>VAT</TaxScheme></PartyTaxScheme>\n"
             . "  </Party></AccountingSupplierParty>\n"

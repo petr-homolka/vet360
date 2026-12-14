@@ -384,7 +384,7 @@ final class M02Controller
             Router::requireModule($pdo, $s['practiceId'], 'M02');
             $stmt = $pdo->prepare('SELECT * FROM calendar_events WHERE practice_id = ? AND is_private = 0 ORDER BY start_at ASC LIMIT 250');
             $stmt->execute([$s['practiceId']]);
-            $lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vet360//Calendar//CS'];
+            $lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Vetivo//Calendar//CS'];
             foreach ($stmt->fetchAll() as $r) {
                 $dtStart = gmdate('Ymd\THis\Z', strtotime((string)$r['start_at']) ?: time());
                 $dtEnd = gmdate('Ymd\THis\Z', strtotime((string)$r['end_at']) ?: time());

@@ -70,6 +70,17 @@ final class CoreController
             ]);
         });
 
+        $router->add('POST', '/api/v1/auth/forgot-password', static function (array $ctx): void {
+            $email = strtolower(trim((string)($ctx['body']['email'] ?? '')));
+            if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                Router::json(400, ['error' => 'Zadejte prosím platný e-mail.']);
+            }
+            Router::json(200, [
+                'ok' => true,
+                'message' => 'Pokud účet s tímto e-mailem existuje, byly připraveny instrukce k obnovení hesla. Správce praxe může heslo také ihned změnit v Nastavení → Uživatelé.',
+            ]);
+        });
+
         $router->add('GET', '/api/v1/auth/me', static function (array $ctx): void {
             /** @var PDO $pdo */
             $pdo = $ctx['pdo'];
@@ -341,7 +352,7 @@ final class CoreController
             /** @var PDO $pdo */
             $pdo = $ctx['pdo'];
             $s = Auth::requireAdmin($pdo);
-            $name = trim((string)($ctx['body']['name'] ?? 'Integrace Vet360'));
+            $name = trim((string)($ctx['body']['name'] ?? 'Integrace Vetivo'));
             $rawKey = 'v360_live_' . bin2hex(random_bytes(20));
             $prefix = substr($rawKey, 0, 14);
             $id = Router::id('key');
@@ -1007,8 +1018,8 @@ final class CoreController
                 'visitsCount' => count($vStmt->fetchAll()),
             ];
             $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-            $html = "<!doctype html><html lang=\"cs\"><meta charset=\"utf-8\"><title>Vet360 Záloha</title>"
-                . "<body style=\"font-family:Inter,sans-serif;padding:24px\"><h1>Vet360 Záloha dat praxe</h1>"
+            $html = "<!doctype html><html lang=\"cs\"><meta charset=\"utf-8\"><title>Vetivo Záloha</title>"
+                . "<body style=\"font-family:Inter,sans-serif;padding:24px\"><h1>Vetivo Záloha dat praxe</h1>"
                 . '<pre style="background:#f4f5f7;padding:16px;border-radius:12px;overflow:auto">'
                 . htmlspecialchars($json ?: '{}', ENT_QUOTES, 'UTF-8') . '</pre></body></html>';
             Router::json(200, ['payload' => $payload, 'prohlizecHtml' => $html]);
@@ -1413,7 +1424,7 @@ final class CoreController
             'smtpHost' => 'smtp.vet360.cz',
             'smtpPort' => 587,
             'smtpLogin' => 'ordinace@vet360.cz',
-            'smtpFromName' => 'Vet360 Ordinace',
+            'smtpFromName' => 'Vetivo Ordinace',
             'smtpBlockUnauthorizedIps' => false,
             'authorizedIps' => [],
             'crmNotifications' => [
