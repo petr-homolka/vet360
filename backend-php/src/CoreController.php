@@ -1112,6 +1112,143 @@ final class CoreController
             Router::json(200, ['preparations' => $preparations]);
         });
 
+        $router->add('GET', '/api/v1/uskvbl/substances/:name', static function (array $ctx): void {
+            $pdo = $ctx['pdo'];
+            Auth::requireStaff($pdo);
+            $name = trim(urldecode((string)($ctx['params']['name'] ?? '')));
+            if ($name === '') {
+                Router::error(400, 'Chybí název léčivé látky.');
+                return;
+            }
+            $stmt = $pdo->prepare(
+                'SELECT * FROM uskvbl_preparations WHERE substances_json LIKE ? ORDER BY name LIMIT 250'
+            );
+            $stmt->execute(['%' . $name . '%']);
+            $nameLower = mb_strtolower($name, 'UTF-8');
+
+            $preps = [];
+            $activeCount = 0;
+            $atcSet = [];
+            $speciesCounts = [];
+            $holderCounts = [];
+            $coSubCounts = [];
+
+            foreach ($stmt->fetchAll() as $r) {
+                $subs = Router::parseJson($r['substances_json'], []);
+                $matched = false;
+                foreach ($subs as $s) {
+                    if (mb_strtolower((string)$s, 'UTF-8') === $nameLower || str_contains(mb_strtolower((string)$s, 'UTF-8'), $nameLower)) {
+                        $matched = true;
+                        break;
+                    }
+                }
+                if (!$matched) {
+                    continue;
+                }
+                $species = Router::parseJson($r['target_species_json'], []);
+                $atc = Router::parseJson($r['atc_json'], []);
+                $isActive = empty($r['cancelled_info']);
+                if ($isActive) {
+                    $activeCount++;
+                }
+                foreach ($atc as $code) {
+                    $c = trim((string)$code);
+                    if ($c !== '') {
+                        $atcSet[$c] = true;
+                    }
+                }
+                foreach ($species as $sp) {
+                    $spName = trim((string)$sp);
+                    if ($spName !== '') {
+                        $speciesCounts[$spName] = ($speciesCounts[$spName] ?? 0) + 1;
+                    }
+                }
+                $holder = trim((string)($r['holder_name'] ?? ''));
+                if ($holder !== '') {
+                    $holderCounts[$holder] = ($holderCounts[$holder] ?? 0) + 1;
+                }
+                foreach ($subs as $s) {
+                    $sName = trim((string)$s);
+                    if ($sName !== '' && mb_strtolower($sName, 'UTF-8') !== $nameLower) {
+                        $coSubCounts[$sName] = ($coSubCounts[$sName] ?? 0) + 1;
+                    }
+                }
+                $preps[] = [
+                    'preparationId' => (string)$r['preparation_id'],
+                    'name' => (string)$r['name'],
+                    'registrationNumber' => $r['registration_number'],
+                    'holderName' => $r['holder_name'],
+                    'targetSpecies' => $species,
+                    'substances' => $subs,
+                    'atc' => $atc,
+                    'cancelledInfo' => $r['cancelled_info'],
+                ];
+            }
+
+            arsort($speciesCounts);
+            arsort($holderCounts);
+            arsort($coSubCounts);
+
+            $speciesList = [];
+            foreach (array_slice($speciesCounts, 0, 20, true) as $sp => $cnt) {
+                $speciesList[] = ['species' => (string)$sp, 'count' => (int)$cnt];
+            }
+            $holderList = [];
+            foreach (array_slice($holderCounts, 0, 15, true) as $h => $cnt) {
+                $holderList[] = ['name' => (string)$h, 'count' => (int)$cnt];
+            }
+            $coList = [];
+            foreach (array_slice($coSubCounts, 0, 15, true) as $cs => $cnt) {
+                $coList[] = ['name' => (string)$cs, 'count' => (int)$cnt];
+            }
+
+            Router::json(200, [
+                'name' => $name,
+                'preparationCount' => count($preps),
+                'activeCount' => $activeCount,
+                'atcCodes' => array_keys($atcSet),
+                'targetSpecies' => $speciesList,
+                'holders' => $holderList,
+                'coSubstances' => $coList,
+                'preparations' => $preps,
+            ]);
+        });
+
+        $router->add('GET', '/api/v1/uskvbl/wiki', static function (array $ctx): void {
+            $pdo = $ctx['pdo'];
+            Auth::requireStaff($pdo);
+            $type = strtolower(trim((string)($ctx['query']['type'] ?? '')));
+            $value = trim((string)($ctx['query']['value'] ?? ''));
+            if ($value === '' || !in_array($type, ['atc', 'species', 'holder'], true)) {
+                Router::error(400, 'Neplatný dotaz do Wiki ÚSKVBL.');
+                return;
+            }
+            if ($type === 'atc') {
+                $stmt = $pdo->prepare('SELECT * FROM uskvbl_preparations WHERE atc_json LIKE ? ORDER BY name LIMIT 120');
+                $stmt->execute(['%' . $value . '%']);
+            } elseif ($type === 'species') {
+                $stmt = $pdo->prepare('SELECT * FROM uskvbl_preparations WHERE target_species_json LIKE ? ORDER BY name LIMIT 120');
+                $stmt->execute(['%"' . $value . '"%']);
+            } else {
+                $stmt = $pdo->prepare('SELECT * FROM uskvbl_preparations WHERE holder_name LIKE ? ORDER BY name LIMIT 120');
+                $stmt->execute(['%' . $value . '%']);
+            }
+            $preps = [];
+            foreach ($stmt->fetchAll() as $r) {
+                $preps[] = [
+                    'preparationId' => (string)$r['preparation_id'],
+                    'name' => (string)$r['name'],
+                    'registrationNumber' => $r['registration_number'],
+                    'holderName' => $r['holder_name'],
+                    'targetSpecies' => Router::parseJson($r['target_species_json'], []),
+                    'substances' => Router::parseJson($r['substances_json'], []),
+                    'atc' => Router::parseJson($r['atc_json'], []),
+                    'cancelledInfo' => $r['cancelled_info'],
+                ];
+            }
+            Router::json(200, ['type' => $type, 'value' => $value, 'preparations' => $preps]);
+        });
+
         // Calendar (core endpoint backed by M02 table, with strict client_portal scoping)
         $router->add('GET', '/api/v1/calendar', static function (array $ctx): void {
             $pdo = $ctx['pdo'];

@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  BookOpen,
   Download,
   ExternalLink,
   FileSpreadsheet,
   FileText,
+  FlaskConical,
   History,
   Pencil,
   Plus,
@@ -23,7 +26,16 @@ import {
   type CatalogPriceKind,
   type CatalogPricingMode,
   type UskvblSpcDetail,
+  type UskvblSubstanceProfile,
+  type UskvblWikiPreparationSummary,
 } from '@vet360/shared-domain';
+import {
+  classifySpcSection,
+  describeAtcVetCode,
+  getSubstanceMonograph,
+  SEMANTIC_SPC_CATEGORIES,
+  type SemanticSpcCategory,
+} from './uskvblWikiMeta';
 import {
   AutocompleteInput,
   Badge,
@@ -194,41 +206,139 @@ export const CatalogWorkspace: React.FC<{
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // USKVBL SPC / Příbalový leták drawer
+  // USKVBL Semantic SPC & Substance Wiki drawer
+  type WikiViewEntry =
+    | { kind: 'spc'; preparationId: string; label: string }
+    | { kind: 'substance'; name: string }
+    | { kind: 'wiki_list'; listType: 'atc' | 'species' | 'holder'; value: string; label: string };
+
   const [spcDrawerOpen, setSpcDrawerOpen] = useState(false);
   const [spcDrawerTitle, setSpcDrawerTitle] = useState('');
+  const [wikiStack, setWikiStack] = useState<WikiViewEntry[]>([]);
   const [spcDetail, setSpcDetail] = useState<UskvblSpcDetail | null>(null);
+  const [substanceProfile, setSubstanceProfile] = useState<UskvblSubstanceProfile | null>(null);
+  const [wikiListData, setWikiListData] = useState<{
+    type: 'atc' | 'species' | 'holder';
+    value: string;
+    preparations: UskvblWikiPreparationSummary[];
+  } | null>(null);
   const [spcLoading, setSpcLoading] = useState(false);
   const [spcError, setSpcError] = useState<string | null>(null);
   const [spcShowFullText, setSpcShowFullText] = useState(false);
+  const [spcCategoryFilter, setSpcCategoryFilter] = useState<'all' | SemanticSpcCategory>('all');
+  const [spcTextFilter, setSpcTextFilter] = useState('');
+  const [wikiPrepFilter, setWikiPrepFilter] = useState('');
 
-  const openSpcDrawer = useCallback(
-    async (preparationId: string, label: string, refresh = false) => {
-      setSpcDrawerTitle(label);
-      setSpcDrawerOpen(true);
+  const currentWikiView = wikiStack.length > 0 ? wikiStack[wikiStack.length - 1] : null;
+
+  const loadWikiEntry = useCallback(
+    async (entry: WikiViewEntry, refresh = false) => {
       setSpcLoading(true);
       setSpcError(null);
-      if (!refresh) {
-        setSpcDetail(null);
-        setSpcShowFullText(false);
-      }
-      try {
-        const res = await api.get<UskvblSpcDetail>(
-          `/api/v1/uskvbl/preparations/${encodeURIComponent(preparationId)}/spc${refresh ? '?refresh=1' : ''}`
-        );
-        setSpcDetail(res);
-      } catch (err) {
-        setSpcError(
-          err instanceof Error
-            ? err.message
-            : 'Nepodařilo se načíst údaje přípravku z ÚSKVBL.'
-        );
-      } finally {
-        setSpcLoading(false);
+      setSpcCategoryFilter('all');
+      setSpcTextFilter('');
+      setWikiPrepFilter('');
+      if (entry.kind === 'spc') {
+        setSpcDrawerTitle(entry.label);
+        if (!refresh) {
+          setSpcDetail(null);
+          setSpcShowFullText(false);
+        }
+        try {
+          const res = await api.get<UskvblSpcDetail>(
+            `/api/v1/uskvbl/preparations/${encodeURIComponent(entry.preparationId)}/spc${refresh ? '?refresh=1' : ''}`
+          );
+          setSpcDetail(res);
+          setSpcDrawerTitle(res.name);
+        } catch (err) {
+          setSpcError(
+            err instanceof Error
+              ? err.message
+              : 'Nepodařilo se načíst údaje přípravku z ÚSKVBL.'
+          );
+        } finally {
+          setSpcLoading(false);
+        }
+      } else if (entry.kind === 'substance') {
+        setSpcDrawerTitle(entry.name);
+        setSubstanceProfile(null);
+        try {
+          const res = await api.get<UskvblSubstanceProfile>(
+            `/api/v1/uskvbl/substances/${encodeURIComponent(entry.name)}`
+          );
+          setSubstanceProfile(res);
+        } catch (err) {
+          setSpcError(
+            err instanceof Error
+              ? err.message
+              : 'Nepodařilo se načíst profil léčivé látky.'
+          );
+        } finally {
+          setSpcLoading(false);
+        }
+      } else {
+        setSpcDrawerTitle(entry.label);
+        setWikiListData(null);
+        try {
+          const res = await api.get<{
+            type: 'atc' | 'species' | 'holder';
+            value: string;
+            preparations: UskvblWikiPreparationSummary[];
+          }>(
+            `/api/v1/uskvbl/wiki?type=${encodeURIComponent(entry.listType)}&value=${encodeURIComponent(entry.value)}`
+          );
+          setWikiListData(res);
+        } catch (err) {
+          setSpcError(
+            err instanceof Error
+              ? err.message
+              : 'Nepodařilo se načíst přehled přípravků z Wiki ÚSKVBL.'
+          );
+        } finally {
+          setSpcLoading(false);
+        }
       }
     },
     [api]
   );
+
+  const openSpcDrawer = useCallback(
+    async (preparationId: string, label: string, refresh = false, pushToStack = false) => {
+      const entry: WikiViewEntry = { kind: 'spc', preparationId, label };
+      setSpcDrawerOpen(true);
+      setWikiStack((prev) => (pushToStack && prev.length > 0 ? [...prev, entry] : [entry]));
+      await loadWikiEntry(entry, refresh);
+    },
+    [loadWikiEntry]
+  );
+
+  const openSubstanceWiki = useCallback(
+    async (substanceName: string, pushToStack = true) => {
+      const entry: WikiViewEntry = { kind: 'substance', name: substanceName };
+      setSpcDrawerOpen(true);
+      setWikiStack((prev) => (pushToStack && prev.length > 0 ? [...prev, entry] : [entry]));
+      await loadWikiEntry(entry);
+    },
+    [loadWikiEntry]
+  );
+
+  const openWikiList = useCallback(
+    async (listType: 'atc' | 'species' | 'holder', value: string, label: string) => {
+      const entry: WikiViewEntry = { kind: 'wiki_list', listType, value, label };
+      setSpcDrawerOpen(true);
+      setWikiStack((prev) => (prev.length > 0 ? [...prev, entry] : [entry]));
+      await loadWikiEntry(entry);
+    },
+    [loadWikiEntry]
+  );
+
+  const navigateWikiBack = useCallback(async () => {
+    if (wikiStack.length <= 1) return;
+    const nextStack = wikiStack.slice(0, -1);
+    const target = nextStack[nextStack.length - 1];
+    setWikiStack(nextStack);
+    await loadWikiEntry(target);
+  }, [wikiStack, loadWikiEntry]);
 
   const loadAsOfCatalog = useCallback(
     async (dateStr: string) => {
@@ -1117,9 +1227,59 @@ export const CatalogWorkspace: React.FC<{
                 header: 'Přípravek ÚSKVBL',
                 render: (r) => (
                   <div>
-                    <div style={{ fontWeight: 600 }}>{r.name}</div>
-                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                      {r.substances.join(', ')} · Reg: {r.registrationNumber ?? '—'}
+                    <button
+                      type="button"
+                      onClick={() => void openSpcDrawer(r.preparationId, r.name)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        fontWeight: 600,
+                        fontSize: 15,
+                        color: 'var(--vet-text)',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                      title="Otevřít sémantický příbalový leták (SPC)"
+                    >
+                      {r.name}
+                    </button>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: 6,
+                        marginTop: 4,
+                      }}
+                    >
+                      {r.substances.slice(0, 4).map((sub) => (
+                        <button
+                          key={sub}
+                          type="button"
+                          onClick={() => void openSubstanceWiki(sub, false)}
+                          title={`Otevřít Wiki profil látky ${sub}`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            border: '1px solid #dbd9f7',
+                            background: '#efeefc',
+                            color: '#4c41c6',
+                            fontSize: 12.5,
+                            fontWeight: 500,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <FlaskConical size={11} />
+                          {sub}
+                        </button>
+                      ))}
+                      <span style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                        Reg: {r.registrationNumber ?? '—'}
+                      </span>
                     </div>
                   </div>
                 ),
@@ -1942,16 +2102,22 @@ export const CatalogWorkspace: React.FC<{
         </div>
       </SlideoutDrawer>
 
-      {/* Drawer 4: USKVBL Příbalový leták & SPC */}
+      {/* Drawer 4: Sémantický příbalový leták (SPC) & Wiki léčiv ÚSKVBL */}
       <SlideoutDrawer
         open={spcDrawerOpen}
         onClose={() => setSpcDrawerOpen(false)}
-        title={`Příbalový leták & SPC · ${spcDrawerTitle || 'ÚSKVBL'}`}
-        width={640}
+        title={
+          currentWikiView?.kind === 'substance'
+            ? `Wiki léčivé látky · ${spcDrawerTitle}`
+            : currentWikiView?.kind === 'wiki_list'
+              ? `Wiki ÚSKVBL · ${spcDrawerTitle}`
+              : `Příbalový leták & SPC · ${spcDrawerTitle || 'ÚSKVBL'}`
+        }
+        width={680}
         footer={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {spcDetail?.spcUrl && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {currentWikiView?.kind === 'spc' && spcDetail?.spcUrl && (
                 <a
                   href={spcDetail.spcUrl}
                   target="_blank"
@@ -1962,12 +2128,12 @@ export const CatalogWorkspace: React.FC<{
                   <ExternalLink size={14} /> Otevřít dokument ÚSKVBL (.{spcDetail.spcExtension ?? 'spc'})
                 </a>
               )}
-              {spcDetail?.preparationId && (
+              {currentWikiView?.kind === 'spc' && spcDetail?.preparationId && (
                 <Button
                   size="sm"
                   variant="tertiary"
                   disabled={spcLoading}
-                  onClick={() => void openSpcDrawer(spcDetail.preparationId, spcDrawerTitle, true)}
+                  onClick={() => void openSpcDrawer(spcDetail.preparationId, spcDetail.name, true, false)}
                 >
                   <RefreshCw size={14} /> Obnovit z ÚSKVBL
                 </Button>
@@ -1979,9 +2145,35 @@ export const CatalogWorkspace: React.FC<{
           </div>
         }
       >
-        {spcLoading && !spcDetail && (
+        {/* Wiki breadcrumb / back navigation */}
+        {wikiStack.length > 1 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              marginBottom: 14,
+              paddingBottom: 10,
+              borderBottom: '1px solid var(--vet-border-subtle)',
+            }}
+          >
+            <Button size="sm" variant="secondary" onClick={() => void navigateWikiBack()}>
+              <ArrowLeft size={14} /> Zpět ({wikiStack[wikiStack.length - 2].kind === 'substance' ? (wikiStack[wikiStack.length - 2] as { name: string }).name : (wikiStack[wikiStack.length - 2] as { label: string }).label})
+            </Button>
+            <span style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <BookOpen size={13} /> Wiki navigace ({wikiStack.length})
+            </span>
+          </div>
+        )}
+
+        {spcLoading && (
           <div style={{ padding: '24px 0', color: 'var(--vet-text-muted)', fontSize: 15 }}>
-            Načítám cílové druhy zvířat, složení a příbalový leták / SPC z ÚSKVBL…
+            {currentWikiView?.kind === 'substance'
+              ? 'Načítám profil léčivé látky a všechny přípravky z registru ÚSKVBL…'
+              : currentWikiView?.kind === 'wiki_list'
+                ? 'Načítám související přípravky z registru ÚSKVBL…'
+                : 'Načítám cílové druhy zvířat, složení a příbalový leták / SPC z ÚSKVBL…'}
           </div>
         )}
 
@@ -2000,164 +2192,661 @@ export const CatalogWorkspace: React.FC<{
           </div>
         )}
 
-        {spcDetail && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div
-              style={{
-                padding: '14px 16px',
-                borderRadius: 12,
-                border: '1px solid var(--vet-border)',
-                background: '#f8fafc',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+        {/* VIEW 1: SÉMANTICKÝ PŘÍBALOVÝ LETÁK (SPC) */}
+        {!spcLoading && currentWikiView?.kind === 'spc' && spcDetail && (() => {
+          const classifiedSections = spcDetail.sections.map((sec) => ({
+            sec,
+            cat: classifySpcSection(sec),
+          }));
+          const presentCats = Array.from(new Set(classifiedSections.map((x) => x.cat)));
+          const q = spcTextFilter.trim().toLowerCase();
+          const visibleSections = classifiedSections.filter((x) => {
+            if (spcCategoryFilter !== 'all' && x.cat !== spcCategoryFilter) return false;
+            if (q && !x.sec.title.toLowerCase().includes(q) && !x.sec.content.toLowerCase().includes(q)) {
+              return false;
+            }
+            return true;
+          });
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div
+                style={{
+                  padding: '16px',
+                  borderRadius: 12,
+                  border: '1px solid var(--vet-border)',
+                  background: '#f8fafc',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--vet-text)' }}>
+                      {spcDetail.name}
+                    </div>
+                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                      <span>Reg. č.: {spcDetail.registrationNumber ?? '—'}</span>
+                      {spcDetail.holderName && (
+                        <>
+                          <span>·</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void openWikiList('holder', spcDetail.holderName!, `Výrobce: ${spcDetail.holderName}`)
+                            }
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              color: '#4c41c6',
+                              fontWeight: 500,
+                              cursor: 'pointer',
+                              textDecoration: 'underline',
+                              fontSize: 13.5,
+                            }}
+                            title="Zobrazit všechny přípravky tohoto výrobce"
+                          >
+                            {spcDetail.holderName}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    {spcDetail.cancelledInfo && (
+                      <div style={{ fontSize: 12.5, color: '#b51d37', marginTop: 4 }}>
+                        {spcDetail.cancelledInfo}
+                      </div>
+                    )}
+                  </div>
+                  {spcDetail.cancelledInfo ? (
+                    <span title={spcDetail.cancelledInfo}>
+                      <Badge tone="danger">Neaktivní</Badge>
+                    </span>
+                  ) : (
+                    <Badge tone="success">Aktivní</Badge>
+                  )}
+                </div>
+
+                {/* Clickable Substance Wiki Pills */}
                 <div>
-                  <div style={{ fontSize: 17, fontWeight: 600, color: 'var(--vet-text)' }}>
-                    {spcDetail.name}
+                  <div className="vet-catalog-field-label">
+                    Léčivé látky (kliknutím otevřete Wiki profil látky)
                   </div>
-                  <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                    Reg. č.: {spcDetail.registrationNumber ?? '—'}
-                    {spcDetail.holderName ? ` · Držitel: ${spcDetail.holderName}` : ''}
+                  {spcDetail.substances.length > 0 ? (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                      {spcDetail.substances.map((sub) => (
+                        <button
+                          key={sub}
+                          type="button"
+                          onClick={() => void openSubstanceWiki(sub, true)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            border: '1px solid #cbc7f7',
+                            background: '#efeefc',
+                            color: '#4c41c6',
+                            fontSize: 13.5,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <FlaskConical size={13} />
+                          {sub}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>Neuvedeno</span>
+                  )}
+                </div>
+
+                {/* Clickable Target Species Wiki Pills */}
+                <div>
+                  <div className="vet-catalog-field-label">Cílové druhy zvířat</div>
+                  {spcDetail.targetSpecies.length > 0 ? (
+                    <div className="vet-catalog-species-list" style={{ marginTop: 4 }}>
+                      {spcDetail.targetSpecies.map((sp) => (
+                        <button
+                          key={sp}
+                          type="button"
+                          onClick={() =>
+                            void openWikiList('species', sp, `Druh: ${formatSpeciesCz(sp)}`)
+                          }
+                          className="vet-catalog-species-chip"
+                          style={{ cursor: 'pointer', border: '1px solid #d5e6df' }}
+                          title={`Zobrazit přípravky pro druh ${formatSpeciesCz(sp)}`}
+                        >
+                          {formatSpeciesCz(sp)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>Neuvedeno v registru</span>
+                  )}
+                </div>
+
+                {/* Clickable ATCvet Pills */}
+                {spcDetail.atc.length > 0 && (
+                  <div>
+                    <div className="vet-catalog-field-label">Farmakologická skupina (ATCvet)</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                      {spcDetail.atc.map((code) => (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() =>
+                            void openWikiList('atc', code, `ATCvet ${code} · ${describeAtcVetCode(code)}`)
+                          }
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '3px 10px',
+                            borderRadius: 8,
+                            border: '1px solid var(--vet-border)',
+                            background: '#ffffff',
+                            color: 'var(--vet-text)',
+                            fontSize: 13,
+                            cursor: 'pointer',
+                          }}
+                          title="Zobrazit všechny přípravky ve stejné skupině ATCvet"
+                        >
+                          <strong>{code}</strong>
+                          <span style={{ color: 'var(--vet-text-muted)' }}>{describeAtcVetCode(code)}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  {spcDetail.cancelledInfo && (
-                    <div style={{ fontSize: 12.5, color: '#b51d37', marginTop: 2 }}>
-                      {spcDetail.cancelledInfo}
+                )}
+
+                {spcDetail.packages.length > 0 && (
+                  <div>
+                    <div className="vet-catalog-field-label">
+                      Registrovaná balení a režim výdeje ({spcDetail.packages.length})
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                      {spcDetail.packages.slice(0, 6).map((pkg) => (
+                        <div
+                          key={pkg.packageCode}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            fontSize: 13,
+                            padding: '4px 8px',
+                            borderRadius: 6,
+                            background: '#ffffff',
+                            border: '1px solid var(--vet-border-subtle)',
+                          }}
+                        >
+                          <span style={{ fontWeight: 500 }}>
+                            {pkg.packageSize || pkg.packageCode}
+                          </span>
+                          <span style={{ color: 'var(--vet-text-muted)' }}>
+                            {pkg.issueClassName ?? '—'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {spcDetail.spcNote && (
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: '#efeefc',
+                    border: '1px solid #dbd9f7',
+                    color: '#3f36a3',
+                    fontSize: 13.5,
+                    lineHeight: '20px',
+                  }}
+                >
+                  {spcDetail.spcNote}
+                </div>
+              )}
+
+              {/* Semantic SPC Filters & In-document Search */}
+              {spcDetail.sections.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => setSpcCategoryFilter('all')}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        fontSize: 13,
+                        fontWeight: spcCategoryFilter === 'all' ? 600 : 500,
+                        border: spcCategoryFilter === 'all' ? '1px solid #6358de' : '1px solid var(--vet-border)',
+                        background: spcCategoryFilter === 'all' ? '#efeefc' : '#ffffff',
+                        color: spcCategoryFilter === 'all' ? '#4c41c6' : 'var(--vet-text)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Vše ({classifiedSections.length})
+                    </button>
+                    {presentCats.map((cat) => {
+                      const meta = SEMANTIC_SPC_CATEGORIES[cat];
+                      const active = spcCategoryFilter === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setSpcCategoryFilter(cat)}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            fontSize: 13,
+                            fontWeight: active ? 600 : 500,
+                            border: active ? '1px solid #6358de' : `1px solid ${meta.borderColor}`,
+                            background: active ? '#efeefc' : meta.bgColor,
+                            color: active ? '#4c41c6' : 'var(--vet-text)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {meta.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <Input
+                    value={spcTextFilter}
+                    onChange={(e) => setSpcTextFilter(e.target.value)}
+                    placeholder="Hledat uvnitř příbalového letáku (např. mg/kg, březost, mléko, kočky)…"
+                  />
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {visibleSections.length === 0 ? (
+                      <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', padding: '8px 0' }}>
+                        Žádná sekce SPC neodpovídá zvolenému filtru.
+                      </div>
+                    ) : (
+                      visibleSections.map(({ sec, cat }) => {
+                        const meta = SEMANTIC_SPC_CATEGORIES[cat];
+                        return (
+                          <div
+                            key={sec.key}
+                            className="vet-spc-section-card"
+                            style={{
+                              borderColor: meta.borderColor,
+                              background: meta.bgColor,
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+                              <div className="vet-spc-section-title" style={{ marginBottom: 0 }}>
+                                {sec.title}
+                              </div>
+                              <Badge tone={meta.tone}>{meta.label}</Badge>
+                            </div>
+                            <div className="vet-spc-section-body">{sec.content}</div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {spcDetail.fullText && (
+                <div>
+                  <Button
+                    size="sm"
+                    variant="tertiary"
+                    onClick={() => setSpcShowFullText((v) => !v)}
+                  >
+                    {spcShowFullText
+                      ? 'Skrýt plné znění SPC / letáku'
+                      : 'Zobrazit celé znění SPC / příbalového letáku'}
+                  </Button>
+                  {spcShowFullText && (
+                    <div
+                      className="vet-spc-section-card"
+                      style={{
+                        marginTop: 8,
+                        maxHeight: 360,
+                        overflowY: 'auto',
+                        fontSize: 13,
+                        lineHeight: '19px',
+                        whiteSpace: 'pre-line',
+                      }}
+                    >
+                      {spcDetail.fullText}
                     </div>
                   )}
                 </div>
-                {spcDetail.cancelledInfo ? (
-                  <span title={spcDetail.cancelledInfo}>
-                    <Badge tone="danger">Neaktivní</Badge>
-                  </span>
-                ) : (
-                  <Badge tone="success">Aktivní</Badge>
-                )}
-              </div>
-
-              <div>
-                <div className="vet-catalog-field-label">Cílové druhy zvířat</div>
-                {spcDetail.targetSpecies.length > 0 ? (
-                  <div className="vet-catalog-species-list">
-                    {spcDetail.targetSpecies.map((sp) => (
-                      <span key={sp} className="vet-catalog-species-chip">
-                        {formatSpeciesCz(sp)}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>Neuvedeno v registru</span>
-                )}
-              </div>
-
-              <div>
-                <div className="vet-catalog-field-label">Léčivé látky (složení)</div>
-                <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--vet-text)' }}>
-                  {spcDetail.substances.length > 0 ? spcDetail.substances.join(', ') : 'Neuvedeno'}
-                </div>
-              </div>
-
-              {spcDetail.atc.length > 0 && (
-                <div>
-                  <div className="vet-catalog-field-label">ATCvet</div>
-                  <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
-                    {spcDetail.atc.join(', ')}
-                  </div>
-                </div>
-              )}
-
-              {spcDetail.packages.length > 0 && (
-                <div>
-                  <div className="vet-catalog-field-label">
-                    Registrovaná balení a režim výdeje ({spcDetail.packages.length})
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
-                    {spcDetail.packages.slice(0, 6).map((pkg) => (
-                      <div
-                        key={pkg.packageCode}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          fontSize: 13,
-                          padding: '4px 8px',
-                          borderRadius: 6,
-                          background: '#ffffff',
-                          border: '1px solid var(--vet-border-subtle)',
-                        }}
-                      >
-                        <span style={{ fontWeight: 500 }}>
-                          {pkg.packageSize || pkg.packageCode}
-                        </span>
-                        <span style={{ color: 'var(--vet-text-muted)' }}>
-                          {pkg.issueClassName ?? '—'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
               )}
             </div>
+          );
+        })()}
 
-            {spcDetail.spcNote && (
+        {/* VIEW 2: WIKI PROFIL LÉČIVÉ LÁTKY */}
+        {!spcLoading && currentWikiView?.kind === 'substance' && substanceProfile && (() => {
+          const monograph = getSubstanceMonograph(substanceProfile.name);
+          const q = wikiPrepFilter.trim().toLowerCase();
+          const filteredPreps = substanceProfile.preparations.filter(
+            (p) =>
+              !q ||
+              p.name.toLowerCase().includes(q) ||
+              (p.holderName ?? '').toLowerCase().includes(q) ||
+              p.targetSpecies.some((sp) => sp.toLowerCase().includes(q))
+          );
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div
                 style={{
-                  padding: '12px 14px',
-                  borderRadius: 10,
-                  background: '#efeefc',
+                  padding: '16px',
+                  borderRadius: 12,
                   border: '1px solid #dbd9f7',
-                  color: '#3f36a3',
-                  fontSize: 13.5,
-                  lineHeight: '20px',
+                  background: '#f7f6fe',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
                 }}
               >
-                {spcDetail.spcNote}
-              </div>
-            )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: '#4c41c6', marginBottom: 4 }}>
+                      <FlaskConical size={14} /> WIKI PROFIL LÉČIVÉ LÁTKY
+                    </div>
+                    <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--vet-text)' }}>
+                      {substanceProfile.name}
+                    </div>
+                    {monograph && (
+                      <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                        {monograph.group}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <Badge tone="success">{substanceProfile.activeCount} aktivních přípravků</Badge>
+                    <Badge tone="neutral">Celkem {substanceProfile.preparationCount} v ÚSKVBL</Badge>
+                  </div>
+                </div>
 
-            {spcDetail.sections.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {spcDetail.sections.map((sec) => (
-                  <div key={sec.key} className="vet-spc-section-card">
-                    <div className="vet-spc-section-title">{sec.title}</div>
-                    <div className="vet-spc-section-body">{sec.content}</div>
+                {substanceProfile.atcCodes.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {substanceProfile.atcCodes.map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() =>
+                          void openWikiList('atc', code, `ATCvet ${code} · ${describeAtcVetCode(code)}`)
+                        }
+                        style={{
+                          padding: '3px 9px',
+                          borderRadius: 8,
+                          border: '1px solid #d8d4fb',
+                          background: '#ffffff',
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <strong>{code}</strong> · {describeAtcVetCode(code)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {monograph && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="vet-spc-section-card" style={{ background: '#f3fbf7', borderColor: '#b9ebd6' }}>
+                    <div className="vet-spc-section-title">Mechanismus účinku a klinické použití</div>
+                    <div className="vet-spc-section-body">
+                      <strong>Mechanismus:</strong> {monograph.mechanism}
+                      {'\n'}
+                      <strong>Typické indikace:</strong> {monograph.indications}
+                    </div>
+                  </div>
+                  <div className="vet-spc-section-card" style={{ background: '#fdf2f4', borderColor: '#f5c2cb' }}>
+                    <div className="vet-spc-section-title" style={{ color: '#b51d37' }}>
+                      Klinická bezpečnost a kontraindikace
+                    </div>
+                    <div className="vet-spc-section-body">{monograph.caution}</div>
+                  </div>
+                  {monograph.withdrawalNote && (
+                    <div className="vet-spc-section-card" style={{ background: '#fffaf0', borderColor: '#f5d9a6' }}>
+                      <div className="vet-spc-section-title">Ochranné lhůty</div>
+                      <div className="vet-spc-section-body">{monograph.withdrawalNote}</div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {substanceProfile.targetSpecies.length > 0 && (
+                <div>
+                  <div className="vet-catalog-field-label">Registrováno pro druhy zvířat</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    {substanceProfile.targetSpecies.map((sp) => (
+                      <button
+                        key={sp.species}
+                        type="button"
+                        onClick={() =>
+                          void openWikiList('species', sp.species, `Druh: ${formatSpeciesCz(sp.species)}`)
+                        }
+                        className="vet-catalog-species-chip"
+                        style={{ cursor: 'pointer', border: '1px solid #d5e6df' }}
+                      >
+                        {formatSpeciesCz(sp.species)} ({sp.count})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {substanceProfile.coSubstances.length > 0 && (
+                <div>
+                  <div className="vet-catalog-field-label">Časté kombinace s jinými látkami (proklik na Wiki)</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    {substanceProfile.coSubstances.map((cs) => (
+                      <button
+                        key={cs.name}
+                        type="button"
+                        onClick={() => void openSubstanceWiki(cs.name, true)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '3px 9px',
+                          borderRadius: 999,
+                          border: '1px solid #dbd9f7',
+                          background: '#efeefc',
+                          color: '#4c41c6',
+                          fontSize: 12.5,
+                          fontWeight: 500,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <FlaskConical size={11} />
+                        {cs.name} ({cs.count})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+                  <div className="vet-catalog-field-label" style={{ marginBottom: 0 }}>
+                    Přípravky obsahující {substanceProfile.name} ({filteredPreps.length})
+                  </div>
+                </div>
+                <Input
+                  value={wikiPrepFilter}
+                  onChange={(e) => setWikiPrepFilter(e.target.value)}
+                  placeholder="Filtrovat přípravky podle názvu, výrobce nebo druhu…"
+                  style={{ marginBottom: 10 }}
+                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {filteredPreps.map((p) => (
+                    <div
+                      key={p.preparationId}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: '1px solid var(--vet-border)',
+                        background: '#ffffff',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 200 }}>
+                        <button
+                          type="button"
+                          onClick={() => void openSpcDrawer(p.preparationId, p.name, false, true)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            fontWeight: 600,
+                            fontSize: 15,
+                            color: '#4c41c6',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
+                          {p.name}
+                        </button>
+                        <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                          {p.holderName ?? '—'} · {p.targetSpecies.slice(0, 4).map(formatSpeciesCz).join(', ') || '—'}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        {p.cancelledInfo ? <Badge tone="danger">Neaktivní</Badge> : <Badge tone="success">Aktivní</Badge>}
+                        <Button
+                          size="sm"
+                          variant="tertiary"
+                          onClick={() => void openSpcDrawer(p.preparationId, p.name, false, true)}
+                        >
+                          SPC
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setSpcDrawerOpen(false);
+                            openCreateDrawer({
+                              itemType: 'MEDICATION',
+                              code: p.registrationNumber || `MED-${p.preparationId.slice(0, 6).toUpperCase()}`,
+                              name: p.name,
+                              unit: 'ml',
+                              vatRate: 12,
+                              uskvblPreparationId: p.preparationId,
+                              uskvblRegistrationNumber: p.registrationNumber,
+                              activeSubstance: p.substances.join(', '),
+                              atcVet: p.atc[0],
+                            });
+                          }}
+                        >
+                          + Ceník
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* VIEW 3: WIKI PŘEHLED DLE ATCVET / DRUHU / VÝROBCE */}
+        {!spcLoading && currentWikiView?.kind === 'wiki_list' && wikiListData && (() => {
+          const q = wikiPrepFilter.trim().toLowerCase();
+          const filteredPreps = wikiListData.preparations.filter(
+            (p) =>
+              !q ||
+              p.name.toLowerCase().includes(q) ||
+              p.substances.some((s) => s.toLowerCase().includes(q)) ||
+              (p.holderName ?? '').toLowerCase().includes(q)
+          );
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Badge tone="info">Nalezeno {wikiListData.preparations.length} přípravků v ÚSKVBL</Badge>
+              </div>
+              <Input
+                value={wikiPrepFilter}
+                onChange={(e) => setWikiPrepFilter(e.target.value)}
+                placeholder="Filtrovat podle názvu přípravku nebo účinné látky…"
+              />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {filteredPreps.map((p) => (
+                  <div
+                    key={p.preparationId}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      border: '1px solid var(--vet-border)',
+                      background: '#ffffff',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 200 }}>
+                      <button
+                        type="button"
+                        onClick={() => void openSpcDrawer(p.preparationId, p.name, false, true)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          fontWeight: 600,
+                          fontSize: 15,
+                          color: '#4c41c6',
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                        }}
+                      >
+                        {p.name}
+                      </button>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
+                        {p.substances.slice(0, 3).map((sub) => (
+                          <button
+                            key={sub}
+                            type="button"
+                            onClick={() => void openSubstanceWiki(sub, true)}
+                            style={{
+                              padding: '1px 7px',
+                              borderRadius: 999,
+                              border: '1px solid #dbd9f7',
+                              background: '#efeefc',
+                              color: '#4c41c6',
+                              fontSize: 12,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {sub}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void openSpcDrawer(p.preparationId, p.name, false, true)}
+                    >
+                      <FileText size={14} /> SPC
+                    </Button>
                   </div>
                 ))}
               </div>
-            )}
-
-            {spcDetail.fullText && (
-              <div>
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  onClick={() => setSpcShowFullText((v) => !v)}
-                >
-                  {spcShowFullText
-                    ? 'Skrýt plné znění SPC / letáku'
-                    : 'Zobrazit celé znění SPC / příbalového letáku'}
-                </Button>
-                {spcShowFullText && (
-                  <div
-                    className="vet-spc-section-card"
-                    style={{
-                      marginTop: 8,
-                      maxHeight: 360,
-                      overflowY: 'auto',
-                      fontSize: 13,
-                      lineHeight: '19px',
-                      whiteSpace: 'pre-line',
-                    }}
-                  >
-                    {spcDetail.fullText}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+            </div>
+          );
+        })()}
       </SlideoutDrawer>
     </div>
   );

@@ -2518,6 +2518,105 @@ export function registerCoreRoutes(router: ApiRouter): void {
     sendJson(ctx.res, 200, { preparations });
   });
 
+  router.add('GET', '/api/v1/uskvbl/substances/:name', async (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const name = decodeURIComponent(ctx.params.name ?? '').trim();
+    if (!name) return sendJson(ctx.res, 400, { error: 'Chybí název léčivé látky.' });
+
+    const rows = ctx.db
+      .prepare('SELECT * FROM uskvbl_preparations WHERE substances_json LIKE ? ORDER BY name LIMIT 250')
+      .all(`%${name}%`) as Array<Record<string, unknown>>;
+
+    const nameLower = name.toLowerCase();
+    const preps: Array<Record<string, unknown>> = [];
+    let activeCount = 0;
+    const atcSet = new Set<string>();
+    const speciesCounts = new Map<string, number>();
+    const holderCounts = new Map<string, number>();
+    const coSubCounts = new Map<string, number>();
+
+    for (const r of rows) {
+      const subs: string[] = JSON.parse(String(r.substances_json || '[]'));
+      if (!subs.some((x) => x.toLowerCase() === nameLower || x.toLowerCase().includes(nameLower))) {
+        continue;
+      }
+      const species: string[] = JSON.parse(String(r.target_species_json || '[]'));
+      const atc: string[] = JSON.parse(String(r.atc_json || '[]'));
+      const cancelled = r.cancelled_info ? String(r.cancelled_info) : undefined;
+      if (!cancelled) activeCount++;
+      for (const c of atc) if (c.trim()) atcSet.add(c.trim());
+      for (const sp of species) if (sp.trim()) speciesCounts.set(sp.trim(), (speciesCounts.get(sp.trim()) ?? 0) + 1);
+      const holder = r.holder_name ? String(r.holder_name).trim() : '';
+      if (holder) holderCounts.set(holder, (holderCounts.get(holder) ?? 0) + 1);
+      for (const sub of subs) {
+        const sn = sub.trim();
+        if (sn && sn.toLowerCase() !== nameLower) {
+          coSubCounts.set(sn, (coSubCounts.get(sn) ?? 0) + 1);
+        }
+      }
+      preps.push({
+        preparationId: String(r.preparation_id),
+        name: String(r.name),
+        registrationNumber: r.registration_number ? String(r.registration_number) : undefined,
+        holderName: holder || undefined,
+        targetSpecies: species,
+        substances: subs,
+        atc,
+        cancelledInfo: cancelled,
+      });
+    }
+
+    sendJson(ctx.res, 200, {
+      name,
+      preparationCount: preps.length,
+      activeCount,
+      atcCodes: [...atcSet],
+      targetSpecies: [...speciesCounts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20)
+        .map(([species, count]) => ({ species, count })),
+      holders: [...holderCounts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15)
+        .map(([holderName, count]) => ({ name: holderName, count })),
+      coSubstances: [...coSubCounts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 15)
+        .map(([coName, count]) => ({ name: coName, count })),
+      preparations: preps,
+    });
+  });
+
+  router.add('GET', '/api/v1/uskvbl/wiki', async (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const type = (ctx.query.get('type') ?? '').trim().toLowerCase();
+    const value = (ctx.query.get('value') ?? '').trim();
+    if (!value || !['atc', 'species', 'holder'].includes(type)) {
+      return sendJson(ctx.res, 400, { error: 'Neplatný dotaz do Wiki ÚSKVBL.' });
+    }
+    const sql =
+      type === 'atc'
+        ? 'SELECT * FROM uskvbl_preparations WHERE atc_json LIKE ? ORDER BY name LIMIT 120'
+        : type === 'species'
+          ? 'SELECT * FROM uskvbl_preparations WHERE target_species_json LIKE ? ORDER BY name LIMIT 120'
+          : 'SELECT * FROM uskvbl_preparations WHERE holder_name LIKE ? ORDER BY name LIMIT 120';
+    const param = type === 'species' ? `%"${value}"%` : `%${value}%`;
+    const rows = ctx.db.prepare(sql).all(param) as Array<Record<string, unknown>>;
+    const preparations = rows.map((r) => ({
+      preparationId: String(r.preparation_id),
+      name: String(r.name),
+      registrationNumber: r.registration_number ? String(r.registration_number) : undefined,
+      holderName: r.holder_name ? String(r.holder_name) : undefined,
+      targetSpecies: JSON.parse(String(r.target_species_json || '[]')),
+      substances: JSON.parse(String(r.substances_json || '[]')),
+      atc: JSON.parse(String(r.atc_json || '[]')),
+      cancelledInfo: r.cancelled_info ? String(r.cancelled_info) : undefined,
+    }));
+    sendJson(ctx.res, 200, { type, value, preparations });
+  });
+
   router.add('GET', '/api/v1/uskvbl/preparations/:preparationId/spc', async (ctx) => {
     const s = requireStaff(ctx);
     if (!s) return;

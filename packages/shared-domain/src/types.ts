@@ -559,6 +559,28 @@ export interface UskvblSpcDetail {
   fetchedAt?: string;
 }
 
+export interface UskvblWikiPreparationSummary {
+  preparationId: string;
+  name: string;
+  registrationNumber?: string;
+  holderName?: string;
+  targetSpecies: string[];
+  substances: string[];
+  atc: string[];
+  cancelledInfo?: string;
+}
+
+export interface UskvblSubstanceProfile {
+  name: string;
+  preparationCount: number;
+  activeCount: number;
+  atcCodes: string[];
+  targetSpecies: Array<{ species: string; count: number }>;
+  holders: Array<{ name: string; count: number }>;
+  coSubstances: Array<{ name: string; count: number }>;
+  preparations: UskvblWikiPreparationSummary[];
+}
+
 export type CalendarLayer =
   | 'vet_work'
   | 'personal'
