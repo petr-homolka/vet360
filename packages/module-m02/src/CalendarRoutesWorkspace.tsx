@@ -1389,44 +1389,27 @@ export const CalendarRoutesWorkspace: React.FC<{
   return (
     <div className={isFullBleed ? 'vet-gcal-fullbleed' : undefined}>
       {isFullBleed ? (
-        <div className="vet-gcal-topbar">
-          <div className="vet-gcal-topbar-left">
-            {subTab === 'calendar' && (
-              <button
-                type="button"
-                className="vet-datepicker-nav-btn"
-                onClick={() => setSidebarOpen((v) => !v)}
-                aria-label={sidebarOpen ? 'Skrýt postranní panel kalendáře' : 'Zobrazit postranní panel kalendáře'}
-                title={sidebarOpen ? 'Skrýt postranní panel' : 'Zobrazit postranní panel'}
-              >
-                <PanelLeft size={18} />
-              </button>
-            )}
-            <UnderlineTabs
-              activeId={subTab}
-              onChange={(id) => setSubTab(id as any)}
-              tabs={[
-                { id: 'calendar', label: 'Kalendář', count: filteredEvents.length },
-                { id: 'requests', label: 'Žádosti o výjezd', count: pendingReqCount || undefined },
-                { id: 'google', label: 'Google Kalendář & Sync' },
-                { id: 'unavailable', label: 'Nedostupnost', count: unavailable.length },
-              ]}
-            />
-          </div>
-          <div className="vet-gcal-topbar-actions">
-            <Button size="sm" variant="secondary" onClick={() => handleDownloadIcs()}>
-              <Download size={15} /> Export .ics
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => setBlockDrawerOpen(true)}>
-              <CalendarOff size={15} /> Blokovat volno
-            </Button>
-            {(!sidebarOpen || subTab !== 'calendar') && (
-              <Button size="sm" onClick={() => openCreateDrawer()}>
-                <Plus size={15} /> Nová událost
+        subTab !== 'calendar' ? (
+          <div className="vet-gcal-topbar">
+            <div className="vet-gcal-topbar-left">
+              <Button size="sm" variant="secondary" onClick={() => setSubTab('calendar')}>
+                <ChevronLeft size={15} /> Zpět na kalendář
               </Button>
-            )}
+              <strong style={{ fontSize: 16 }}>
+                {subTab === 'requests'
+                  ? 'Žádosti o výjezd'
+                  : subTab === 'google'
+                    ? 'Google Kalendář & Sync'
+                    : 'Nedostupnost a blokace'}
+              </strong>
+            </div>
+            <div className="vet-gcal-topbar-actions">
+              <Button size="sm" variant="secondary" onClick={() => setBlockDrawerOpen(true)}>
+                <CalendarOff size={15} /> Blokovat volno
+              </Button>
+            </div>
           </div>
-        </div>
+        ) : null
       ) : (
         <>
           <PageHeader
@@ -1780,6 +1763,120 @@ export const CalendarRoutesWorkspace: React.FC<{
                 </div>
               )}
             </div>
+
+            {isFullBleed && (
+              <div
+                style={{
+                  marginTop: 'auto',
+                  paddingTop: 12,
+                  borderTop: '1px solid var(--vet-border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--vet-text-muted)', marginBottom: 4 }}>
+                  Správa kalendáře
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('requests')}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '6px 8px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--vet-text)',
+                    fontSize: 13.5,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span>Žádosti o výjezd</span>
+                  {pendingReqCount > 0 && <Badge tone="info">{pendingReqCount}</Badge>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('google')}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '6px 8px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--vet-text)',
+                    fontSize: 13.5,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span>Google Kalendář & Sync</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('unavailable')}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '6px 8px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--vet-text)',
+                    fontSize: 13.5,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span>Nedostupnost</span>
+                  {unavailable.length > 0 && <span style={{ fontSize: 12, color: 'var(--vet-text-muted)' }}>{unavailable.length}</span>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBlockDrawerOpen(true)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 8px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--vet-text)',
+                    fontSize: 13.5,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <CalendarOff size={14} /> Blokovat volno
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadIcs()}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 8px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--vet-text)',
+                    fontSize: 13.5,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Download size={14} /> Export .ics
+                </button>
+              </div>
+            )}
           </aside>
           )}
 
@@ -1787,6 +1884,17 @@ export const CalendarRoutesWorkspace: React.FC<{
           <div className="vet-gcal-stage">
             <div className="vet-gcal-toolbar">
               <div className="vet-gcal-toolbar-left">
+                {isFullBleed && (
+                  <button
+                    type="button"
+                    className="vet-datepicker-nav-btn"
+                    onClick={() => setSidebarOpen((v) => !v)}
+                    aria-label={sidebarOpen ? 'Skrýt postranní panel' : 'Zobrazit postranní panel'}
+                    title={sidebarOpen ? 'Skrýt postranní panel' : 'Zobrazit postranní panel'}
+                  >
+                    <PanelLeft size={16} />
+                  </button>
+                )}
                 <Button size="sm" variant="secondary" onClick={() => setFocusDate(todayYmd)}>
                   Dnes
                 </Button>
