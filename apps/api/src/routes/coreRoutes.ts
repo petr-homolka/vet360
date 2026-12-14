@@ -486,6 +486,78 @@ export function registerCoreRoutes(router: ApiRouter): void {
     sendJson(ctx.res, 201, { location: created });
   });
 
+  router.add('PATCH', '/api/v1/locations/:id', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může upravovat provozovny.' });
+    }
+    const existing = ctx.db
+      .prepare('SELECT * FROM locations WHERE id = ? AND practice_id = ? AND is_active = 1')
+      .get(ctx.params.id, s.practiceId) as { id: string; name: string; type: string; address: string | null } | undefined;
+    if (!existing) {
+      return sendJson(ctx.res, 404, { error: 'Provozovna nebyla nalezena.' });
+    }
+    const b = (ctx.body ?? {}) as { name?: string; type?: string; address?: string | null };
+    const name = b.name !== undefined ? b.name.trim() : existing.name;
+    const type = b.type !== undefined ? b.type.trim() : existing.type;
+    if (!name || !['clinic', 'mobile_van', 'home_base'].includes(type)) {
+      return sendJson(ctx.res, 400, { error: 'Zadejte platný název a typ provozovny.' });
+    }
+    const address = b.address !== undefined ? (b.address?.trim() || null) : existing.address;
+    ctx.db
+      .prepare('UPDATE locations SET name = ?, type = ?, address = ? WHERE id = ? AND practice_id = ?')
+      .run(name, type, address, ctx.params.id, s.practiceId);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'location',
+      entityId: ctx.params.id,
+      action: 'UPDATE_LOCATION',
+      summary: `Upravena provozovna / vůz: ${name} (${type}).`,
+    });
+    const updated = ctx.db.prepare('SELECT * FROM locations WHERE id = ?').get(ctx.params.id);
+    sendJson(ctx.res, 200, { location: updated });
+  });
+
+  router.add('DELETE', '/api/v1/locations/:id', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může mazat provozovny.' });
+    }
+    const existing = ctx.db
+      .prepare('SELECT id, name FROM locations WHERE id = ? AND practice_id = ? AND is_active = 1')
+      .get(ctx.params.id, s.practiceId) as { id: string; name: string } | undefined;
+    if (!existing) {
+      return sendJson(ctx.res, 404, { error: 'Provozovna nebyla nalezena.' });
+    }
+    const activeCount = (
+      ctx.db
+        .prepare('SELECT COUNT(*) AS cnt FROM locations WHERE practice_id = ? AND is_active = 1')
+        .get(s.practiceId) as { cnt: number }
+    ).cnt;
+    if (activeCount <= 1) {
+      return sendJson(ctx.res, 400, {
+        error: 'Praxe musí mít alespoň jednu aktivní provozovnu nebo výjezdní vůz.',
+      });
+    }
+    ctx.db
+      .prepare('UPDATE locations SET is_active = 0 WHERE id = ? AND practice_id = ?')
+      .run(ctx.params.id, s.practiceId);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'location',
+      entityId: ctx.params.id,
+      action: 'DELETE_LOCATION',
+      summary: `Odstraněna provozovna / vůz: ${existing.name}.`,
+    });
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
   // Complete Settings & Profile Suite endpoints (Brevo architecture)
   router.add('GET', '/api/v1/settings', (ctx) => {
     const s = requireAuth(ctx);
@@ -908,6 +980,35 @@ export function registerCoreRoutes(router: ApiRouter): void {
         createdAt: now,
       },
     });
+  });
+
+  router.add('DELETE', '/api/v1/settings/users/:id', (ctx) => {
+    const s = requireAuth(ctx);
+    if (!s) return;
+    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+      return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může deaktivovat uživatele.' });
+    }
+    if (ctx.params.id === s.userId) {
+      return sendJson(ctx.res, 400, { error: 'Nemůžete deaktivovat vlastní přihlášený účet.' });
+    }
+    const target = ctx.db
+      .prepare('SELECT id, full_name FROM users WHERE id = ? AND practice_id = ?')
+      .get(ctx.params.id, s.practiceId) as { id: string; full_name: string } | undefined;
+    if (!target) {
+      return sendJson(ctx.res, 404, { error: 'Uživatel nebyl nalezen.' });
+    }
+    ctx.db.prepare('UPDATE users SET is_active = 0 WHERE id = ? AND practice_id = ?').run(ctx.params.id, s.practiceId);
+    ctx.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(ctx.params.id);
+    writeAuditLog(ctx.db, {
+      practiceId: s.practiceId,
+      actorUserId: s.userId,
+      actorName: s.fullName,
+      entityType: 'user',
+      entityId: ctx.params.id,
+      action: 'DEACTIVATE_USER',
+      summary: `Deaktivován uživatel: ${target.full_name}.`,
+    });
+    sendJson(ctx.res, 200, { ok: true });
   });
 
   // Clients

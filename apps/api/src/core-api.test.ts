@@ -831,4 +831,41 @@ describe('apps/api Core REST API + multi-tenant + USKVBL', () => {
     expect(forgot.status).toBe(200);
     expect(forgot.data.ok).toBe(true);
   });
+
+  it('supports location update/delete with last-location guard and user deactivation', async () => {
+    const login = await jsonReq(baseUrl, 'POST', '/api/v1/auth/login', undefined, {
+      email: 'jana@vet360.cz',
+      password: 'vet360-demo',
+    });
+    const token = login.data.token as string;
+
+    const created = await jsonReq(baseUrl, 'POST', '/api/v1/locations', token, {
+      name: 'Testovací auto 2',
+      type: 'mobile_van',
+      address: 'Benešov',
+    });
+    expect(created.status).toBe(201);
+    const locId = created.data.location.id as string;
+
+    const updated = await jsonReq(baseUrl, 'PATCH', `/api/v1/locations/${locId}`, token, {
+      name: 'Testovací auto 2 – upraveno',
+      type: 'clinic',
+      address: 'Praha 4',
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.data.location.name).toBe('Testovací auto 2 – upraveno');
+
+    const del = await jsonReq(baseUrl, 'DELETE', `/api/v1/locations/${locId}`, token);
+    expect(del.status).toBe(200);
+
+    const newUsr = await jsonReq(baseUrl, 'POST', '/api/v1/settings/users', token, {
+      fullName: 'Sestra Test',
+      email: 'sestra-del-test@vetivo.cz',
+      role: 'assistant',
+      password: 'StrongPassword123',
+    });
+    expect(newUsr.status).toBe(201);
+    const delUsr = await jsonReq(baseUrl, 'DELETE', `/api/v1/settings/users/${newUsr.data.user.id}`, token);
+    expect(delUsr.status).toBe(200);
+  });
 });

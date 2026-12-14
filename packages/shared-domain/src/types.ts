@@ -40,6 +40,13 @@ export interface Practice {
   createdAt: string;
 }
 
+export interface VatRateScheduleEntry {
+  id: string;
+  rate: number;
+  validFrom: string; // YYYY-MM-DD
+  label?: string;
+}
+
 export interface PracticeSettings {
   timezone: string;
   timeFormat: '24h' | '12h';
@@ -54,12 +61,14 @@ export interface PracticeSettings {
   language: 'cs' | 'sk' | 'en';
   currency: 'CZK' | 'EUR';
   defaultVatRate: number;
+  vatRateSchedule?: VatRateScheduleEntry[];
   aiDictationEnabled: boolean;
   aiSoapAutoStructure: boolean;
   aiTone: 'clinical' | 'friendly' | 'concise';
   aiMaskSensitiveData: boolean;
   smtpHost: string;
   smtpPort: number;
+  smtpEncryption?: 'tls' | 'ssl' | 'none';
   smtpLogin: string;
   smtpFromName: string;
   smtpBlockUnauthorizedIps: boolean;
@@ -81,6 +90,47 @@ export interface PracticeSettings {
   invoiceDueDays: number;
 }
 
+export function resolveActiveVatRate(
+  schedule: VatRateScheduleEntry[] | undefined,
+  fallbackRate = 21,
+  asOfDate = new Date().toISOString().slice(0, 10)
+): {
+  activeRate: number;
+  activeEntry?: VatRateScheduleEntry;
+  entries: Array<VatRateScheduleEntry & { status: 'active' | 'scheduled' | 'inactive' }>;
+} {
+  const list = Array.isArray(schedule) && schedule.length > 0
+    ? [...schedule].sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+    : [{ id: 'vat_default', rate: fallbackRate, validFrom: '2024-01-01', label: 'Základní sazba DPH' }];
+
+  const dateStr = asOfDate.slice(0, 10);
+  let activeIdx = -1;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].validFrom <= dateStr) {
+      activeIdx = i;
+    }
+  }
+  if (activeIdx === -1 && list.length > 0) {
+    activeIdx = 0;
+  }
+
+  const entries = list.map((item, idx) => ({
+    ...item,
+    status: (idx === activeIdx
+      ? 'active'
+      : item.validFrom > dateStr
+        ? 'scheduled'
+        : 'inactive') as 'active' | 'scheduled' | 'inactive',
+  }));
+
+  const activeEntry = activeIdx >= 0 ? list[activeIdx] : undefined;
+  return {
+    activeRate: activeEntry ? activeEntry.rate : fallbackRate,
+    activeEntry,
+    entries,
+  };
+}
+
 export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   timezone: 'Europe/Prague',
   timeFormat: '24h',
@@ -95,14 +145,18 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   language: 'cs',
   currency: 'CZK',
   defaultVatRate: 21,
+  vatRateSchedule: [
+    { id: 'vat_2024_21', rate: 21, validFrom: '2024-01-01', label: 'Základní sazba DPH' },
+  ],
   aiDictationEnabled: true,
   aiSoapAutoStructure: true,
   aiTone: 'clinical',
   aiMaskSensitiveData: true,
-  smtpHost: 'smtp.vet360.cz',
+  smtpHost: 'smtp.vetivo.cz',
   smtpPort: 587,
-  smtpLogin: 'ordinace@vet360.cz',
-  smtpFromName: 'Vet360 Ordinace',
+  smtpEncryption: 'tls',
+  smtpLogin: 'info@vetivo.cz',
+  smtpFromName: 'Vetivo Ordinace',
   smtpBlockUnauthorizedIps: false,
   authorizedIps: [],
   crmNotifications: {
