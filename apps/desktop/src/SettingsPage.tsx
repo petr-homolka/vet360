@@ -103,9 +103,11 @@ interface SettingsPayload {
 
 const ROLE_LABELS: Record<string, string> = {
   superadmin: 'Superadmin',
-  vet_admin: 'Veterinární lékař (správce)',
-  assistant: 'Sestra / asistent',
-  accountant_readonly: 'Účetní (čtení)',
+  practice_admin: 'Správce systému',
+  vet_doctor: 'Veterinární lékař',
+  vet_admin: 'Veterinární lékař + správce',
+  assistant: 'Veterinární sestra / asistent',
+  accountant_readonly: 'Účetní (pouze čtení)',
   client_portal: 'Klientský portál',
 };
 
@@ -208,7 +210,9 @@ export const SettingsPage: React.FC<{
   const [userDrawerOpen, setUserDrawerOpen] = useState(false);
   const [newUserFullName, setNewUserFullName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
-  const [newUserRole, setNewUserRole] = useState<'vet_admin' | 'assistant' | 'accountant_readonly'>('assistant');
+  const [newUserRole, setNewUserRole] = useState<
+    'practice_admin' | 'vet_doctor' | 'vet_admin' | 'assistant' | 'accountant_readonly'
+  >('vet_doctor');
   const [newUserPassword, setNewUserPassword] = useState('');
 
   const [locDrawerOpen, setLocDrawerOpen] = useState(false);
@@ -558,7 +562,8 @@ export const SettingsPage: React.FC<{
     );
   });
 
-  const isAdmin = user.role === 'vet_admin' || user.role === 'superadmin';
+  const isAdmin =
+    user.role === 'practice_admin' || user.role === 'vet_admin' || user.role === 'superadmin';
 
   const navGroups: Array<{
     group: string;
@@ -1222,7 +1227,15 @@ export const SettingsPage: React.FC<{
                       key: 'role',
                       header: 'Role',
                       render: (u) => (
-                        <Badge tone={u.role === 'vet_admin' ? 'info' : 'neutral'}>
+                        <Badge
+                          tone={
+                            u.role === 'practice_admin' || u.role === 'vet_admin'
+                              ? 'info'
+                              : u.role === 'vet_doctor'
+                                ? 'success'
+                                : 'neutral'
+                          }
+                        >
                           {ROLE_LABELS[u.role] ?? u.role}
                         </Badge>
                       ),
@@ -2681,7 +2694,9 @@ export const SettingsPage: React.FC<{
               value={newUserRole}
               onChange={(e) => setNewUserRole(e.target.value as any)}
             >
-              <option value="vet_admin">Veterinární lékař (správce)</option>
+              <option value="vet_doctor">Veterinární lékař</option>
+              <option value="practice_admin">Správce systému</option>
+              <option value="vet_admin">Veterinární lékař + správce</option>
               <option value="assistant">Veterinární sestra / asistent</option>
               <option value="accountant_readonly">Účetní (pouze čtení)</option>
             </Select>

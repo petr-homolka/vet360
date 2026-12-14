@@ -1,6 +1,8 @@
 export type UserRole =
   | 'superadmin'
+  | 'practice_admin'
   | 'vet_admin'
+  | 'vet_doctor'
   | 'assistant'
   | 'accountant_readonly'
   | 'client_portal';

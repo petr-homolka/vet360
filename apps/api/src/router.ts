@@ -78,10 +78,20 @@ export function requireStaff(ctx: RouteContext): AuthSession | null {
   return s;
 }
 
+export function isPracticeAdminRole(role: string): boolean {
+  return role === 'superadmin' || role === 'practice_admin' || role === 'vet_admin';
+}
+
 export function requireClinicalStaff(ctx: RouteContext): AuthSession | null {
   const s = requireAuth(ctx);
   if (!s) return null;
-  if (s.role !== 'vet_admin' && s.role !== 'assistant' && s.role !== 'superadmin') {
+  if (
+    s.role !== 'vet_admin' &&
+    s.role !== 'practice_admin' &&
+    s.role !== 'vet_doctor' &&
+    s.role !== 'assistant' &&
+    s.role !== 'superadmin'
+  ) {
     sendJson(ctx.res, 403, { error: 'Nedostatečná oprávnění pro klinický zápis.' });
     return null;
   }

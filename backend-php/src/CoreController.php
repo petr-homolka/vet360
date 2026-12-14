@@ -283,7 +283,7 @@ final class CoreController
             }
             $pdo->prepare('UPDATE users SET full_name = ?, email = ? WHERE id = ?')->execute([$fullName, $newEmail, $s['userId']]);
 
-            if (is_array($b['practice'] ?? null) && in_array($s['role'], ['superadmin', 'vet_admin'], true)) {
+            if (is_array($b['practice'] ?? null) && in_array($s['role'], ['superadmin', 'practice_admin', 'vet_admin'], true)) {
                 $pr = $b['practice'];
                 $pCurStmt = $pdo->prepare('SELECT * FROM practices WHERE id = ?');
                 $pCurStmt->execute([$s['practiceId']]);
@@ -331,7 +331,7 @@ final class CoreController
             if ($email === '' || $fullName === '' || strlen($password) < 8) {
                 Router::json(400, ['error' => 'Zadejte platný e-mail, jméno a heslo (min. 8 znaků).']);
             }
-            if (!in_array($role, ['vet_admin', 'assistant', 'accountant_readonly'], true)) {
+            if (!in_array($role, ['practice_admin', 'vet_doctor', 'vet_admin', 'assistant', 'accountant_readonly'], true)) {
                 Router::json(400, ['error' => 'Neplatná uživatelská role.']);
             }
             $dupStmt = $pdo->prepare('SELECT id FROM users WHERE LOWER(email) = ?');

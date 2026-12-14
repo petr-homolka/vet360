@@ -108,7 +108,7 @@ final class Auth
     public static function requireClinicalStaff(PDO $pdo): array
     {
         $s = self::requireAuth($pdo);
-        if (!in_array($s['role'], ['superadmin', 'vet_admin', 'assistant'], true)) {
+        if (!in_array($s['role'], ['superadmin', 'practice_admin', 'vet_admin', 'vet_doctor', 'assistant'], true)) {
             Router::json(403, ['error' => 'Nedostatečné oprávnění pro zápis klinických či provozních dat.']);
         }
         return $s;
@@ -117,7 +117,7 @@ final class Auth
     public static function requireAdmin(PDO $pdo): array
     {
         $s = self::requireAuth($pdo);
-        if (!in_array($s['role'], ['superadmin', 'vet_admin'], true)) {
+        if (!in_array($s['role'], ['superadmin', 'practice_admin', 'vet_admin'], true)) {
             Router::json(403, ['error' => 'Tato operace je vyhrazena administrátorovi praxe.']);
         }
         return $s;

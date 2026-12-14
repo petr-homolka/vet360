@@ -44,6 +44,7 @@ import {
 } from '../auth.js';
 import { writeAuditLog } from '../db/connection.js';
 import {
+  isPracticeAdminRole,
   requireAuth,
   requireClinicalStaff,
   requireStaff,
@@ -415,7 +416,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('PATCH', '/api/v1/modules', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Pouze správce praxe nebo Superadmin může měnit moduly.' });
     }
     const patch = (ctx.body ?? {}) as Partial<Record<ModuleId, boolean>>;
@@ -455,7 +456,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('POST', '/api/v1/locations', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může přidávat provozovny.' });
     }
     const b = (ctx.body ?? {}) as { name?: string; type?: string; address?: string };
@@ -489,7 +490,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('PATCH', '/api/v1/locations/:id', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může upravovat provozovny.' });
     }
     const existing = ctx.db
@@ -524,7 +525,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('DELETE', '/api/v1/locations/:id', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může mazat provozovny.' });
     }
     const existing = ctx.db
@@ -713,7 +714,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
         .run(nextName || current.full_name, nextEmail || current.email, s.userId);
     }
 
-    if (b.practice && (s.role === 'vet_admin' || s.role === 'superadmin')) {
+    if (b.practice && isPracticeAdminRole(s.role)) {
       const p = b.practice;
       const currentP = ctx.db
         .prepare('SELECT * FROM practices WHERE id = ?')
@@ -854,7 +855,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('POST', '/api/v1/settings/api-keys', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může vytvářet API klíče.' });
     }
     const b = (ctx.body ?? {}) as { name?: string };
@@ -901,7 +902,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('DELETE', '/api/v1/settings/api-keys/:id', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může rušit API klíče.' });
     }
     const result = ctx.db
@@ -925,7 +926,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('POST', '/api/v1/settings/users', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může přidávat uživatele.' });
     }
     const b = (ctx.body ?? {}) as {
@@ -938,9 +939,13 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const email = b.email?.trim().toLowerCase();
     const role = b.role?.trim() ?? '';
     const password = b.password ?? '';
-    if (!fullName || !email || !['vet_admin', 'assistant', 'accountant_readonly'].includes(role)) {
+    if (
+      !fullName ||
+      !email ||
+      !['practice_admin', 'vet_doctor', 'vet_admin', 'assistant', 'accountant_readonly'].includes(role)
+    ) {
       return sendJson(ctx.res, 400, {
-        error: 'Jméno, e-mail a platná role (vet_admin, assistant, accountant_readonly) jsou povinné.',
+        error: 'Jméno, e-mail a platná role jsou povinné.',
       });
     }
     if (password.length < 8) {
@@ -985,7 +990,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('DELETE', '/api/v1/settings/users/:id', (ctx) => {
     const s = requireAuth(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Pouze správce praxe může deaktivovat uživatele.' });
     }
     if (ctx.params.id === s.userId) {
@@ -2889,7 +2894,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
   router.add('GET', '/api/v1/backup/export', (ctx) => {
     const s = requireStaff(ctx);
     if (!s) return;
-    if (s.role !== 'vet_admin' && s.role !== 'superadmin') {
+    if (!isPracticeAdminRole(s.role)) {
       return sendJson(ctx.res, 403, { error: 'Export zálohy smí stáhnout pouze správce praxe.' });
     }
     const practice = ctx.db.prepare('SELECT * FROM practices WHERE id = ?').get(s.practiceId);
