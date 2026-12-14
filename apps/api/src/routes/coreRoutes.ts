@@ -2484,34 +2484,28 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const s = requireStaff(ctx);
     if (!s) return;
     const q = (ctx.query.get('q') ?? '').trim();
+    const speciesFilter = (ctx.query.get('species') ?? '').trim();
     const limit = Math.min(100, Math.max(1, Number(ctx.query.get('limit') ?? 50) || 50));
     const offset = Math.max(0, Number(ctx.query.get('offset') ?? 0) || 0);
 
-    let total = 0;
-    let rows: Array<Record<string, unknown>> = [];
-    if (!q) {
-      total = (ctx.db.prepare('SELECT COUNT(*) AS cnt FROM uskvbl_preparations').get() as { cnt: number }).cnt;
-      rows = ctx.db
-        .prepare('SELECT * FROM uskvbl_preparations ORDER BY name LIMIT ? OFFSET ?')
-        .all(limit, offset) as Array<Record<string, unknown>>;
-    } else {
+    const where: string[] = [];
+    const params: Array<string | number | null> = [];
+    if (q) {
       const like = `%${q.toLowerCase()}%`;
-      total = (
-        ctx.db
-          .prepare(
-            `SELECT COUNT(*) AS cnt FROM uskvbl_preparations
-             WHERE LOWER(name) LIKE ? OR LOWER(substances_json) LIKE ? OR registration_number LIKE ? OR LOWER(holder_name) LIKE ?`
-          )
-          .get(like, like, `%${q}%`, like) as { cnt: number }
-      ).cnt;
-      rows = ctx.db
-        .prepare(
-          `SELECT * FROM uskvbl_preparations
-           WHERE LOWER(name) LIKE ? OR LOWER(substances_json) LIKE ? OR registration_number LIKE ? OR LOWER(holder_name) LIKE ?
-           ORDER BY name LIMIT ? OFFSET ?`
-        )
-        .all(like, like, `%${q}%`, like, limit, offset) as Array<Record<string, unknown>>;
+      where.push('(LOWER(name) LIKE ? OR LOWER(substances_json) LIKE ? OR registration_number LIKE ? OR LOWER(holder_name) LIKE ?)');
+      params.push(like, like, `%${q}%`, like);
     }
+    if (speciesFilter) {
+      where.push('target_species_json LIKE ?');
+      params.push(`%"${speciesFilter}"%`);
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const total = (
+      ctx.db.prepare(`SELECT COUNT(*) AS cnt FROM uskvbl_preparations ${whereSql}`).get(...params) as { cnt: number }
+    ).cnt;
+    const rows = ctx.db
+      .prepare(`SELECT * FROM uskvbl_preparations ${whereSql} ORDER BY name LIMIT ? OFFSET ?`)
+      .all(...params, limit, offset) as Array<Record<string, unknown>>;
 
     const preparations = rows.map((r) => {
       const pkgs = ctx.db
@@ -2713,6 +2707,172 @@ export function registerCoreRoutes(router: ApiRouter): void {
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'cs'))
       .map(([species, count]) => ({ species, count }));
     return sendJson(ctx.res, 200, { kind: 'species', total: items.length, items });
+  });
+
+  router.add('POST', '/api/v1/uskvbl/ai-consult', async (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const body = (ctx.body ?? {}) as { question?: string; species?: string };
+    const question = (body.question ?? '').trim();
+    if (!question) return sendJson(ctx.res, 400, { error: 'Zadejte klinický dotaz.' });
+
+    const norm = question
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    const speciesRules: Array<[string, string[]]> = [
+      ['koně', ['kun', 'kone', 'koni', 'klisn', 'hrib', 'hrebc', 'valach', 'kopyt']],
+      ['psi', ['pes', 'psa', 'psovi', 'psi', 'psu', 'sten', 'fen']],
+      ['kočky', ['kock', 'kocour', 'kote', 'kotat']],
+      ['skot', ['skot', 'krav', 'telat', 'tele', 'byk', 'jalovic', 'dojnic']],
+      ['prasata', ['pras', 'selat', 'sele', 'svin', 'kanec']],
+      ['králíci', ['kralik', 'kralic']],
+      ['ovce', ['ovc', 'beran', 'jehn']],
+      ['kozy', ['koz', 'kuzl']],
+      ['kur domácí', ['slep', 'kur', 'drubez', 'brojler']],
+    ];
+    let detectedSpecies = (body.species ?? '').trim();
+    if (!detectedSpecies) {
+      for (const [sp, kws] of speciesRules) {
+        if (kws.some((kw) => norm.includes(kw))) {
+          detectedSpecies = sp;
+          break;
+        }
+      }
+    }
+
+    const themes = [
+      {
+        id: 'colic',
+        label: 'Kolika / spazmus GIT',
+        keywords: ['kolik', 'krec', 'spazm', 'bolest brich', 'nadym'],
+        atc: ['QA03', 'QN02', 'QM01A'],
+        substances: ['Butylscopolamin', 'Metamizol', 'Flunixin', 'Meloxicam'],
+        note: 'U kolikových stavů se zvažují spasmolytika (např. butylskopolamin + metamizol) a viscerální analgetika (flunixin / meloxikam).',
+      },
+      {
+        id: 'inflammation',
+        label: 'Zánět / bolest / pohybový aparát',
+        keywords: ['zanic', 'zanet', 'kopyt', 'kulh', 'bolest', 'otok', 'artrit', 'kloub', 'sval', 'slach', 'horeck', 'teplot'],
+        atc: ['QM01A', 'QM01', 'QH02'],
+        substances: ['Flunixin', 'Meloxicam', 'Phenylbutazon', 'Carprofen', 'Ketoprofen', 'Firocoxib'],
+        note: 'Pro tlumení zánětu a bolesti se volí NSAID registrované pro daný druh.',
+      },
+      {
+        id: 'infection',
+        label: 'Bakteriální infekce / antibiotická terapie',
+        keywords: ['hnis', 'infekc', 'bakter', 'absces', 'rana', 'kasel', 'zapar', 'mastit', 'pruj', 'mocov'],
+        atc: ['QJ01'],
+        substances: ['Amoxicillin', 'Penicillin', 'Trimethoprim', 'Sulfadiazin', 'Doxycyclin', 'Ceftiofur', 'Gentamicin'],
+        note: 'Antibiotikum volit přednostně úzkospektré dle citlivosti a zásad uvážlivého používání ATB.',
+      },
+      {
+        id: 'derm',
+        label: 'Kůže, uši, oči / antiseptika',
+        keywords: ['kuz', 'kozn', 'sved', 'alerg', 'uch', 'otit', 'oko', 'oci', 'sampon', 'plisen', 'kvasin'],
+        atc: ['QD08', 'QD01', 'QD07', 'QD11', 'QS01', 'QS02'],
+        substances: ['Chlorhexidin', 'Miconazol', 'Oclacitinib', 'Prednisolon'],
+        note: 'Lokální dermatologická / otologická léčba dle cytologie.',
+      },
+      {
+        id: 'parasites',
+        label: 'Paraziti (odčervení / ektoparaziti)',
+        keywords: ['parazit', 'odcerv', 'cerv', 'tasemn', 'skrkav', 'blech', 'klist', 'svrab', 'demod'],
+        atc: ['QP52', 'QP53', 'QP54'],
+        substances: ['Praziquantel', 'Fenbendazol', 'Fluralaner', 'Ivermectin', 'Selamectin'],
+        note: 'Volba antiparazitika podle cílového spektra a druhu zvířete.',
+      },
+    ];
+
+    const matchedThemes = themes.filter((th) => th.keywords.some((kw) => norm.includes(kw)));
+    const atcTargets = new Set<string>();
+    const subTargets = new Set<string>();
+    for (const th of matchedThemes) {
+      th.atc.forEach((a) => atcTargets.add(a));
+      th.substances.forEach((x) => subTargets.add(x));
+    }
+
+    const warnings: string[] = [];
+    if (matchedThemes.some((t) => t.id === 'colic') && matchedThemes.some((t) => t.id === 'inflammation')) {
+      warnings.push(
+        'Souběh zánětu a koliky: NEKOMBINUJTE dvě různá NSAID (např. flunixin + meloxikam/fenylbutazon) ani NSAID s kortikosteroidy — hrozí poškození GIT sliznice a ledvin.'
+      );
+    }
+    if (detectedSpecies === 'koně') {
+      warnings.push('Koně: ověřte v průkazu koně režim potravinového zvířete (ochranné lhůty v SPC) a vyhněte se IM podání flunixinu/fenylbutazonu.');
+    } else if (detectedSpecies === 'králíci') {
+      warnings.push('Králíci: STRIKTNÍ ZÁKAZ fipronilu a perorálních penicilinů/amoxicilinu.');
+    } else if (detectedSpecies === 'kočky') {
+      warnings.push('Kočky: přísně hlídat dávkování NSAID a enrofloxacinu; permethrin je pro kočky silně toxický.');
+    }
+
+    const where: string[] = ["(cancelled_info IS NULL OR cancelled_info = '')"];
+    const params: Array<string | number | null> = [];
+    if (detectedSpecies) {
+      where.push('target_species_json LIKE ?');
+      params.push(`%"${detectedSpecies}"%`);
+    }
+    const orParts: string[] = [];
+    for (const a of atcTargets) {
+      orParts.push('atc_json LIKE ?');
+      params.push(`%"${a}%`);
+    }
+    for (const sub of subTargets) {
+      orParts.push('LOWER(substances_json) LIKE ?');
+      params.push(`%${sub.toLowerCase()}%`);
+    }
+    if (orParts.length > 0) where.push(`(${orParts.join(' OR ')})`);
+
+    const rows = ctx.db
+      .prepare(`SELECT * FROM uskvbl_preparations WHERE ${where.join(' AND ')} ORDER BY name LIMIT 40`)
+      .all(...params) as Array<Record<string, unknown>>;
+
+    const recommendedPreparations = rows
+      .map((r) => {
+        const subs: string[] = JSON.parse(String(r.substances_json || '[]'));
+        const atcs: string[] = JSON.parse(String(r.atc_json || '[]'));
+        const species: string[] = JSON.parse(String(r.target_species_json || '[]'));
+        let score = 0;
+        for (const sn of subTargets) {
+          if (subs.some((x) => x.toLowerCase().includes(sn.toLowerCase()))) score += 3;
+        }
+        for (const ap of atcTargets) {
+          if (atcs.some((a) => a.toUpperCase().startsWith(ap))) score += 2;
+        }
+        return {
+          score,
+          preparationId: String(r.preparation_id),
+          name: String(r.name),
+          registrationNumber: r.registration_number ? String(r.registration_number) : undefined,
+          holderName: r.holder_name ? String(r.holder_name) : undefined,
+          targetSpecies: species,
+          substances: subs,
+          atc: atcs,
+        };
+      })
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'cs'))
+      .slice(0, 12);
+
+    const summary = [
+      detectedSpecies ? `Rozpoznaný druh: ${detectedSpecies}.` : '',
+      ...(matchedThemes.length > 0
+        ? matchedThemes.map((t) => `${t.label}: ${t.note}`)
+        : ['Zobrazuji nejrelevantnější přípravky ÚSKVBL. Zkuste upřesnit druh zvířete a příznaky.']),
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    return sendJson(ctx.res, 200, {
+      question,
+      detectedSpecies: detectedSpecies || null,
+      detectedThemes: matchedThemes.map((t) => t.label),
+      summary,
+      warnings,
+      recommendedPreparations,
+      disclaimer:
+        'Orientační podklad vyhledaný nad databází ÚSKVBL. Konečnou volbu léčiva, dávkování a ochranné lhůty vždy posuzuje veterinární lékař dle aktuálního SPC.',
+    });
   });
 
   router.add('GET', '/api/v1/uskvbl/preparations/:preparationId/spc', async (ctx) => {

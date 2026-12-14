@@ -70,6 +70,7 @@ import {
   type VetTheme,
 } from '@vet360/ui';
 import { CatalogWorkspace } from './CatalogWorkspace.js';
+import { ListsWorkspace } from './ListsWorkspace.js';
 import { ClientCsvImportDrawer } from './ClientCsvImportDrawer.js';
 import { ClientFormDrawer } from './ClientFormDrawer.js';
 import { ClientProfilePage } from './ClientProfilePage.js';
@@ -288,7 +289,8 @@ export const App: React.FC = () => {
     ...(modules.M11
       ? [{ id: 'm11', label: 'AI asistent', icon: <Sparkles size={19} strokeWidth={1.6} /> }]
       : []),
-    { id: 'catalog', label: 'Ceník & ÚSKVBL', icon: <BookOpen size={19} strokeWidth={1.6} /> },
+    { id: 'catalog', label: 'Ceníky', icon: <Receipt size={19} strokeWidth={1.6} /> },
+    { id: 'lists', label: 'Seznamy', icon: <BookOpen size={19} strokeWidth={1.6} /> },
     {
       id: 'settings',
       label: 'Nastavení',
@@ -1165,6 +1167,8 @@ export const App: React.FC = () => {
           onRefreshCore={loadData}
         />
       )}
+
+      {tab === 'lists' && <ListsWorkspace api={api} />}
 
       {tab === 'settings' && (
         <SettingsPage

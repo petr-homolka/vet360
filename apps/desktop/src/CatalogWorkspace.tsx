@@ -953,10 +953,6 @@ export const CatalogWorkspace: React.FC<{
           { id: 'medications', label: 'Léčiva', count: sectionCounts.medications },
           { id: 'materials', label: 'Materiál', count: sectionCounts.materials },
           { id: 'other', label: 'Ostatní', count: sectionCounts.other },
-          { id: 'uskvbl', label: 'Seznam léčiv', count: uskvblTotal || 2269 },
-          { id: 'uskvbl_substances', label: 'Seznam látek', count: dirSubstances.length || undefined },
-          { id: 'uskvbl_indications', label: 'Seznam indikací', count: dirIndications.length || undefined },
-          { id: 'uskvbl_species', label: 'Seznam zvířat', count: dirSpecies.length || undefined },
         ]}
       />
 

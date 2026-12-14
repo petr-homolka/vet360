@@ -577,3 +577,124 @@ export function getSubstanceMonograph(substanceName: string): SubstanceClinicalM
   }
   return null;
 }
+
+export interface ClinicalContraindicationItem {
+  id: string;
+  title: string;
+  severity: 'critical' | 'warning';
+  species: string[];
+  substances: string[];
+  description: string;
+  alternativeHint: string;
+}
+
+export const CLINICAL_CONTRAINDICATIONS: ClinicalContraindicationItem[] = [
+  {
+    id: 'ci_rabbit_fipronil',
+    title: 'Fipronil u králíků (fatální neurotoxicita)',
+    severity: 'critical',
+    species: ['králíci'],
+    substances: ['Fipronilum'],
+    description: 'Fipronil je u králíků absolutně kontraindikován — i nízká kožní dávka může vyvolat těžkou anorexii, křeče a úhyn.',
+    alternativeHint: 'Zvážit selamektin nebo jiný přípravek výslovně registrovaný pro králíky.',
+  },
+  {
+    id: 'ci_rabbit_penicillins',
+    title: 'Perorální peniciliny a amoxicilin u králíků a hlodavců',
+    severity: 'critical',
+    species: ['králíci'],
+    substances: ['Amoxicillinum', 'Acidum clavulanicum'],
+    description: 'Ničí fyziologickou grampozitivní střevní mikroflóru drobných býložravců a vyvolávají fatální klostridiovou enterotoxémii.',
+    alternativeHint: 'Volit bezpečná ATB dle citlivosti (např. trimethoprim-sulfonamid, enrofloxacin dle indikace).',
+  },
+  {
+    id: 'ci_cat_permethrin',
+    title: 'Permethrin u koček (akutní intoxikace)',
+    severity: 'critical',
+    species: ['kočky'],
+    substances: ['Permethrinum'],
+    description: 'Kočky postrádají glukuronyltransferázu pro odbourávání pyretroidů; psí spot-on s permethrinem způsobuje u koček třes, křeče a smrt.',
+    alternativeHint: 'Používat výhradně antiparazitika registrovaná pro kočky.',
+  },
+  {
+    id: 'ci_cat_enrofloxacin',
+    title: 'Předávkování enrofloxacinu u koček (retinotoxicita)',
+    severity: 'critical',
+    species: ['kočky'],
+    substances: ['Enrofloxacinum'],
+    description: 'Překročení dávky 5 mg/kg/den může u koček způsobit akutní degeneraci sítnice a trvalou slepotu.',
+    alternativeHint: 'Přísně dodržovat dávku ≤ 5 mg/kg/den nebo zvážit jiný fluorochinolon (marbofloxacin) dle antibiogramu.',
+  },
+  {
+    id: 'ci_nsaid_combo',
+    title: 'Souběžné podání dvou NSAID nebo NSAID + kortikosteroidů',
+    severity: 'critical',
+    species: ['psi', 'kočky', 'koně', 'skot', 'prasata'],
+    substances: ['Meloxicamum', 'Flunixinum', 'Carprofenum', 'Dexamethasonum'],
+    description: 'Kombinace dvou NSAID nebo NSAID s glukokortikoidy dramaticky zvyšuje riziko perforace žaludku/střev a akutního selhání ledvin.',
+    alternativeHint: 'Vždy volit jedno NSAID a při přechodu dodržet vymývací periodu (washout).',
+  },
+  {
+    id: 'ci_dog_mdr1_ivermectin',
+    title: 'Ivermektin u psů s mutací genu MDR1',
+    severity: 'critical',
+    species: ['psi'],
+    substances: ['Ivermectinum'],
+    description: 'U kolií, šeltií, australských ovčáků a příbuzných plemen prochází ivermektin hematoencefalickou bariérou a vyvolává těžkou neurotoxicitu.',
+    alternativeHint: 'Ověřit MDR1 status nebo použít bezpečné registrované antiparazitikum.',
+  },
+  {
+    id: 'ci_horse_im_flunixin',
+    title: 'Intramuskulární aplikace flunixinu / fenylbutazonu u koní',
+    severity: 'warning',
+    species: ['koně'],
+    substances: ['Flunixinum'],
+    description: 'IM podání flunixinu u koní je spojeno s rizikem těžké klostridiové myozitidy; intraarteriální podání může vyvolat šok a křeče.',
+    alternativeHint: 'Podávat pomalu intravenózně nebo perorálně dle SPC.',
+  },
+  {
+    id: 'ci_cattle_xylazine',
+    title: 'Vysoká citlivost skotu na xylazin',
+    severity: 'warning',
+    species: ['skot'],
+    substances: ['Xylazinum'],
+    description: 'Skot je přibližně 10× citlivější na xylazin než koně — koňská dávka je pro skot život ohrožující. Riziko tympanie a aspirace v leže.',
+    alternativeHint: 'Používat přesné dávkování pro skot dle SPC a zajistit sternální polohu.',
+  },
+  {
+    id: 'ci_cat_doxycycline_esophagus',
+    title: 'Podání tablet doxycyklinu kočkám nasucho',
+    severity: 'warning',
+    species: ['kočky'],
+    substances: ['Doxycyclinum'],
+    description: 'Tablety doxycyklinu mohou u koček uvíznout v jícnu a způsobit poleptání sliznice a strikturu jícnu.',
+    alternativeHint: 'Vždy podat s krmivem nebo ihned zapít 5 ml vody.',
+  },
+  {
+    id: 'ci_puppy_fluoroquinolones',
+    title: 'Fluorochinolony u rostoucích štěňat velkých plemen',
+    severity: 'warning',
+    species: ['psi'],
+    substances: ['Enrofloxacinum', 'Marbofloxacinum'],
+    description: 'Mohou poškodit vyvíjející se kloubní chrupavku u rychle rostoucích mladých psů (do 12–18 měsíců u obřích plemen).',
+    alternativeHint: 'Zvolit bezpečnou alternativu dle citlivosti (např. beta-laktamy).',
+  },
+  {
+    id: 'ci_nsaid_renal_dehydration',
+    title: 'NSAID při dehydrataci, hypotenzi nebo renální insuficienci',
+    severity: 'warning',
+    species: ['psi', 'kočky', 'koně', 'skot'],
+    substances: ['Meloxicamum', 'Carprofenum', 'Flunixinum'],
+    description: 'Blokáda renálních prostaglandinů při hypovolémii může vést k akutnímu poškození ledvin.',
+    alternativeHint: 'Nejprve pacienta rehydratovat a zkontrolovat renální parametry.',
+  },
+  {
+    id: 'ci_food_animals_withdrawal',
+    title: 'Ochranné lhůty u potravinových zvířat a koní',
+    severity: 'warning',
+    species: ['skot', 'prasata', 'ovce', 'kozy', 'kur domácí', 'koně'],
+    substances: ['Meloxicamum', 'Amoxicillinum', 'Ivermectinum', 'Ceftiofurum'],
+    description: 'U zvířat určených k produkci potravin musí být vždy dodrženy a zapsány ochranné lhůty pro maso, mléko a vejce dle aktuálního SPC.',
+    alternativeHint: 'Ověřit sekci 3.12 / 4.11 SPC konkrétního přípravku a zapsat do lékové knihy.',
+  },
+];

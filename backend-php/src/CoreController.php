@@ -1073,29 +1073,37 @@ final class CoreController
             $pdo = $ctx['pdo'];
             Auth::requireStaff($pdo);
             $q = trim((string)($ctx['query']['q'] ?? ''));
+            $speciesFilter = trim((string)($ctx['query']['species'] ?? ''));
             $limit = min(100, max(1, (int)($ctx['query']['limit'] ?? 50)));
             $offset = max(0, (int)($ctx['query']['offset'] ?? 0));
-            if ($q === '') {
-                $total = (int)$pdo->query('SELECT COUNT(*) FROM uskvbl_preparations')->fetchColumn();
-                $stmt = $pdo->prepare("SELECT * FROM uskvbl_preparations ORDER BY name LIMIT {$limit} OFFSET {$offset}");
-                $stmt->execute();
-            } else {
-                $like = '%' . $q . '%';
-                $prefix = $q . '%';
-                $cntStmt = $pdo->prepare(
-                    'SELECT COUNT(*) FROM uskvbl_preparations
-                     WHERE name LIKE ? OR registration_number LIKE ? OR substances_json LIKE ? OR holder_name LIKE ? OR target_species_json LIKE ?'
-                );
-                $cntStmt->execute([$like, $like, $like, $like, $like]);
-                $total = (int)$cntStmt->fetchColumn();
 
+            $where = [];
+            $params = [];
+            if ($q !== '') {
+                $like = '%' . $q . '%';
+                $where[] = '(name LIKE ? OR registration_number LIKE ? OR substances_json LIKE ? OR holder_name LIKE ? OR target_species_json LIKE ?)';
+                array_push($params, $like, $like, $like, $like, $like);
+            }
+            if ($speciesFilter !== '') {
+                $where[] = 'target_species_json LIKE ?';
+                $params[] = '%"' . $speciesFilter . '"%';
+            }
+            $whereSql = count($where) > 0 ? ('WHERE ' . implode(' AND ', $where)) : '';
+
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM uskvbl_preparations {$whereSql}");
+            $cntStmt->execute($params);
+            $total = (int)$cntStmt->fetchColumn();
+
+            if ($q !== '') {
                 $stmt = $pdo->prepare(
-                    "SELECT * FROM uskvbl_preparations
-                     WHERE name LIKE ? OR registration_number LIKE ? OR substances_json LIKE ? OR holder_name LIKE ? OR target_species_json LIKE ?
-                     ORDER BY (name LIKE ?) DESC, name
-                     LIMIT {$limit} OFFSET {$offset}"
+                    "SELECT * FROM uskvbl_preparations {$whereSql} ORDER BY (name LIKE ?) DESC, name LIMIT {$limit} OFFSET {$offset}"
                 );
-                $stmt->execute([$like, $like, $like, $like, $like, $prefix]);
+                $stmt->execute([...$params, $q . '%']);
+            } else {
+                $stmt = $pdo->prepare(
+                    "SELECT * FROM uskvbl_preparations {$whereSql} ORDER BY name LIMIT {$limit} OFFSET {$offset}"
+                );
+                $stmt->execute($params);
             }
             $pkgStmt = $pdo->prepare('SELECT * FROM uskvbl_packages WHERE preparation_id = ?');
             $preparations = [];
@@ -1355,6 +1363,215 @@ final class CoreController
                 $items[] = ['species' => (string)$species, 'count' => (int)$cnt];
             }
             Router::json(200, ['kind' => 'species', 'total' => count($items), 'items' => $items]);
+        });
+
+        $router->add('POST', '/api/v1/uskvbl/ai-consult', static function (array $ctx): void {
+            $pdo = $ctx['pdo'];
+            Auth::requireStaff($pdo);
+            $b = $ctx['body'];
+            $question = trim((string)($b['question'] ?? ''));
+            if ($question === '') {
+                Router::error(400, 'Zadejte klinický dotaz.');
+                return;
+            }
+            $norm = self::normalizeSearchText($question);
+
+            // 1. Detect species from natural Czech text
+            $speciesRules = [
+                'koně' => ['kun', 'kone', 'koni', 'klisn', 'hrib', 'hrebc', 'valach', 'kopyt'],
+                'psi' => ['pes', 'psa', 'psovi', 'psi', 'psu', 'sten', 'fen'],
+                'kočky' => ['kock', 'kocour', 'kote', 'kotat'],
+                'skot' => ['skot', 'krav', 'telat', 'tele', 'byk', 'jalovic', 'dojnic'],
+                'prasata' => ['pras', 'selat', 'sele', 'svin', 'kanec'],
+                'králíci' => ['kralik', 'kralic'],
+                'ovce' => ['ovc', 'beran', 'jehn'],
+                'kozy' => ['koz', 'kuzl'],
+                'kur domácí' => ['slep', 'kur', 'drubez', 'brojler'],
+            ];
+            $detectedSpecies = trim((string)($b['species'] ?? ''));
+            if ($detectedSpecies === '') {
+                foreach ($speciesRules as $sp => $keywords) {
+                    foreach ($keywords as $kw) {
+                        if (str_contains($norm, $kw)) {
+                            $detectedSpecies = $sp;
+                            break 2;
+                        }
+                    }
+                }
+            }
+
+            // 2. Detect clinical themes & map to ATCvet / substance needles
+            $themes = [
+                [
+                    'id' => 'colic',
+                    'label' => 'Kolika / spazmus GIT',
+                    'keywords' => ['kolik', 'krec', 'spazm', 'bolest brich', 'nadym'],
+                    'atc' => ['QA03', 'QN02', 'QM01A'],
+                    'substances' => ['Butylscopolamin', 'Metamizol', 'Flunixin', 'Meloxicam'],
+                    'note' => 'U kolikových stavů se zvažují spasmolytika (např. butylskopolamin + metamizol) a viscerální analgetika (flunixin / meloxikam). Vždy nejprve vyloučit chirurgickou příčinu a posoudit hydrataci.',
+                ],
+                [
+                    'id' => 'inflammation',
+                    'label' => 'Zánět / bolest / pohybový aparát',
+                    'keywords' => ['zanic', 'zanet', 'kopyt', 'kulh', 'bolest', 'otok', 'artrit', 'kloub', 'sval', 'slach', 'horeck', 'teplot'],
+                    'atc' => ['QM01A', 'QM01', 'QH02'],
+                    'substances' => ['Flunixin', 'Meloxicam', 'Phenylbutazon', 'Carprofen', 'Ketoprofen', 'Firocoxib'],
+                    'note' => 'Pro tlumení zánětu a bolesti se volí NSAID registrované pro daný druh (např. flunixin, meloxikam, ketoprofen, firokoxib).',
+                ],
+                [
+                    'id' => 'infection',
+                    'label' => 'Bakteriální infekce / antibiotická terapie',
+                    'keywords' => ['hnis', 'infekc', 'bakter', 'absces', 'rana', 'kasel', 'zapar', 'mastit', 'pruj', 'mocov'],
+                    'atc' => ['QJ01'],
+                    'substances' => ['Amoxicillin', 'Penicillin', 'Trimethoprim', 'Sulfadiazin', 'Doxycyclin', 'Ceftiofur', 'Gentamicin'],
+                    'note' => 'Antibiotikum volit přednostně úzkospektré dle citlivosti a zásad uvážlivého používání ATB (kategorie D/C před B).',
+                ],
+                [
+                    'id' => 'derm',
+                    'label' => 'Kůže, uši, oči / antiseptika',
+                    'keywords' => ['kuz', 'kozn', 'sved', 'alerg', 'uch', 'otit', 'oko', 'oci', 'sampon', 'plisen', 'kvasin'],
+                    'atc' => ['QD08', 'QD01', 'QD07', 'QD11', 'QS01', 'QS02'],
+                    'substances' => ['Chlorhexidin', 'Miconazol', 'Oclacitinib', 'Prednisolon'],
+                    'note' => 'Lokální dermatologická / otologická léčba dle cytologie (bakterie vs. Malassezia).',
+                ],
+                [
+                    'id' => 'parasites',
+                    'label' => 'Paraziti (odčervení / ektoparaziti)',
+                    'keywords' => ['parazit', 'odcerv', 'cerv', 'tasemn', 'skrkav', 'blech', 'klist', 'svrab', 'demod'],
+                    'atc' => ['QP52', 'QP53', 'QP54'],
+                    'substances' => ['Praziquantel', 'Fenbendazol', 'Fluralaner', 'Ivermectin', 'Selamectin'],
+                    'note' => 'Volba antiparazitika podle cílového spektra a druhu zvířete.',
+                ],
+                [
+                    'id' => 'sedation',
+                    'label' => 'Sedace / anestezie',
+                    'keywords' => ['sedac', 'uklidn', 'anestez', 'uspan', 'narkoz'],
+                    'atc' => ['QN05', 'QN01'],
+                    'substances' => ['Xylazin', 'Detomidin', 'Medetomidin', 'Ketamin', 'Butorphanol'],
+                    'note' => 'Sedaci titrovat podle hmotnosti, druhu a hemodynamického stavu pacienta.',
+                ],
+                [
+                    'id' => 'metabolic',
+                    'label' => 'Metabolické poruchy (Ca / Mg / ketóza)',
+                    'keywords' => ['tetani', 'hypokalc', 'hypomagn', 'mlecna horeck', 'ketoz', 'vapnik', 'horcik'],
+                    'atc' => ['QA12', 'QB05'],
+                    'substances' => ['Calcii gluconas', 'Magnesii chloridum'],
+                    'note' => 'Pomalá i.v. aplikace za kontroly srdeční akce.',
+                ],
+            ];
+
+            $matchedThemes = [];
+            $atcTargets = [];
+            $subTargets = [];
+            foreach ($themes as $th) {
+                foreach ($th['keywords'] as $kw) {
+                    if (str_contains($norm, $kw)) {
+                        $matchedThemes[] = $th;
+                        foreach ($th['atc'] as $a) $atcTargets[$a] = true;
+                        foreach ($th['substances'] as $s) $subTargets[$s] = true;
+                        break;
+                    }
+                }
+            }
+
+            // 3. Build clinical warnings (interactions & species contraindications)
+            $warnings = [];
+            $hasColic = count(array_filter($matchedThemes, static fn(array $t): bool => $t['id'] === 'colic')) > 0;
+            $hasInflam = count(array_filter($matchedThemes, static fn(array $t): bool => $t['id'] === 'inflammation')) > 0;
+            if ($hasColic && $hasInflam) {
+                $warnings[] = 'Souběh zánětu a koliky: NEKOMBINUJTE dvě různá NSAID (např. flunixin + meloxikam/fenylbutazon) ani NSAID s kortikosteroidy — hrozí těžké poškození GIT sliznice a ledvin. Zvolte jedno vhodné NSAID (např. flunixin nebo meloxikam) a případně kombinujte se spasmolytikem (butylskopolamin).';
+            }
+            if ($detectedSpecies === 'koně') {
+                $warnings[] = 'Koně: vždy ověřte v průkazu koně, zda je určen k produkci potravin (ochranné lhůty v SPC), a u flunixinu/fenylbutazonu se vyhněte intramuskulárnímu podání (riziko klostridiové myozitidy).';
+            } elseif ($detectedSpecies === 'králíci') {
+                $warnings[] = 'Králíci: STRIKTNÍ ZÁKAZ fipronilu (fatální toxicita) a perorálních penicilinů/amoxicilinu/linkosamidů (fatální enterotoxémie).';
+            } elseif ($detectedSpecies === 'kočky') {
+                $warnings[] = 'Kočky: přísně hlídat dávkování NSAID a enrofloxacinu (riziko retinotoxicity); permethrin je pro kočky silně toxický.';
+            } elseif ($detectedSpecies === 'skot') {
+                $warnings[] = 'Skot: u všech léčiv striktně evidujte ochranné lhůty pro maso a mléko; skot je až 10× citlivější na xylazin než koně.';
+            }
+
+            // 4. Query real ÚSKVBL preparations matching species + themes
+            $sql = 'SELECT * FROM uskvbl_preparations WHERE (cancelled_info IS NULL OR cancelled_info = "")';
+            $params = [];
+            if ($detectedSpecies !== '') {
+                $sql .= ' AND target_species_json LIKE ?';
+                $params[] = '%"' . $detectedSpecies . '"%';
+            }
+            $orClauses = [];
+            foreach (array_keys($atcTargets) as $atcPrefix) {
+                $orClauses[] = 'atc_json LIKE ?';
+                $params[] = '%"' . $atcPrefix . '%';
+            }
+            foreach (array_keys($subTargets) as $subNeedle) {
+                $orClauses[] = 'substances_json LIKE ?';
+                $params[] = '%' . $subNeedle . '%';
+            }
+            if (count($orClauses) > 0) {
+                $sql .= ' AND (' . implode(' OR ', $orClauses) . ')';
+            }
+            $sql .= ' ORDER BY name LIMIT 40';
+
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $candidates = [];
+            foreach ($stmt->fetchAll() as $r) {
+                $subs = Router::parseJson($r['substances_json'], []);
+                $atcs = Router::parseJson($r['atc_json'], []);
+                $species = Router::parseJson($r['target_species_json'], []);
+                $score = 0;
+                $reasons = [];
+                foreach (array_keys($subTargets) as $sn) {
+                    foreach ($subs as $s) {
+                        if (stripos((string)$s, $sn) !== false) {
+                            $score += 3;
+                            $reasons[$sn] = true;
+                        }
+                    }
+                }
+                foreach (array_keys($atcTargets) as $ap) {
+                    foreach ($atcs as $a) {
+                        if (stripos((string)$a, $ap) === 0) {
+                            $score += 2;
+                        }
+                    }
+                }
+                $candidates[] = [
+                    'score' => $score,
+                    'preparationId' => (string)$r['preparation_id'],
+                    'name' => (string)$r['name'],
+                    'registrationNumber' => $r['registration_number'],
+                    'holderName' => $r['holder_name'],
+                    'targetSpecies' => $species,
+                    'substances' => $subs,
+                    'atc' => $atcs,
+                    'matchedReasons' => array_keys($reasons),
+                ];
+            }
+            usort($candidates, static fn(array $a, array $b): int => $b['score'] <=> $a['score'] ?: strcmp($a['name'], $b['name']));
+            $recommended = array_slice($candidates, 0, 12);
+
+            $summaryParts = [];
+            if ($detectedSpecies !== '') {
+                $summaryParts[] = 'Rozpoznaný druh: ' . $detectedSpecies . '.';
+            }
+            if (count($matchedThemes) > 0) {
+                foreach ($matchedThemes as $t) {
+                    $summaryParts[] = $t['label'] . ': ' . $t['note'];
+                }
+            } else {
+                $summaryParts[] = 'V dotazu nebyl jednoznačně rozpoznán konkrétní klinický syndrom — zobrazuji nejrelevantnější registrované přípravky ÚSKVBL. Zkuste doplnit druh zvířete a hlavní příznak (např. kolika, zánět, infekce, kašel, paraziti).';
+            }
+
+            Router::json(200, [
+                'question' => $question,
+                'detectedSpecies' => $detectedSpecies !== '' ? $detectedSpecies : null,
+                'detectedThemes' => array_map(static fn(array $t): string => $t['label'], $matchedThemes),
+                'summary' => implode(' ', $summaryParts),
+                'warnings' => $warnings,
+                'recommendedPreparations' => $recommended,
+                'disclaimer' => 'Orientační podklad vyhledaný nad databází ÚSKVBL. Konečnou volbu léčiva, dávkování a ochranné lhůty vždy posuzuje veterinární lékař dle aktuálního SPC a klinického stavu pacienta.',
+            ]);
         });
 
         // Calendar (core endpoint backed by M02 table, with strict client_portal scoping)
