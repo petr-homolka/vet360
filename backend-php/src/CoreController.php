@@ -2100,10 +2100,16 @@ final class CoreController
             if ($xml === false || $xml === '') {
                 return null;
             }
+            $xml = preg_replace('/<\/w:tc>/', '  ', $xml) ?? $xml;
+            $xml = preg_replace('/<\/w:tr>/', "\n", $xml) ?? $xml;
             $xml = preg_replace('/<\/w:p>/', "\n", $xml) ?? $xml;
+            $xml = preg_replace('/<w:tab[^>]*\/>/', ' ', $xml) ?? $xml;
             $xml = preg_replace('/<w:br[^>]*\/>/', "\n", $xml) ?? $xml;
             $text = html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
-            $lines = array_values(array_filter(array_map('trim', explode("\n", $text)), static fn(string $l): bool => $l !== ''));
+            $lines = array_values(array_filter(
+                array_map(static fn(string $l): string => trim(preg_replace('/[ \t]{2,}/', ' ', $l) ?? $l), explode("\n", $text)),
+                static fn(string $l): bool => $l !== ''
+            ));
             $fullText = implode("\n", $lines);
             if ($fullText === '') {
                 return null;
@@ -2112,11 +2118,13 @@ final class CoreController
             $curTitle = 'Souhrn údajů o přípravku (SPC)';
             $curBody = [];
             foreach ($lines as $line) {
-                if (preg_match('/^([1-9](?:\.[0-9]+)?)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ].{2,90})$/u', $line)) {
+                if (preg_match('/^([1-9](?:\.[0-9]{1,2})?)\.?[ \t]*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ].{2,110})$/u', $line, $m)) {
                     if (count($curBody) > 0) {
                         $sections[] = ['key' => 's_' . count($sections), 'title' => $curTitle, 'content' => implode("\n", $curBody)];
                     }
-                    $curTitle = $line;
+                    $num = $m[1];
+                    $headingText = trim($m[2]);
+                    $curTitle = (str_contains($num, '.') ? $num : $num . '.') . ' ' . $headingText;
                     $curBody = [];
                 } else {
                     $curBody[] = $line;
@@ -2125,7 +2133,7 @@ final class CoreController
             if (count($curBody) > 0) {
                 $sections[] = ['key' => 's_' . count($sections), 'title' => $curTitle, 'content' => implode("\n", $curBody)];
             }
-            return ['sections' => array_slice($sections, 0, 30), 'fullText' => mb_substr($fullText, 0, 60000, 'UTF-8')];
+            return ['sections' => array_slice($sections, 0, 50), 'fullText' => mb_substr($fullText, 0, 60000, 'UTF-8')];
         } finally {
             @unlink($tmp);
         }

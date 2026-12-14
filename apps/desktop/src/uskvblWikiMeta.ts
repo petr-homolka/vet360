@@ -87,26 +87,221 @@ export const SEMANTIC_SPC_CATEGORIES: Record<SemanticSpcCategory, SemanticSpcCat
 
 export function classifySpcSection(sec: UskvblSpcSection): SemanticSpcCategory {
   const t = `${sec.key ?? ''} ${sec.title ?? ''}`.toLowerCase();
-  if (t.includes('4.3') || t.includes('kontraindik')) return 'contraindications';
-  if (t.includes('4.11') || t.includes('ochranné lhůt') || t.includes('ochranná lhůt')) return 'withdrawal';
-  if (t.includes('4.9') || t.includes('dávkov') || t.includes('způsob pod')) return 'dosing';
-  if (t.includes('4.2') || t.includes('indikac')) return 'indications';
-  if (t.includes('4.6') || t.includes('nežádouc')) return 'adverse';
+  if (t.includes('3.3') || t.includes('4.3') || t.includes('kontraindik')) return 'contraindications';
+  if (t.includes('3.12') || t.includes('4.11') || t.includes('ochranné lhůt') || t.includes('ochranná lhůt')) return 'withdrawal';
+  if (t.includes('3.9') || t.includes('4.9') || t.includes('dávkov') || t.includes('cesta podání') || t.includes('způsob pod')) return 'dosing';
+  if (t.includes('3.2') || t.includes('4.2') || t.includes('indikac')) return 'indications';
+  if (t.includes('3.6') || t.includes('4.6') || t.includes('nežádouc')) return 'adverse';
   if (
+    t.includes('3.4') ||
+    t.includes('3.5') ||
+    t.includes('3.7') ||
+    t.includes('3.8') ||
     t.includes('4.7') ||
     t.includes('4.8') ||
     t.includes('březost') ||
     t.includes('laktac') ||
     t.includes('interakc') ||
-    t.includes('zvláštní opatření')
+    t.includes('zvláštní opatření') ||
+    t.includes('zvláštní upozornění')
   ) {
     return 'interactions';
   }
   if (t.includes('2.') || t.includes('složen') || t.includes('léčivá látk')) return 'composition';
-  if (t.includes('6.') || t.includes('uchováv') || t.includes('doba použitelnost') || t.includes('exspirac')) {
+  if (t.includes('5.') || t.includes('6.') || t.includes('uchováv') || t.includes('doba použitelnost') || t.includes('exspirac')) {
     return 'storage';
   }
   return 'other';
+}
+
+export interface FormattedSpcParagraph {
+  kind: 'subheading' | 'bullet' | 'paragraph';
+  text: string;
+}
+
+export interface ParsedSpcBlock {
+  id: string;
+  level: 1 | 2; // 1 = hlavní kapitola (1., 2., 3.), 2 = podkapitola (3.1, 3.2, 4.2...)
+  number?: string;
+  title: string;
+  category: SemanticSpcCategory;
+  paragraphs: FormattedSpcParagraph[];
+}
+
+function cleanGluedUnits(line: string): string {
+  // Fix glued table cells like "Calcii gluconas monohydricus240 mg" -> "Calcii gluconas monohydricus — 240 mg"
+  return line
+    .replace(/([a-záčďéěíňóřšťúůýž])(\d+(?:[.,]\d+)?\s*(?:mg|g|ml|mcg|µg|IU|MJ|mmol|%))/gi, '$1 — $2')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function parseLinesIntoParagraphs(lines: string[]): FormattedSpcParagraph[] {
+  const out: FormattedSpcParagraph[] = [];
+  for (const raw of lines) {
+    const line = cleanGluedUnits(raw);
+    if (!line || line === 'PŘÍLOHA I' || line === 'SOUHRN ÚDAJŮ O PŘÍPRAVKU') continue;
+    if (/^[-•–*]\s+/.test(line)) {
+      out.push({ kind: 'bullet', text: line.replace(/^[-•–*]\s+/, '').trim() });
+    } else if (
+      (line.endsWith(':') && line.length <= 90) ||
+      /^(Léčivé látky|Pomocné látky|Každý ml obsahuje|Každá tableta obsahuje|Zvláštní opatření)/i.test(line)
+    ) {
+      out.push({ kind: 'subheading', text: line });
+    } else {
+      out.push({ kind: 'paragraph', text: line });
+    }
+  }
+  return out;
+}
+
+/**
+ * Parses raw SPC fullText (or sections) into clean hierarchical chapters (H2),
+ * subchapters (H3), subheadings (H4), bullets and paragraphs, supporting both
+ * EU QRD v9 (3.1–3.12) and v8 (4.1–4.11) even when DOCX headings have no space after the number.
+ */
+export function parseSemanticSpcBlocks(
+  sections: UskvblSpcSection[],
+  fullText?: string
+): { blocks: ParsedSpcBlock[]; indicationsSummary?: string } {
+  const sourceText =
+    fullText && fullText.trim().length > 0
+      ? fullText
+      : sections.map((s) => `${s.title}\n${s.content}`).join('\n');
+
+  const lines = sourceText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  const blocks: ParsedSpcBlock[] = [];
+  let current: { level: 1 | 2; number?: string; title: string; rawLines: string[] } | null = null;
+
+  const headingRegex = /^([1-9](?:\.[0-9]{1,2})?)\.?[ \t]*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ].{2,120})$/;
+
+  for (const line of lines) {
+    const m = line.match(headingRegex);
+    if (m) {
+      if (current) {
+        const paragraphs = parseLinesIntoParagraphs(current.rawLines);
+        if (paragraphs.length > 0 || current.level === 1) {
+          blocks.push({
+            id: `spc_b_${blocks.length}`,
+            level: current.level,
+            number: current.number,
+            title: current.title,
+            category: classifySpcSection({
+              key: current.number ?? '',
+              title: `${current.number ?? ''} ${current.title}`,
+              content: '',
+            }),
+            paragraphs,
+          });
+        }
+      }
+      const num = m[1];
+      const titleText = m[2].trim();
+      const isSub = num.includes('.');
+      current = {
+        level: isSub ? 2 : 1,
+        number: isSub ? num : `${num}.`,
+        title: titleText,
+        rawLines: [],
+      };
+    } else if (current) {
+      current.rawLines.push(line);
+    }
+  }
+
+  if (current) {
+    const paragraphs = parseLinesIntoParagraphs(current.rawLines);
+    if (paragraphs.length > 0 || current.level === 1) {
+      blocks.push({
+        id: `spc_b_${blocks.length}`,
+        level: current.level,
+        number: current.number,
+        title: current.title,
+        category: classifySpcSection({
+          key: current.number ?? '',
+          title: `${current.number ?? ''} ${current.title}`,
+          content: '',
+        }),
+        paragraphs,
+      });
+    }
+  }
+
+  // Fallback if no numbered headings were detected at all
+  if (blocks.length === 0 && sections.length > 0) {
+    sections.forEach((sec, idx) => {
+      blocks.push({
+        id: `spc_fb_${idx}`,
+        level: 2,
+        title: sec.title,
+        category: classifySpcSection(sec),
+        paragraphs: parseLinesIntoParagraphs(sec.content.split(/\r?\n/)),
+      });
+    });
+  }
+
+  const indBlock = blocks.find((b) => b.category === 'indications' && b.paragraphs.length > 0);
+  const indicationsSummary = indBlock
+    ? indBlock.paragraphs
+        .map((p) => p.text)
+        .join(' ')
+        .slice(0, 420)
+    : undefined;
+
+  return { blocks, indicationsSummary };
+}
+
+export interface TextToken {
+  text: string;
+  substanceLink?: string;
+}
+
+/**
+ * Splits a text string into plain segments and clickable inline links for any
+ * active substance mentioned in the text (e.g. "Calcii gluconas monohydricus").
+ */
+export function tokenizeTextWithSubstances(text: string, substances: string[]): TextToken[] {
+  const validSubs = substances
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 4)
+    .sort((a, b) => b.length - a.length);
+  if (validSubs.length === 0) return [{ text }];
+
+  // Match full substance names AND their primary Latin/Czech stem (first word >= 5 chars)
+  const candidates: Array<{ pattern: string; target: string }> = [];
+  const seen = new Set<string>();
+  for (const sub of validSubs) {
+    const lower = sub.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      candidates.push({ pattern: sub, target: sub });
+    }
+    const firstWord = sub.split(/\s+/)[0];
+    if (firstWord && firstWord.length >= 6 && !seen.has(firstWord.toLowerCase())) {
+      seen.add(firstWord.toLowerCase());
+      candidates.push({ pattern: firstWord, target: sub });
+    }
+  }
+  candidates.sort((a, b) => b.pattern.length - a.pattern.length);
+
+  const escaped = candidates.map((c) => c.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp(`(${escaped.join('|')})`, 'gi');
+  const parts = text.split(re);
+  const tokens: TextToken[] = [];
+  for (const part of parts) {
+    if (!part) continue;
+    const match = candidates.find((c) => c.pattern.toLowerCase() === part.toLowerCase());
+    if (match) {
+      tokens.push({ text: part, substanceLink: match.target });
+    } else {
+      tokens.push({ text: part });
+    }
+  }
+  return tokens;
 }
 
 const ATCVET_PREFIXES: Array<[string, string]> = [
