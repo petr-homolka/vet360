@@ -11,6 +11,7 @@ import {
   computeWeightedAvgPurchasePrice,
   findSpeciesByCode,
   getSpeciesByCategory,
+  resolveActiveVatRate,
   resolvePriceAtDate,
   type CatalogPriceHistoryEntry,
 } from './index.js';
@@ -191,5 +192,21 @@ describe('shared-domain core helpers', () => {
     // (10*20 + 20*25) / 30 = 700 / 30 = 23.33
     expect(computeWeightedAvgPurchasePrice(history, '2026-12-01')).toBe(23.33);
     expect(computeWeightedAvgPurchasePrice(history, '2026-03-01')).toBe(20);
+  });
+
+  it('activates scheduled VAT rate on validFrom date and deactivates previous rate automatically', () => {
+    const schedule = [
+      { id: 'v1', rate: 21, validFrom: '2024-01-01', label: 'Základní 2024' },
+      { id: 'v2', rate: 22, validFrom: '2027-01-01', label: 'Nová sazba 2027' },
+    ];
+    const before = resolveActiveVatRate(schedule, 21, '2026-12-14');
+    expect(before.activeRate).toBe(21);
+    expect(before.entries[0].status).toBe('active');
+    expect(before.entries[1].status).toBe('scheduled');
+
+    const after = resolveActiveVatRate(schedule, 21, '2027-01-01');
+    expect(after.activeRate).toBe(22);
+    expect(after.entries[0].status).toBe('inactive');
+    expect(after.entries[1].status).toBe('active');
   });
 });

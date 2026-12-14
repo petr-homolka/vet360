@@ -9,6 +9,7 @@ import {
   FileText,
   Kanban,
   Mail,
+  Pencil,
   Plus,
   ShieldAlert,
   ShieldCheck,
@@ -20,6 +21,7 @@ import {
 import {
   applyCzechTypography,
   DEFAULT_PRACTICE_SETTINGS,
+  resolveActiveVatRate,
   type AuditLog,
   type Location,
   type ModuleId,
@@ -210,9 +212,15 @@ export const SettingsPage: React.FC<{
   const [newUserPassword, setNewUserPassword] = useState('');
 
   const [locDrawerOpen, setLocDrawerOpen] = useState(false);
+  const [editingLocId, setEditingLocId] = useState<string | null>(null);
   const [newLocName, setNewLocName] = useState('');
   const [newLocType, setNewLocType] = useState<'clinic' | 'mobile_van' | 'home_base'>('mobile_van');
   const [newLocAddress, setNewLocAddress] = useState('');
+
+  // Time-versioned VAT rate schedule builder
+  const [newVatRate, setNewVatRate] = useState('21');
+  const [newVatValidFrom, setNewVatValidFrom] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newVatLabel, setNewVatLabel] = useState('Nová sazba DPH');
 
   // Custom field & stage builders
   const [newAttrLabel, setNewAttrLabel] = useState('');
@@ -419,26 +427,119 @@ export const SettingsPage: React.FC<{
     }
   };
 
-  const handleCreateLocation = async (e: React.FormEvent) => {
+  const handleOpenNewLocation = () => {
+    setEditingLocId(null);
+    setNewLocName('');
+    setNewLocType('mobile_van');
+    setNewLocAddress('');
+    setLocDrawerOpen(true);
+  };
+
+  const handleOpenEditLocation = (loc: Location) => {
+    setEditingLocId(loc.id);
+    setNewLocName(loc.name);
+    setNewLocType(loc.type);
+    setNewLocAddress(loc.address ?? '');
+    setLocDrawerOpen(true);
+  };
+
+  const handleSaveLocation = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setErrorMsg(null);
     try {
-      await api.post('/api/v1/locations', {
-        name: newLocName,
-        type: newLocType,
-        address: newLocAddress,
-      });
+      if (editingLocId) {
+        await api.patch(`/api/v1/locations/${encodeURIComponent(editingLocId)}`, {
+          name: newLocName,
+          type: newLocType,
+          address: newLocAddress,
+        });
+        showSuccess('Provozovna / výjezdní vůz byl upraven.');
+      } else {
+        await api.post('/api/v1/locations', {
+          name: newLocName,
+          type: newLocType,
+          address: newLocAddress,
+        });
+        showSuccess('Provozovna / výjezdní vůz byl přidán.');
+      }
+      setEditingLocId(null);
       setNewLocName('');
       setNewLocAddress('');
       setLocDrawerOpen(false);
-      showSuccess('Provozovna / výjezdní vůz byl přidán.');
       await loadSettings();
     } catch (err: any) {
-      setErrorMsg(err?.message ?? 'Přidání provozovny selhalo.');
+      setErrorMsg(err?.message ?? 'Uložení provozovny selhalo.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleDeleteLocation = async (loc: Location) => {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await api.del(`/api/v1/locations/${encodeURIComponent(loc.id)}`);
+      showSuccess(`Provozovna „${loc.name}“ byla odstraněna.`);
+      await loadSettings();
+    } catch (err: any) {
+      setErrorMsg(err?.message ?? 'Odstranění provozovny selhalo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeactivateUser = async (target: User) => {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await api.del(`/api/v1/settings/users/${encodeURIComponent(target.id)}`);
+      showSuccess(`Uživatel „${target.fullName}“ byl deaktivován.`);
+      await loadSettings();
+    } catch (err: any) {
+      setErrorMsg(err?.message ?? 'Deaktivace uživatele selhala.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const vatResolved = resolveActiveVatRate(settings.vatRateSchedule, settings.defaultVatRate);
+
+  const handleAddVatRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rateNum = Number(newVatRate);
+    if (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 99 || !/^\d{4}-\d{2}-\d{2}$/.test(newVatValidFrom)) {
+      setErrorMsg('Zadejte platnou sazbu DPH (0–99 %) a datum platnosti (RRRR-MM-DD).');
+      return;
+    }
+    const baseList = Array.isArray(settings.vatRateSchedule) && settings.vatRateSchedule.length > 0
+      ? settings.vatRateSchedule
+      : [{ id: 'vat_2024_21', rate: settings.defaultVatRate, validFrom: '2024-01-01', label: 'Základní sazba DPH' }];
+    const nextSchedule = [
+      ...baseList.filter((x) => x.validFrom !== newVatValidFrom),
+      {
+        id: `vat_${Date.now()}`,
+        rate: rateNum,
+        validFrom: newVatValidFrom,
+        label: newVatLabel.trim() || `Sazba ${rateNum} %`,
+      },
+    ].sort((a, b) => a.validFrom.localeCompare(b.validFrom));
+    const resolved = resolveActiveVatRate(nextSchedule, rateNum);
+    await handleSavePreferences(
+      { vatRateSchedule: nextSchedule, defaultVatRate: resolved.activeRate },
+      `Sazba DPH ${rateNum} % od ${newVatValidFrom} byla uložena.`
+    );
+  };
+
+  const handleDeleteVatRate = async (id: string) => {
+    const baseList = settings.vatRateSchedule ?? [];
+    if (baseList.length <= 1) return;
+    const nextSchedule = baseList.filter((x) => x.id !== id);
+    const resolved = resolveActiveVatRate(nextSchedule, 21);
+    await handleSavePreferences(
+      { vatRateSchedule: nextSchedule, defaultVatRate: resolved.activeRate },
+      'Sazba DPH byla odstraněna.'
+    );
   };
 
   const filteredApiKeys = apiKeys.filter((k) => {
@@ -960,20 +1061,6 @@ export const SettingsPage: React.FC<{
                   </div>
 
                   <div>
-                    <h3 className="vet-brevo-subsection-title">Přístup podpory</h3>
-                    <label className="vet-brevo-checkbox-row">
-                      <input
-                        type="checkbox"
-                        checked={settings.supportAccess}
-                        onChange={(e) =>
-                          setSettings((prev) => ({ ...prev, supportAccess: e.target.checked }))
-                        }
-                      />
-                      <span>Povolit technické podpoře Vetivo dočasný diagnostický přístup</span>
-                    </label>
-                  </div>
-
-                  <div>
                     <Button
                       onClick={() =>
                         handleSavePreferences(
@@ -984,7 +1071,6 @@ export const SettingsPage: React.FC<{
                             notifyActivity: settings.notifyActivity,
                             notifyLowStock: settings.notifyLowStock,
                             emailInvoices: settings.emailInvoices,
-                            supportAccess: settings.supportAccess,
                           },
                           'Obecné předvolby byly uloženy.'
                         )
@@ -1069,19 +1155,12 @@ export const SettingsPage: React.FC<{
                   </div>
 
                   <div>
-                    <h3 className="vet-brevo-subsection-title">Výchozí sazba DPH</h3>
-                    <div className="vet-brevo-radio-row">
-                      {[21, 12, 0].map((vat) => (
-                        <label key={vat} className="vet-brevo-radio-label">
-                          <input
-                            type="radio"
-                            name="vatRate"
-                            checked={settings.defaultVatRate === vat}
-                            onChange={() => setSettings((prev) => ({ ...prev, defaultVatRate: vat }))}
-                          />
-                          <span>{vat} %</span>
-                        </label>
-                      ))}
+                    <h3 className="vet-brevo-subsection-title">Aktuálně platná sazba DPH</h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <Badge tone="success">Aktivní: {vatResolved.activeRate} %</Badge>
+                      <Button size="sm" variant="secondary" onClick={() => setSection('locations')}>
+                        Spravovat sazby DPH a datum platnosti →
+                      </Button>
                     </div>
                   </div>
 
@@ -1092,9 +1171,8 @@ export const SettingsPage: React.FC<{
                           {
                             language: settings.language,
                             currency: settings.currency,
-                            defaultVatRate: settings.defaultVatRate,
                           },
-                          'Lokalizace a sazby DPH byly uloženy.'
+                          'Lokalizace a měna byly uloženy.'
                         )
                       }
                       disabled={saving}
@@ -1159,6 +1237,29 @@ export const SettingsPage: React.FC<{
                           <Badge tone="neutral">Neaktivní</Badge>
                         ),
                     },
+                    ...(isAdmin
+                      ? [
+                          {
+                            key: 'actions',
+                            header: 'Akce',
+                            render: (u: User) =>
+                              u.id === user.id ? (
+                                <Badge tone="info">Váš účet</Badge>
+                              ) : u.isActive ? (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={saving}
+                                  onClick={() => handleDeactivateUser(u)}
+                                >
+                                  <Trash2 size={14} /> Deaktivovat
+                                </Button>
+                              ) : (
+                                <span style={{ color: 'var(--vet-text-muted)' }}>—</span>
+                              ),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </div>
@@ -1171,11 +1272,11 @@ export const SettingsPage: React.FC<{
                   <div>
                     <h1 className="vet-brevo-page-h1">Praxe a provozovny</h1>
                     <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                      Fakturační účet, plátcovství DPH, kamenné ordinace i terénní vozy.
+                      Fakturační účet, plátcovství a časové sazby DPH, kamenné ordinace i terénní vozy.
                     </p>
                   </div>
                   {isAdmin && (
-                    <Button onClick={() => setLocDrawerOpen(true)}>
+                    <Button onClick={handleOpenNewLocation}>
                       <Plus size={16} /> Přidat provozovnu / vůz
                     </Button>
                   )}
@@ -1215,6 +1316,114 @@ export const SettingsPage: React.FC<{
                   </div>
                 </Card>
 
+                <Card
+                  title="Sazby DPH a plánované změny (platnost od data)"
+                  subtitle="Jakmile nastane datum platnosti nové sazby, automaticky se aktivuje a předchozí sazba se označí jako neaktivní."
+                  action={<Badge tone="success">Aktuálně platí: {vatResolved.activeRate} %</Badge>}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    <DataTable
+                      rows={vatResolved.entries}
+                      rowKey={(v) => v.id}
+                      columns={[
+                        {
+                          key: 'rate',
+                          header: 'Sazba DPH',
+                          numeric: true,
+                          render: (v) => <strong className="tabular-nums">{v.rate} %</strong>,
+                        },
+                        {
+                          key: 'label',
+                          header: 'Popisek',
+                          render: (v) => v.label || 'Sazba DPH',
+                        },
+                        {
+                          key: 'from',
+                          header: 'Platná od',
+                          numeric: true,
+                          render: (v) => v.validFrom,
+                        },
+                        {
+                          key: 'status',
+                          header: 'Stav',
+                          render: (v) =>
+                            v.status === 'active' ? (
+                              <Badge tone="success">Aktivní</Badge>
+                            ) : v.status === 'scheduled' ? (
+                              <Badge tone="info">Naplánováno</Badge>
+                            ) : (
+                              <Badge tone="neutral">Neaktivní (historická)</Badge>
+                            ),
+                        },
+                        ...(isAdmin
+                          ? [
+                              {
+                                key: 'del',
+                                header: 'Akce',
+                                render: (v: { id: string }) =>
+                                  vatResolved.entries.length > 1 ? (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={saving}
+                                      onClick={() => handleDeleteVatRate(v.id)}
+                                    >
+                                      <Trash2 size={14} /> Smazat
+                                    </Button>
+                                  ) : (
+                                    <span style={{ color: 'var(--vet-text-muted)' }}>Výchozí</span>
+                                  ),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+
+                    {isAdmin && (
+                      <form
+                        onSubmit={handleAddVatRate}
+                        style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}
+                      >
+                        <div style={{ width: 130 }}>
+                          <Field label="Nová sazba (%)">
+                            <Input
+                              type="number"
+                              min={0}
+                              max={99}
+                              step="0.5"
+                              value={newVatRate}
+                              onChange={(e) => setNewVatRate(e.target.value)}
+                              required
+                            />
+                          </Field>
+                        </div>
+                        <div style={{ width: 180 }}>
+                          <Field label="Platná od data">
+                            <Input
+                              type="date"
+                              value={newVatValidFrom}
+                              onChange={(e) => setNewVatValidFrom(e.target.value)}
+                              required
+                            />
+                          </Field>
+                        </div>
+                        <div style={{ flex: 1, minWidth: 200 }}>
+                          <Field label="Popisek (volitelné)">
+                            <Input
+                              value={newVatLabel}
+                              onChange={(e) => setNewVatLabel(e.target.value)}
+                              placeholder="Např. Základní sazba DPH 2027"
+                            />
+                          </Field>
+                        </div>
+                        <Button type="submit" disabled={saving}>
+                          <Plus size={16} /> Naplánovat sazbu
+                        </Button>
+                      </form>
+                    )}
+                  </div>
+                </Card>
+
                 <div>
                   <h2 style={{ margin: '0 0 14px 0', fontSize: 18, fontWeight: 700 }}>
                     Aktivní provozovny a výjezdní vozy ({locations.length})
@@ -1240,6 +1449,39 @@ export const SettingsPage: React.FC<{
                         header: 'Adresa / stanoviště',
                         render: (l) => l.address || '—',
                       },
+                      ...(isAdmin
+                        ? [
+                            {
+                              key: 'actions',
+                              header: 'Akce',
+                              render: (l: Location) => (
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={saving}
+                                    onClick={() => handleOpenEditLocation(l)}
+                                  >
+                                    <Pencil size={14} /> Upravit
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={saving || locations.length <= 1}
+                                    title={
+                                      locations.length <= 1
+                                        ? 'Praxe musí mít alespoň jednu aktivní provozovnu'
+                                        : 'Odstranit provozovnu / vůz'
+                                    }
+                                    onClick={() => handleDeleteLocation(l)}
+                                  >
+                                    <Trash2 size={14} /> Smazat
+                                  </Button>
+                                </div>
+                              ),
+                            },
+                          ]
+                        : []),
                     ]}
                   />
                 </div>
@@ -1371,101 +1613,104 @@ export const SettingsPage: React.FC<{
 
                 {smtpTab === 'smtp' && (
                   <div style={{ marginTop: 24 }}>
-                    <div className="vet-brevo-info-banner">
-                      <span className="vet-brevo-info-icon">i</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                          {settings.smtpBlockUnauthorizedIps
-                            ? 'Ochrana povolených IP adres pro odchozí SMTP je aktivní'
-                            : 'Neautorizované IP adresy nejsou pro odchozí SMTP blokovány'}
-                        </div>
-                        <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginBottom: 14 }}>
-                          {applyCzechTypography(
-                            'Pro bezpečné odesílání lékařských zpráv a faktur majitelům pacientů můžete omezit odesílání pouze na ověřené IP adresy vaší ordinace.'
-                          )}
-                        </div>
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            handleSavePreferences(
-                              { smtpBlockUnauthorizedIps: !settings.smtpBlockUnauthorizedIps },
-                              settings.smtpBlockUnauthorizedIps
-                                ? 'IP omezení SMTP bylo vypnuto.'
-                                : 'IP omezení SMTP bylo aktivováno.'
-                            )
-                          }
-                        >
-                          {settings.smtpBlockUnauthorizedIps
-                            ? 'Vypnout blokování IP'
-                            : 'Aktivovat blokování IP'}
-                        </Button>
-                      </div>
-                    </div>
-
-                    <h2 style={{ margin: '0 0 14px 0', fontSize: 17, fontWeight: 700 }}>
-                      Nastavení odchozího SMTP serveru
-                    </h2>
-                    <div className="vet-brevo-kv-grid">
-                      <span style={{ color: 'var(--vet-text-muted)' }}>SMTP server</span>
-                      <strong>{settings.smtpHost}</strong>
-                      <span style={{ color: 'var(--vet-text-muted)' }}>Port</span>
-                      <strong>{settings.smtpPort}</strong>
-                      <span style={{ color: 'var(--vet-text-muted)' }}>Přihlašovací jméno</span>
-                      <strong>{settings.smtpLogin}</strong>
-                    </div>
-
-                    <div style={{ maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 14 }}>
-                      <Field label="SMTP hostitel">
-                        <Input
-                          value={settings.smtpHost}
-                          onChange={(e) => setSettings((prev) => ({ ...prev, smtpHost: e.target.value }))}
-                        />
-                      </Field>
-                      <div className="vet-brevo-field-pair">
-                        <Field label="Port">
+                    <Card
+                      title="Nastavení odchozího SMTP serveru"
+                      subtitle="Slouží pro odesílání lékařských zpráv, faktur a upomínek očkování majitelům z vaší vlastní domény (pro Webglobe: smtp.vetivo.cz, port 587 STARTTLS)."
+                    >
+                      <div style={{ maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        <Field label="SMTP hostitel">
                           <Input
-                            type="number"
-                            value={String(settings.smtpPort)}
-                            onChange={(e) =>
-                              setSettings((prev) => ({
-                                ...prev,
-                                smtpPort: Number(e.target.value) || 587,
-                              }))
-                            }
+                            value={settings.smtpHost}
+                            onChange={(e) => setSettings((prev) => ({ ...prev, smtpHost: e.target.value }))}
+                            placeholder="smtp.vetivo.cz"
                           />
                         </Field>
-                        <Field label="Jméno odesílatele">
+                        <div className="vet-brevo-field-pair">
+                          <Field label="Port">
+                            <Input
+                              type="number"
+                              value={String(settings.smtpPort)}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  smtpPort: Number(e.target.value) || 587,
+                                }))
+                              }
+                            />
+                          </Field>
+                          <Field label="Šifrování">
+                            <Select
+                              value={settings.smtpEncryption ?? 'tls'}
+                              onChange={(e) =>
+                                setSettings((prev) => ({
+                                  ...prev,
+                                  smtpEncryption: e.target.value as 'tls' | 'ssl' | 'none',
+                                }))
+                              }
+                            >
+                              <option value="tls">STARTTLS (port 587)</option>
+                              <option value="ssl">SSL/TLS (port 465)</option>
+                              <option value="none">Bez šifrování</option>
+                            </Select>
+                          </Field>
+                        </div>
+                        <Field label="Přihlašovací jméno / e-mail odesílatele (SMTP login)">
+                          <Input
+                            type="email"
+                            value={settings.smtpLogin}
+                            onChange={(e) => setSettings((prev) => ({ ...prev, smtpLogin: e.target.value }))}
+                            placeholder="info@vetivo.cz"
+                          />
+                        </Field>
+                        <Field label="Zobrazované jméno odesílatele">
                           <Input
                             value={settings.smtpFromName}
                             onChange={(e) =>
                               setSettings((prev) => ({ ...prev, smtpFromName: e.target.value }))
                             }
+                            placeholder="Vetivo Ordinace"
                           />
                         </Field>
+                        <div>
+                          <Button
+                            disabled={saving}
+                            onClick={() =>
+                              handleSavePreferences(
+                                {
+                                  smtpHost: settings.smtpHost,
+                                  smtpPort: settings.smtpPort,
+                                  smtpEncryption: settings.smtpEncryption ?? 'tls',
+                                  smtpLogin: settings.smtpLogin,
+                                  smtpFromName: settings.smtpFromName,
+                                },
+                                'SMTP nastavení bylo uloženo.'
+                              )
+                            }
+                          >
+                            Uložit SMTP
+                          </Button>
+                        </div>
                       </div>
-                      <div>
-                        <Button
-                          onClick={() =>
-                            handleSavePreferences(
-                              {
-                                smtpHost: settings.smtpHost,
-                                smtpPort: settings.smtpPort,
-                                smtpFromName: settings.smtpFromName,
-                              },
-                              'SMTP nastavení bylo uloženo.'
-                            )
-                          }
-                        >
-                          Uložit SMTP
-                        </Button>
-                      </div>
-                    </div>
+                    </Card>
                   </div>
                 )}
 
                 {smtpTab === 'keys' && (
-                  <div style={{ marginTop: 24 }}>
-                    <h2 style={{ margin: '0 0 12px 0', fontSize: 17, fontWeight: 700 }}>
+                  <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    <div className="vet-brevo-info-banner">
+                      <span className="vet-brevo-info-icon">i</span>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                          K čemu slouží API klíče?
+                        </div>
+                        <div style={{ color: 'var(--vet-text-muted)' }}>
+                          {applyCzechTypography(
+                            'API klíče slouží výhradně k automatickému propojení Vetiva s jinými programy — například pro přímý import výsledků z laboratoře (Laboklin, Vetlab), napojení účetního programu (Pohoda, Abra) nebo online rezervační formulář na webu ordinace. Pro běžnou každodenní práci ve Vetivu žádný API klíč nepotřebujete.'
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
                       Vaše API klíče
                     </h2>
                     <DataTable
@@ -1670,8 +1915,8 @@ export const SettingsPage: React.FC<{
                           Ochrana přístupu a vzdálené zneplatnění tokenů
                         </div>
                         <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                          Všechny relace jsou podepsány náhodným kryptografickým tokenem v SQLite s
-                          možností okamžitého odhlášení všech zařízení při ztrátě terénního tabletu.
+                          Všechny relace jsou chráněny náhodným kryptografickým tokenem v databázi praxe s
+                          možností okamžitého odhlášení všech zařízení při ztrátě terénního telefonu nebo tabletu.
                         </div>
                       </div>
                     </div>
@@ -2427,7 +2672,7 @@ export const SettingsPage: React.FC<{
               type="email"
               value={newUserEmail}
               onChange={(e) => setNewUserEmail(e.target.value)}
-              placeholder="svoboda@vet360.cz"
+              placeholder="svoboda@vetivo.cz"
               required
             />
           </Field>
@@ -2453,25 +2698,34 @@ export const SettingsPage: React.FC<{
         </form>
       </SlideoutDrawer>
 
-      {/* Drawer: Přidat provozovnu / výjezdní vůz */}
+      {/* Drawer: Přidat / upravit provozovnu / výjezdní vůz */}
       <SlideoutDrawer
         open={locDrawerOpen}
-        title="Přidat provozovnu nebo výjezdní vůz"
-        onClose={() => setLocDrawerOpen(false)}
+        title={editingLocId ? 'Upravit provozovnu nebo výjezdní vůz' : 'Přidat provozovnu nebo výjezdní vůz'}
+        onClose={() => {
+          setLocDrawerOpen(false);
+          setEditingLocId(null);
+        }}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setLocDrawerOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setLocDrawerOpen(false);
+                setEditingLocId(null);
+              }}
+            >
               Zrušit
             </Button>
             <Button type="submit" form="vet-create-loc-form" disabled={saving}>
-              Uložit provozovnu
+              {editingLocId ? 'Uložit změny' : 'Uložit provozovnu'}
             </Button>
           </>
         }
       >
         <form
           id="vet-create-loc-form"
-          onSubmit={handleCreateLocation}
+          onSubmit={handleSaveLocation}
           style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
         >
           <Field label="Název provozovny / vozu" required>

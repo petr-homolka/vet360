@@ -348,6 +348,26 @@ final class CoreController
             Router::json(201, ['user' => self::mapUser($uStmt->fetch() ?: [])]);
         });
 
+        $router->add('DELETE', '/api/v1/settings/users/:id', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            $targetId = (string)$ctx['params']['id'];
+            if ($targetId === $s['userId']) {
+                Router::json(400, ['error' => 'Nemůžete deaktivovat vlastní přihlášený účet.']);
+            }
+            $uStmt = $pdo->prepare('SELECT id, full_name FROM users WHERE id = ? AND practice_id = ?');
+            $uStmt->execute([$targetId, $s['practiceId']]);
+            $target = $uStmt->fetch();
+            if (!$target) {
+                Router::json(404, ['error' => 'Uživatel nebyl nalezen.']);
+            }
+            $pdo->prepare('UPDATE users SET is_active = 0 WHERE id = ? AND practice_id = ?')->execute([$targetId, $s['practiceId']]);
+            $pdo->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$targetId]);
+            Router::writeAuditLog($pdo, $s['practiceId'], $s, 'user', $targetId, 'DEACTIVATE_USER', 'Deaktivován uživatel: ' . $target['full_name']);
+            Router::json(200, ['ok' => true]);
+        });
+
         $router->add('POST', '/api/v1/settings/api-keys', static function (array $ctx): void {
             /** @var PDO $pdo */
             $pdo = $ctx['pdo'];
@@ -405,6 +425,51 @@ final class CoreController
             $pdo->prepare('INSERT INTO locations (id, practice_id, name, type, address, is_active) VALUES (?, ?, ?, ?, ?, 1)')
                 ->execute([$id, $s['practiceId'], $name, $type, $addr]);
             Router::json(201, ['location' => ['id' => $id, 'practiceId' => $s['practiceId'], 'name' => $name, 'type' => $type, 'address' => $addr, 'isActive' => true]]);
+        });
+
+        $router->add('PATCH', '/api/v1/locations/:id', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            $id = (string)$ctx['params']['id'];
+            $stmt = $pdo->prepare('SELECT * FROM locations WHERE id = ? AND practice_id = ? AND is_active = 1');
+            $stmt->execute([$id, $s['practiceId']]);
+            $cur = $stmt->fetch();
+            if (!$cur) {
+                Router::json(404, ['error' => 'Provozovna nebyla nalezena.']);
+            }
+            $b = $ctx['body'];
+            $name = array_key_exists('name', $b) ? trim((string)$b['name']) : (string)$cur['name'];
+            $type = array_key_exists('type', $b) ? trim((string)$b['type']) : (string)$cur['type'];
+            if ($name === '' || !in_array($type, ['clinic', 'mobile_van', 'home_base'], true)) {
+                Router::json(400, ['error' => 'Zadejte platný název a typ provozovny.']);
+            }
+            $addr = array_key_exists('address', $b) ? self::optStr($b['address']) : $cur['address'];
+            $pdo->prepare('UPDATE locations SET name = ?, type = ?, address = ? WHERE id = ? AND practice_id = ?')
+                ->execute([$name, $type, $addr, $id, $s['practiceId']]);
+            Router::writeAuditLog($pdo, $s['practiceId'], $s, 'location', $id, 'UPDATE_LOCATION', "Upravena provozovna / vůz: {$name} ({$type})");
+            Router::json(200, ['location' => ['id' => $id, 'practiceId' => $s['practiceId'], 'name' => $name, 'type' => $type, 'address' => $addr, 'isActive' => true]]);
+        });
+
+        $router->add('DELETE', '/api/v1/locations/:id', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            $id = (string)$ctx['params']['id'];
+            $stmt = $pdo->prepare('SELECT id, name FROM locations WHERE id = ? AND practice_id = ? AND is_active = 1');
+            $stmt->execute([$id, $s['practiceId']]);
+            $cur = $stmt->fetch();
+            if (!$cur) {
+                Router::json(404, ['error' => 'Provozovna nebyla nalezena.']);
+            }
+            $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM locations WHERE practice_id = ? AND is_active = 1');
+            $cntStmt->execute([$s['practiceId']]);
+            if ((int)$cntStmt->fetchColumn() <= 1) {
+                Router::json(400, ['error' => 'Praxe musí mít alespoň jednu aktivní provozovnu nebo výjezdní vůz.']);
+            }
+            $pdo->prepare('UPDATE locations SET is_active = 0 WHERE id = ? AND practice_id = ?')->execute([$id, $s['practiceId']]);
+            Router::writeAuditLog($pdo, $s['practiceId'], $s, 'location', $id, 'DELETE_LOCATION', 'Odstraněna provozovna / vůz: ' . $cur['name']);
+            Router::json(200, ['ok' => true]);
         });
 
         // ARES 2 Lookup (IČO -> Název, DIČ, adresa)
@@ -1417,13 +1482,17 @@ final class CoreController
             'language' => 'cs',
             'currency' => 'CZK',
             'defaultVatRate' => 21,
+            'vatRateSchedule' => [
+                ['id' => 'vat_2024_21', 'rate' => 21, 'validFrom' => '2024-01-01', 'label' => 'Základní sazba DPH'],
+            ],
             'aiDictationEnabled' => true,
             'aiSoapAutoStructure' => true,
             'aiTone' => 'clinical',
             'aiMaskSensitiveData' => true,
-            'smtpHost' => 'smtp.vet360.cz',
+            'smtpHost' => 'smtp.vetivo.cz',
             'smtpPort' => 587,
-            'smtpLogin' => 'ordinace@vet360.cz',
+            'smtpEncryption' => 'tls',
+            'smtpLogin' => 'info@vetivo.cz',
             'smtpFromName' => 'Vetivo Ordinace',
             'smtpBlockUnauthorizedIps' => false,
             'authorizedIps' => [],
