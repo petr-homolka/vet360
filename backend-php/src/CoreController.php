@@ -1020,9 +1020,11 @@ final class CoreController
                 }
             }
 
-            // Try live DOCX extraction from uskvbl.cz when not cached (or refresh=1)
-            if (($fetchedAt === null || $refresh) && $spcUrl !== null && $spcExt === 'docx' && class_exists('ZipArchive')) {
-                $extracted = self::fetchAndParseDocxSpc($spcUrl);
+            // Try live DOCX or DOC extraction from uskvbl.cz when not cached (or refresh=1)
+            if (($fetchedAt === null || $refresh) && $spcUrl !== null && in_array($spcExt, ['docx', 'doc'], true)) {
+                $extracted = $spcExt === 'docx'
+                    ? (class_exists('ZipArchive') ? self::fetchAndParseDocxSpc($spcUrl) : null)
+                    : self::fetchAndParseBinaryDocSpc($spcUrl);
                 if ($extracted !== null) {
                     $spcStatus = 'parsed';
                     $spcNote = 'Text příbalového letáku (SPC) byl načten přímo z oficiálního zdroje ÚSKVBL.';
@@ -2152,5 +2154,90 @@ final class CoreController
         } finally {
             @unlink($tmp);
         }
+    }
+
+    private static function fetchAndParseBinaryDocSpc(string $url): ?array
+    {
+        $ctx = stream_context_create([
+            'http' => [
+                'timeout' => 10,
+                'user_agent' => 'Vetivo/1.0 (+https://vetivo.cz)',
+            ],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+            ],
+        ]);
+        $bin = @file_get_contents($url, false, $ctx);
+        if ($bin === false || strlen($bin) < 256) {
+            return null;
+        }
+        // Word 97-2003 (.doc) stores Czech Unicode text as UTF-16LE in WordDocument stream
+        $utf8 = @mb_convert_encoding($bin, 'UTF-8', 'UTF-16LE');
+        if (!is_string($utf8) || $utf8 === '') {
+            return null;
+        }
+        $startPos = false;
+        foreach (['SOUHRN ÚDAJŮ', 'PŘÍLOHA I', '1.	NÁZEV', '1. NÁZEV', '1.NÁZEV'] as $needle) {
+            $pos = mb_strpos($utf8, $needle, 0, 'UTF-8');
+            if ($pos !== false) {
+                $startPos = $pos;
+                break;
+            }
+        }
+        if ($startPos === false) {
+            return null;
+        }
+        $slice = mb_substr($utf8, $startPos, 45000, 'UTF-8');
+        // Stop at binary Word metadata tail (runs of non-Czech/non-printable garbage)
+        $slice = str_replace(["\r\n", "\r", "\x07", "\t"], ["\n", "\n", ' ', ' '], $slice);
+        $rawLines = explode("\n", $slice);
+        $cleanLines = [];
+        $garbageStreak = 0;
+        foreach ($rawLines as $rawLine) {
+            // Strip control chars
+            $line = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $rawLine) ?? '';
+            $line = trim(preg_replace('/[ ]{2,}/', ' ', $line) ?? $line);
+            if ($line === '') {
+                continue;
+            }
+            // Reject lines containing binary CJK/surrogate noise from Word OLE footer
+            if (preg_match('/[\x{2400}-\x{FFFF}]/u', $line)) {
+                $garbageStreak++;
+                if ($garbageStreak >= 3 && count($cleanLines) > 10) {
+                    break;
+                }
+                continue;
+            }
+            if (!preg_match('/[A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž0-9]/u', $line)) {
+                continue;
+            }
+            $garbageStreak = 0;
+            $cleanLines[] = $line;
+        }
+        if (count($cleanLines) < 3) {
+            return null;
+        }
+        $fullText = implode("\n", $cleanLines);
+        $sections = [];
+        $curTitle = 'Souhrn údajů o přípravku (SPC)';
+        $curBody = [];
+        foreach ($cleanLines as $line) {
+            if (preg_match('/^([1-9](?:\.[0-9]{1,2})?)\.?[ \t]*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ].{2,110})$/u', $line, $m)) {
+                if (count($curBody) > 0) {
+                    $sections[] = ['key' => 's_' . count($sections), 'title' => $curTitle, 'content' => implode("\n", $curBody)];
+                }
+                $num = $m[1];
+                $headingText = trim($m[2]);
+                $curTitle = (str_contains($num, '.') ? $num : $num . '.') . ' ' . $headingText;
+                $curBody = [];
+            } else {
+                $curBody[] = $line;
+            }
+        }
+        if (count($curBody) > 0) {
+            $sections[] = ['key' => 's_' . count($sections), 'title' => $curTitle, 'content' => implode("\n", $curBody)];
+        }
+        return ['sections' => array_slice($sections, 0, 50), 'fullText' => mb_substr($fullText, 0, 60000, 'UTF-8')];
     }
 }

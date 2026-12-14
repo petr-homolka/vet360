@@ -2414,9 +2414,16 @@ export const CatalogWorkspace: React.FC<{
                   <div style={{ fontSize: 14.5, lineHeight: '21px', color: 'var(--vet-text)' }}>
                     {indicationsSummary
                       ? renderLinkedText(indicationsSummary)
-                      : primaryAtc
-                        ? `${describeAtcVetCode(primaryAtc)} (${primaryAtc}). Podrobné indikace viz příbalový leták níže.`
-                        : 'Podrobné klinické indikace viz příbalový leták níže.'}
+                      : (() => {
+                          const mono = primarySub ? getSubstanceMonograph(primarySub) : null;
+                          if (mono) {
+                            return `${mono.indications} (${mono.group})`;
+                          }
+                          if (primaryAtc) {
+                            return `${describeAtcVetCode(primaryAtc)} (${primaryAtc}).`;
+                          }
+                          return 'Podrobné klinické indikace viz příbalový leták ÚSKVBL.';
+                        })()}
                   </div>
                 </div>
 
