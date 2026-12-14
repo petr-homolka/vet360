@@ -1,32 +1,26 @@
-# Vet360 Apache 2.4 Kořenový .htaccess (FTP webhosting: Desktop + Mobile + Tablet + Portál + PHP API)
+# Vetivo Apache 2.4 / LiteSpeed Kořenový .htaccess (Desktop + Mobile + Tablet + Portál + PHP API)
+DirectoryIndex index.html
 Options -Indexes
-RewriteEngine On
 
-# Předání hlavičky Authorization do PHP (FastCGI / FPM na sdílených hostinzích)
-RewriteCond %{HTTP:Authorization} .
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /
+
+# Předání hlavičky Authorization do PHP (FastCGI / FPM / LiteSpeed)
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-# Doporučené vynucení HTTPS (odkomentujte po aktivaci Let's Encrypt certifikátu v hostingu):
+# Doporučené vynucení HTTPS (odkomentujte po aktivaci Let's Encrypt certifikátu):
 # RewriteCond %{HTTPS} !=on
 # RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
 # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
 # Ochrana citlivých konfiguračních, databázových a zdrojových souborů
-<FilesMatch "(^config\.php$|\.sql$|\.env$|^\.ht)">
-  <IfModule mod_authz_core.c>
-    Require all denied
-  </IfModule>
-  <IfModule !mod_authz_core.c>
-    Order allow,deny
-    Deny from all
-  </IfModule>
-</FilesMatch>
-
-# Blokace přímého přístupu do interních složek API zdrojáků a DB schémat
+RewriteRule (^|/)config\.php$ - [F,L]
+RewriteRule \.(sql|env)$ - [F,L]
 RewriteRule ^api/(src|database)/ - [F,L]
 
-# 1) REST API -> /api/index.php
-RewriteRule ^api/v1/.*$ /api/index.php [QSA,L]
+# 1) REST API -> api/index.php
+RewriteRule ^api/v1/.*$ api/index.php [QSA,L]
 
 # 2) Přesměrování bez koncového lomítka u podaplikací (pro správné PWA relative paths & sw.js scope)
 RewriteRule ^mobile$ /mobile/ [R=302,L]
@@ -45,3 +39,4 @@ RewriteRule ^portal/.*$ /portal/index.html [L]
 
 # 5) Výchozí Desktop SPA fallback
 RewriteRule ^ /index.html [L]
+</IfModule>

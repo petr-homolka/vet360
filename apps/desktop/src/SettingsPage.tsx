@@ -485,7 +485,7 @@ export const SettingsPage: React.FC<{
     {
       group: 'Správa dat',
       items: [
-        { id: 'backup', label: 'Záloha & Vet360 LITE' },
+        { id: 'backup', label: 'Záloha & Vetivo LITE' },
         { id: 'custom_fields', label: 'Vlastní pole a šablony' },
       ],
     },
@@ -720,7 +720,7 @@ export const SettingsPage: React.FC<{
                           />
                           <span>
                             {applyCzechTypography(
-                              'Zasílat tipy, legislativní upozornění (ÚSKVBL / EET) a novinky o aktualizacích Vet360.'
+                              'Zasílat tipy, legislativní upozornění (ÚSKVBL / EET) a novinky o aktualizacích Vetivo.'
                             )}
                           </span>
                         </label>
@@ -826,11 +826,11 @@ export const SettingsPage: React.FC<{
                   <div style={{ marginTop: 28, maxWidth: 632, display: 'flex', flexDirection: 'column', gap: 28 }}>
                     <section>
                       <h2 style={{ margin: '0 0 10px 0', fontSize: 18, fontWeight: 700 }}>
-                        Podmínky používání služby Vet360
+                        Podmínky používání služby Vetivo
                       </h2>
                       <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--vet-text-muted)' }}>
                         {applyCzechTypography(
-                          'Vaše veterinární data zůstávají vždy vaším výhradním vlastnictvím. Kdykoli si je můžete kompletně vyexportovat v otevřeném formátu JSON a HTML archivu Vet360 LITE bez jakéhokoli uzamčení.'
+                          'Vaše veterinární data zůstávají vždy vaším výhradním vlastnictvím. Kdykoli si je můžete kompletně vyexportovat v otevřeném formátu JSON a HTML archivu Vetivo LITE bez jakéhokoli uzamčení.'
                         )}
                       </p>
                     </section>
@@ -969,7 +969,7 @@ export const SettingsPage: React.FC<{
                           setSettings((prev) => ({ ...prev, supportAccess: e.target.checked }))
                         }
                       />
-                      <span>Povolit technické podpoře Vet360 dočasný diagnostický přístup</span>
+                      <span>Povolit technické podpoře Vetivo dočasný diagnostický přístup</span>
                     </label>
                   </div>
 
@@ -1773,11 +1773,11 @@ export const SettingsPage: React.FC<{
             {section === 'backup' && (
               <div style={{ maxWidth: 700 }}>
                 <div className="vet-brevo-page-header">
-                  <h1 className="vet-brevo-page-h1">Záloha & Vet360 LITE</h1>
+                  <h1 className="vet-brevo-page-h1">Záloha & Vetivo LITE</h1>
                 </div>
                 <Card
                   tone="cream"
-                  title="Krizová nezávislost praxe (Vet360 LITE)"
+                  title="Krizová nezávislost praxe (Vetivo LITE)"
                   subtitle="Kompletní export dat v otevřených formátech bez závislosti na serveru i internetu."
                 >
                   <p style={{ marginTop: 0, color: 'var(--vet-text-muted)', fontSize: 15 }}>

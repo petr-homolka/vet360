@@ -91,7 +91,7 @@ export function buildClinicalReportHtml(input: ClinicalReportPrintInput): string
       <div class="muted">Číslo návštěvy: <strong>${escapeHtml(visit.visitNumber)}</strong> · Datum: <strong>${escapeHtml(formatDateCz(visit.visitDate))}</strong> · Stav: ${escapeHtml(formatVisitStatus(visit.status))}</div>
     </div>
     <div style="text-align: right;">
-      <strong>${escapeHtml(input.practiceName || 'Vet360 Veterinární praxe')}</strong><br />
+      <strong>${escapeHtml(input.practiceName || 'Vetivo Veterinární praxe')}</strong><br />
       ${input.practiceIco ? `<span class="muted">IČO: ${escapeHtml(input.practiceIco)}</span><br />` : ''}
       ${input.practicePhone ? `<span class="muted">Tel.: ${escapeHtml(input.practicePhone)}</span>` : ''}
     </div>
@@ -207,7 +207,7 @@ export function buildFoodAnimalTreatmentRecordHtml(input: ClinicalReportPrintInp
   <div class="meta">
     <div class="card"><strong>Chovatel / Hospodářství</strong><br />${escapeHtml(owner?.displayName ?? '—')}<br />Reg. č. hospodářství: ${escapeHtml(owner?.farmNumber ?? 'Neuvedeno')}</div>
     <div class="card"><strong>Zvíře / Skupina</strong><br />${escapeHtml(patient?.name ?? '—')} (${escapeHtml(patient?.speciesName ?? '—')})<br />UID: ${escapeHtml(patient?.uid ?? '—')}${patient?.isGroup ? ` · Počet: ${patient.animalCount} ks` : ''}</div>
-    <div class="card"><strong>Veterinární lékař</strong><br />${escapeHtml(input.practiceName || 'Vet360')}<br />${escapeHtml(input.vetName || 'Ošetřující veterinář')}</div>
+    <div class="card"><strong>Veterinární lékař</strong><br />${escapeHtml(input.practiceName || 'Vetivo')}<br />${escapeHtml(input.vetName || 'Ošetřující veterinář')}</div>
   </div>
   <table>
     <thead>

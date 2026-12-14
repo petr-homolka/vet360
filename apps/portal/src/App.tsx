@@ -370,7 +370,7 @@ export const App: React.FC = () => {
   if (!token || !user) {
     return (
       <LoginCard
-        title="Vet360 · Klientský portál"
+        title="Vetivo · Klientský portál"
         subtitle="Přehled vašich pacientů, očkování, pokynů a dokladů k úhradě"
         defaultEmail="klient@vet360.cz"
         defaultPassword="vet360-demo"
@@ -420,7 +420,7 @@ export const App: React.FC = () => {
             </div>
             <div>
               <strong className="vet-heading" style={{ fontSize: 16 }}>
-                {practice?.name ?? 'Vet360'} · Klientský portál
+                {practice?.name ?? 'Vetivo'} · Klientský portál
               </strong>
               <span style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginLeft: 10 }}>
                 {client?.displayName ?? user.fullName}

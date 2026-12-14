@@ -1,6 +1,6 @@
 {
-  "name": "Vet360 Desktop",
-  "short_name": "Vet360",
+  "name": "Vetivo Desktop",
+  "short_name": "Vetivo",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#ffffff",

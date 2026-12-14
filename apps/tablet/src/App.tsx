@@ -387,7 +387,7 @@ export const App: React.FC = () => {
   if (!token || !user) {
     return (
       <LoginCard
-        title="Vet360 Tablet"
+        title="Vetivo Tablet"
         subtitle="Ordinace i stájový tablet · vyšetření, fotodokumentace, podpis chovatele a QR doklad"
         onLogin={handleLogin}
       />
@@ -428,7 +428,7 @@ export const App: React.FC = () => {
           </div>
           <div>
             <strong className="vet-heading" style={{ fontSize: 16 }}>
-              {practice?.name ?? 'Vet360'} · Tablet
+              {practice?.name ?? 'Vetivo'} · Tablet
             </strong>
             <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', marginLeft: 10 }}>
               {user.fullName}
