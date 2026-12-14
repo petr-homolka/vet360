@@ -2637,6 +2637,84 @@ export function registerCoreRoutes(router: ApiRouter): void {
     sendJson(ctx.res, 200, { type, value, preparations });
   });
 
+  router.add('GET', '/api/v1/uskvbl/directory', (ctx) => {
+    const s = requireStaff(ctx);
+    if (!s) return;
+    const kind = (ctx.query.get('kind') ?? 'substances').trim().toLowerCase();
+    if (!['substances', 'indications', 'species'].includes(kind)) {
+      return sendJson(ctx.res, 400, { error: 'Neplatný parametr kind.' });
+    }
+    const rows = ctx.db
+      .prepare('SELECT substances_json, atc_json, target_species_json FROM uskvbl_preparations')
+      .all() as Array<Record<string, unknown>>;
+
+    if (kind === 'substances') {
+      const counts = new Map<string, number>();
+      const speciesBySub = new Map<string, Set<string>>();
+      for (const r of rows) {
+        const subs: string[] = JSON.parse(String(r.substances_json || '[]'));
+        const sp: string[] = JSON.parse(String(r.target_species_json || '[]'));
+        for (const sub of subs) {
+          const name = sub.trim();
+          if (!name) continue;
+          counts.set(name, (counts.get(name) ?? 0) + 1);
+          if (!speciesBySub.has(name)) speciesBySub.set(name, new Set());
+          for (const x of sp.slice(0, 4)) if (x.trim()) speciesBySub.get(name)!.add(x.trim());
+        }
+      }
+      const items = [...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'cs'))
+        .map(([name, count]) => ({
+          name,
+          count,
+          speciesSample: [...(speciesBySub.get(name) ?? [])].slice(0, 5),
+        }));
+      return sendJson(ctx.res, 200, { kind: 'substances', total: items.length, items });
+    }
+
+    if (kind === 'indications') {
+      const counts = new Map<string, number>();
+      const subsByCode = new Map<string, Set<string>>();
+      for (const r of rows) {
+        const atcs: string[] = JSON.parse(String(r.atc_json || '[]'));
+        const subs: string[] = JSON.parse(String(r.substances_json || '[]'));
+        const seen = new Set<string>();
+        for (const code of atcs) {
+          const c = code.trim().toUpperCase();
+          if (c.length < 3) continue;
+          const grp = c.length >= 4 ? c.slice(0, 4) : c;
+          if (seen.has(grp)) continue;
+          seen.add(grp);
+          counts.set(grp, (counts.get(grp) ?? 0) + 1);
+          if (!subsByCode.has(grp)) subsByCode.set(grp, new Set());
+          for (const sub of subs.slice(0, 3)) if (sub.trim()) subsByCode.get(grp)!.add(sub.trim());
+        }
+      }
+      const items = [...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([code, count]) => ({
+          code,
+          count,
+          sampleSubstances: [...(subsByCode.get(code) ?? [])].slice(0, 5),
+        }));
+      return sendJson(ctx.res, 200, { kind: 'indications', total: items.length, items });
+    }
+
+    const spCounts = new Map<string, number>();
+    for (const r of rows) {
+      const sp: string[] = JSON.parse(String(r.target_species_json || '[]'));
+      for (const x of sp) {
+        const xn = x.trim();
+        if (!xn) continue;
+        spCounts.set(xn, (spCounts.get(xn) ?? 0) + 1);
+      }
+    }
+    const items = [...spCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'cs'))
+      .map(([species, count]) => ({ species, count }));
+    return sendJson(ctx.res, 200, { kind: 'species', total: items.length, items });
+  });
+
   router.add('GET', '/api/v1/uskvbl/preparations/:preparationId/spc', async (ctx) => {
     const s = requireStaff(ctx);
     if (!s) return;

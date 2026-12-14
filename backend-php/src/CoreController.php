@@ -1266,6 +1266,97 @@ final class CoreController
             Router::json(200, ['type' => $type, 'value' => $value, 'preparations' => $preps]);
         });
 
+        $router->add('GET', '/api/v1/uskvbl/directory', static function (array $ctx): void {
+            $pdo = $ctx['pdo'];
+            Auth::requireStaff($pdo);
+            $kind = strtolower(trim((string)($ctx['query']['kind'] ?? 'substances')));
+            if (!in_array($kind, ['substances', 'indications', 'species'], true)) {
+                Router::error(400, 'Neplatný parametr kind.');
+                return;
+            }
+            $rows = $pdo->query('SELECT substances_json, atc_json, target_species_json FROM uskvbl_preparations')->fetchAll();
+
+            if ($kind === 'substances') {
+                $counts = [];
+                $speciesBySub = [];
+                foreach ($rows as $r) {
+                    $subs = Router::parseJson($r['substances_json'], []);
+                    $sp = Router::parseJson($r['target_species_json'], []);
+                    foreach ($subs as $s) {
+                        $name = trim((string)$s);
+                        if ($name === '') continue;
+                        $counts[$name] = ($counts[$name] ?? 0) + 1;
+                        if (!isset($speciesBySub[$name])) $speciesBySub[$name] = [];
+                        foreach (array_slice($sp, 0, 4) as $x) {
+                            $xn = trim((string)$x);
+                            if ($xn !== '') $speciesBySub[$name][$xn] = true;
+                        }
+                    }
+                }
+                arsort($counts);
+                $items = [];
+                foreach ($counts as $name => $cnt) {
+                    $items[] = [
+                        'name' => (string)$name,
+                        'count' => (int)$cnt,
+                        'speciesSample' => array_slice(array_keys($speciesBySub[$name] ?? []), 0, 5),
+                    ];
+                }
+                Router::json(200, ['kind' => 'substances', 'total' => count($items), 'items' => $items]);
+                return;
+            }
+
+            if ($kind === 'indications') {
+                $counts = [];
+                $subsByCode = [];
+                foreach ($rows as $r) {
+                    $atcs = Router::parseJson($r['atc_json'], []);
+                    $subs = Router::parseJson($r['substances_json'], []);
+                    $seenGroups = [];
+                    foreach ($atcs as $code) {
+                        $c = strtoupper(trim((string)$code));
+                        if (strlen($c) < 3) continue;
+                        $grp = strlen($c) >= 4 ? substr($c, 0, 4) : $c;
+                        if (isset($seenGroups[$grp])) continue;
+                        $seenGroups[$grp] = true;
+                        $counts[$grp] = ($counts[$grp] ?? 0) + 1;
+                        if (!isset($subsByCode[$grp])) $subsByCode[$grp] = [];
+                        foreach (array_slice($subs, 0, 3) as $s) {
+                            $sn = trim((string)$s);
+                            if ($sn !== '') $subsByCode[$grp][$sn] = true;
+                        }
+                    }
+                }
+                arsort($counts);
+                $items = [];
+                foreach ($counts as $code => $cnt) {
+                    $items[] = [
+                        'code' => (string)$code,
+                        'count' => (int)$cnt,
+                        'sampleSubstances' => array_slice(array_keys($subsByCode[$code] ?? []), 0, 5),
+                    ];
+                }
+                Router::json(200, ['kind' => 'indications', 'total' => count($items), 'items' => $items]);
+                return;
+            }
+
+            $spCounts = [];
+            foreach ($rows as $r) {
+                $sp = Router::parseJson($r['target_species_json'], []);
+                foreach ($sp as $x) {
+                    $xn = trim((string)$x);
+                    if ($xn === '') continue;
+                    $spCounts[$xn] = ($spCounts[$xn] ?? 0) + 1;
+                }
+            }
+            arsort($spCounts);
+            $items = [];
+            foreach ($spCounts as $species => $cnt) {
+                $items[] = ['species' => (string)$species, 'count' => (int)$cnt];
+            }
+            Router::json(200, ['kind' => 'species', 'total' => count($items), 'items' => $items]);
+        });
+
         // Calendar (core endpoint backed by M02 table, with strict client_portal scoping)
         $router->add('GET', '/api/v1/calendar', static function (array $ctx): void {
             $pdo = $ctx['pdo'];

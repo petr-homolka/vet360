@@ -59,7 +59,15 @@ import {
   type createApiClient,
 } from '@vet360/ui';
 
-type CatalogSectionTab = 'procedures' | 'medications' | 'materials' | 'other' | 'uskvbl';
+type CatalogSectionTab =
+  | 'procedures'
+  | 'medications'
+  | 'materials'
+  | 'other'
+  | 'uskvbl'
+  | 'uskvbl_substances'
+  | 'uskvbl_indications'
+  | 'uskvbl_species';
 
 interface UskvblSearchResult {
   preparationId: string;
@@ -114,7 +122,7 @@ interface ParsedImportRowClient {
   matchConfidence: 'exact' | 'fuzzy' | 'new';
 }
 
-const SECTION_DEFAULT_TYPE: Record<Exclude<CatalogSectionTab, 'uskvbl'>, CatalogItemType> = {
+const SECTION_DEFAULT_TYPE: Partial<Record<CatalogSectionTab, CatalogItemType>> = {
   procedures: 'PROCEDURE',
   medications: 'MEDICATION',
   materials: 'MATERIAL',
@@ -154,6 +162,13 @@ export const CatalogWorkspace: React.FC<{
   const [uskvblPageSize, setUskvblPageSize] = useState(50);
   const [uskvblLoading, setUskvblLoading] = useState(false);
   const [uskvblLastQuery, setUskvblLastQuery] = useState<string | null>(null);
+
+  // ÚSKVBL Wiki directory tabs (Seznam látek, Seznam indikací, Seznam zvířat)
+  const [dirSubstances, setDirSubstances] = useState<Array<{ name: string; count: number; speciesSample: string[] }>>([]);
+  const [dirIndications, setDirIndications] = useState<Array<{ code: string; count: number; sampleSubstances: string[] }>>([]);
+  const [dirSpecies, setDirSpecies] = useState<Array<{ species: string; count: number }>>([]);
+  const [dirLoading, setDirLoading] = useState(false);
+  const [dirSearch, setDirSearch] = useState('');
 
   // Item create/edit drawer
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
@@ -431,9 +446,8 @@ export const CatalogWorkspace: React.FC<{
   }, [sectionItems]);
 
   const openCreateDrawer = (prefill?: Partial<CatalogItem>) => {
-    const defaultType =
-      prefill?.itemType ??
-      (activeTab === 'uskvbl' ? 'MEDICATION' : SECTION_DEFAULT_TYPE[activeTab]);
+    const defaultType: CatalogItemType =
+      prefill?.itemType ?? (SECTION_DEFAULT_TYPE[activeTab] ?? 'MEDICATION');
     setEditingItem(null);
     setFType(defaultType);
     setFCode(prefill?.code ?? '');
@@ -651,9 +665,7 @@ export const CatalogWorkspace: React.FC<{
     setImportRawText('');
     setImportFormat(null);
     setImportExtractedText(null);
-    setImportDefaultType(
-      activeTab === 'uskvbl' ? 'MEDICATION' : SECTION_DEFAULT_TYPE[activeTab]
-    );
+    setImportDefaultType(SECTION_DEFAULT_TYPE[activeTab] ?? 'MEDICATION');
     setImportDate(todayIso);
     setImportSupplier('');
     setImportDocRef('');
@@ -852,6 +864,48 @@ export const CatalogWorkspace: React.FC<{
     return () => clearTimeout(timer);
   }, [activeTab, uskvblQuery, uskvblPage, uskvblPageSize, runUskvblSearch]);
 
+  useEffect(() => {
+    if (
+      activeTab !== 'uskvbl_substances' &&
+      activeTab !== 'uskvbl_indications' &&
+      activeTab !== 'uskvbl_species'
+    ) {
+      return;
+    }
+    const kind =
+      activeTab === 'uskvbl_substances'
+        ? 'substances'
+        : activeTab === 'uskvbl_indications'
+          ? 'indications'
+          : 'species';
+    if (
+      (kind === 'substances' && dirSubstances.length > 0) ||
+      (kind === 'indications' && dirIndications.length > 0) ||
+      (kind === 'species' && dirSpecies.length > 0)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    setDirLoading(true);
+    void api
+      .get<{ kind: string; items: any[] }>(`/api/v1/uskvbl/directory?kind=${kind}`)
+      .then((res) => {
+        if (cancelled) return;
+        if (kind === 'substances') setDirSubstances(res.items ?? []);
+        else if (kind === 'indications') setDirIndications(res.items ?? []);
+        else setDirSpecies(res.items ?? []);
+      })
+      .catch((err: any) => {
+        if (!cancelled) setBannerNotice(err?.message ?? 'Nepodařilo se načíst seznam z ÚSKVBL.');
+      })
+      .finally(() => {
+        if (!cancelled) setDirLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, api, dirSubstances.length, dirIndications.length, dirSpecies.length]);
+
   const handleSearchUskvbl = async (e: React.FormEvent) => {
     e.preventDefault();
     setUskvblPage(1);
@@ -892,17 +946,21 @@ export const CatalogWorkspace: React.FC<{
         onChange={(id) => {
           setActiveTab(id as CatalogSectionTab);
           setConfirmDeleteId(null);
+          setDirSearch('');
         }}
         tabs={[
           { id: 'procedures', label: 'Výkony', count: sectionCounts.procedures },
           { id: 'medications', label: 'Léčiva', count: sectionCounts.medications },
           { id: 'materials', label: 'Materiál', count: sectionCounts.materials },
           { id: 'other', label: 'Ostatní', count: sectionCounts.other },
-          { id: 'uskvbl', label: 'Registr ÚSKVBL (2 269)' },
+          { id: 'uskvbl', label: 'Seznam léčiv', count: uskvblTotal || 2269 },
+          { id: 'uskvbl_substances', label: 'Seznam látek', count: dirSubstances.length || undefined },
+          { id: 'uskvbl_indications', label: 'Seznam indikací', count: dirIndications.length || undefined },
+          { id: 'uskvbl_species', label: 'Seznam zvířat', count: dirSpecies.length || undefined },
         ]}
       />
 
-      {activeTab !== 'uskvbl' && (
+      {!activeTab.startsWith('uskvbl') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
           <div
             style={{
@@ -1387,6 +1445,213 @@ export const CatalogWorkspace: React.FC<{
               </div>
             );
           })()}
+        </div>
+      )}
+
+      {/* SEZNAM LÁTEK */}
+      {activeTab === 'uskvbl_substances' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 14 }}>
+          <DataTable
+            rows={dirSubstances.filter((item) => {
+              const q = dirSearch.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                item.name.toLowerCase().includes(q) ||
+                item.speciesSample.some((sp) => sp.toLowerCase().includes(q))
+              );
+            })}
+            rowKey={(r) => r.name}
+            searchValue={dirSearch}
+            onSearchChange={setDirSearch}
+            searchPlaceholder="Hledat léčivou látku (např. Meloxicam, Amoxicillin, Chlorhexidin)…"
+            paginated
+            emptyText={dirLoading ? 'Načítám seznam léčivých látek…' : 'Žádná léčivá látka nebyla nalezena.'}
+            columns={[
+              {
+                key: 'name',
+                header: 'Léčivá látka',
+                sortValue: (r) => r.name,
+                render: (r) => (
+                  <button
+                    type="button"
+                    onClick={() => void openSubstanceWiki(r.name, false)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontWeight: 600,
+                      fontSize: 15,
+                      color: '#4c41c6',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <FlaskConical size={14} />
+                    {r.name}
+                  </button>
+                ),
+              },
+              {
+                key: 'species',
+                header: 'Hlavní druhy zvířat',
+                render: (r) =>
+                  r.speciesSample.length > 0
+                    ? r.speciesSample.map(formatSpeciesCz).join(', ')
+                    : '—',
+              },
+              {
+                key: 'count',
+                header: 'Přípravků v ÚSKVBL',
+                numeric: true,
+                sortValue: (r) => r.count,
+                render: (r) => <Badge tone="info">{r.count}</Badge>,
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      {/* SEZNAM INDIKACÍ (TERAPEUTICKÉ SKUPINY ATCVET) */}
+      {activeTab === 'uskvbl_indications' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 14 }}>
+          <DataTable
+            rows={dirIndications.filter((item) => {
+              const q = dirSearch.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                item.code.toLowerCase().includes(q) ||
+                describeAtcVetCode(item.code).toLowerCase().includes(q) ||
+                item.sampleSubstances.some((s) => s.toLowerCase().includes(q))
+              );
+            })}
+            rowKey={(r) => r.code}
+            searchValue={dirSearch}
+            onSearchChange={setDirSearch}
+            searchPlaceholder="Hledat indikaci nebo skupinu (např. antibiotika, NSAID, odčervení, vakcíny, kožní)…"
+            paginated
+            emptyText={dirLoading ? 'Načítám seznam indikací…' : 'Žádná indikační skupina nebyla nalezena.'}
+            columns={[
+              {
+                key: 'indication',
+                header: 'Indikace / terapeutická skupina',
+                sortValue: (r) => describeAtcVetCode(r.code),
+                render: (r) => (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void openWikiList('atc', r.code, `${describeAtcVetCode(r.code)} (${r.code})`)
+                      }
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        fontWeight: 600,
+                        fontSize: 15,
+                        color: 'var(--vet-text)',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      {describeAtcVetCode(r.code)}
+                    </button>
+                    <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                      ATCvet skupina: <strong>{r.code}</strong>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'substances',
+                header: 'Typické léčivé látky',
+                render: (r) => (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                    {r.sampleSubstances.slice(0, 3).map((sub) => (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() => void openSubstanceWiki(sub, false)}
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          border: '1px solid #dbd9f7',
+                          background: '#efeefc',
+                          color: '#4c41c6',
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {sub}
+                      </button>
+                    ))}
+                  </div>
+                ),
+              },
+              {
+                key: 'count',
+                header: 'Přípravků',
+                numeric: true,
+                sortValue: (r) => r.count,
+                render: (r) => <Badge tone="info">{r.count}</Badge>,
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      {/* SEZNAM ZVÍŘAT */}
+      {activeTab === 'uskvbl_species' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 14 }}>
+          <DataTable
+            rows={dirSpecies.filter((item) => {
+              const q = dirSearch.trim().toLowerCase();
+              if (!q) return true;
+              return item.species.toLowerCase().includes(q);
+            })}
+            rowKey={(r) => r.species}
+            searchValue={dirSearch}
+            onSearchChange={setDirSearch}
+            searchPlaceholder="Hledat druh zvířete (např. psi, kočky, koně, skot, prasata, králíci)…"
+            paginated
+            emptyText={dirLoading ? 'Načítám seznam cílových druhů…' : 'Žádný druh zvířete nebyl nalezen.'}
+            columns={[
+              {
+                key: 'species',
+                header: 'Druh zvířete',
+                sortValue: (r) => formatSpeciesCz(r.species),
+                render: (r) => (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void openWikiList('species', r.species, `Léčiva pro: ${formatSpeciesCz(r.species)}`)
+                    }
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      fontWeight: 600,
+                      fontSize: 15,
+                      color: 'var(--vet-text)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    {formatSpeciesCz(r.species)}
+                  </button>
+                ),
+              },
+              {
+                key: 'count',
+                header: 'Registrovaných léčiv',
+                numeric: true,
+                sortValue: (r) => r.count,
+                render: (r) => <Badge tone="success">{r.count} přípravků</Badge>,
+              },
+            ]}
+          />
         </div>
       )}
 
