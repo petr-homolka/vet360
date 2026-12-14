@@ -1071,18 +1071,28 @@ final class CoreController
             $pdo = $ctx['pdo'];
             Auth::requireStaff($pdo);
             $q = trim((string)($ctx['query']['q'] ?? ''));
+            $limit = min(100, max(1, (int)($ctx['query']['limit'] ?? 50)));
+            $offset = max(0, (int)($ctx['query']['offset'] ?? 0));
             if ($q === '') {
-                $stmt = $pdo->prepare('SELECT * FROM uskvbl_preparations ORDER BY name LIMIT 40');
+                $total = (int)$pdo->query('SELECT COUNT(*) FROM uskvbl_preparations')->fetchColumn();
+                $stmt = $pdo->prepare("SELECT * FROM uskvbl_preparations ORDER BY name LIMIT {$limit} OFFSET {$offset}");
                 $stmt->execute();
             } else {
-                $stmt = $pdo->prepare(
-                    'SELECT * FROM uskvbl_preparations
-                     WHERE name LIKE ? OR registration_number LIKE ? OR substances_json LIKE ? OR holder_name LIKE ? OR target_species_json LIKE ?
-                     ORDER BY (name LIKE ?) DESC, name
-                     LIMIT 50'
-                );
                 $like = '%' . $q . '%';
                 $prefix = $q . '%';
+                $cntStmt = $pdo->prepare(
+                    'SELECT COUNT(*) FROM uskvbl_preparations
+                     WHERE name LIKE ? OR registration_number LIKE ? OR substances_json LIKE ? OR holder_name LIKE ? OR target_species_json LIKE ?'
+                );
+                $cntStmt->execute([$like, $like, $like, $like, $like]);
+                $total = (int)$cntStmt->fetchColumn();
+
+                $stmt = $pdo->prepare(
+                    "SELECT * FROM uskvbl_preparations
+                     WHERE name LIKE ? OR registration_number LIKE ? OR substances_json LIKE ? OR holder_name LIKE ? OR target_species_json LIKE ?
+                     ORDER BY (name LIKE ?) DESC, name
+                     LIMIT {$limit} OFFSET {$offset}"
+                );
                 $stmt->execute([$like, $like, $like, $like, $like, $prefix]);
             }
             $pkgStmt = $pdo->prepare('SELECT * FROM uskvbl_packages WHERE preparation_id = ?');
@@ -1109,7 +1119,12 @@ final class CoreController
                     ], $pkgStmt->fetchAll()),
                 ];
             }
-            Router::json(200, ['preparations' => $preparations]);
+            Router::json(200, [
+                'preparations' => $preparations,
+                'total' => $total,
+                'limit' => $limit,
+                'offset' => $offset,
+            ]);
         });
 
         $router->add('GET', '/api/v1/uskvbl/substances/:name', static function (array $ctx): void {

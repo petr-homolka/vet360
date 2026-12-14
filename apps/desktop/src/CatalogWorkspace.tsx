@@ -146,9 +146,12 @@ export const CatalogWorkspace: React.FC<{
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
-  // ÚSKVBL search tab
+  // ÚSKVBL search tab + pagination
   const [uskvblQuery, setUskvblQuery] = useState('');
   const [uskvblResults, setUskvblResults] = useState<UskvblSearchResult[]>([]);
+  const [uskvblTotal, setUskvblTotal] = useState(0);
+  const [uskvblPage, setUskvblPage] = useState(1);
+  const [uskvblPageSize, setUskvblPageSize] = useState(50);
   const [uskvblLoading, setUskvblLoading] = useState(false);
   const [uskvblLastQuery, setUskvblLastQuery] = useState<string | null>(null);
 
@@ -817,14 +820,20 @@ export const CatalogWorkspace: React.FC<{
   };
 
   const runUskvblSearch = useCallback(
-    async (queryText: string) => {
+    async (queryText: string, pageNum = 1, pageSizeNum = uskvblPageSize) => {
       setUskvblLoading(true);
       try {
         const trimmed = queryText.trim();
-        const res = await api.get<{ preparations: UskvblSearchResult[] }>(
-          `/api/v1/uskvbl/search?q=${encodeURIComponent(trimmed)}`
+        const offset = Math.max(0, (pageNum - 1) * pageSizeNum);
+        const res = await api.get<{
+          preparations: UskvblSearchResult[];
+          total?: number;
+        }>(
+          `/api/v1/uskvbl/search?q=${encodeURIComponent(trimmed)}&limit=${pageSizeNum}&offset=${offset}`
         );
-        setUskvblResults(res.preparations ?? []);
+        const list = res.preparations ?? [];
+        setUskvblResults(list);
+        setUskvblTotal(typeof res.total === 'number' ? res.total : list.length);
         setUskvblLastQuery(trimmed);
       } catch (err: any) {
         setBannerNotice(err?.message ?? 'Vyhledávání v registru ÚSKVBL selhalo.');
@@ -832,20 +841,21 @@ export const CatalogWorkspace: React.FC<{
         setUskvblLoading(false);
       }
     },
-    [api]
+    [api, uskvblPageSize]
   );
 
   useEffect(() => {
     if (activeTab !== 'uskvbl') return;
     const timer = setTimeout(() => {
-      void runUskvblSearch(uskvblQuery);
-    }, 250);
+      void runUskvblSearch(uskvblQuery, uskvblPage, uskvblPageSize);
+    }, 220);
     return () => clearTimeout(timer);
-  }, [activeTab, uskvblQuery, runUskvblSearch]);
+  }, [activeTab, uskvblQuery, uskvblPage, uskvblPageSize, runUskvblSearch]);
 
   const handleSearchUskvbl = async (e: React.FormEvent) => {
     e.preventDefault();
-    await runUskvblSearch(uskvblQuery);
+    setUskvblPage(1);
+    await runUskvblSearch(uskvblQuery, 1, uskvblPageSize);
   };
 
   return (
@@ -1203,7 +1213,10 @@ export const CatalogWorkspace: React.FC<{
                 <Input
                   placeholder="Název přípravku, účinná látka nebo výrobce (např. Melox, Synulox, Bioveta)…"
                   value={uskvblQuery}
-                  onChange={(e) => setUskvblQuery(e.target.value)}
+                  onChange={(e) => {
+                    setUskvblQuery(e.target.value);
+                    setUskvblPage(1);
+                  }}
                 />
               </div>
               <Button type="submit" disabled={uskvblLoading}>
@@ -1302,42 +1315,78 @@ export const CatalogWorkspace: React.FC<{
                     <Badge tone="success">Aktivní</Badge>
                   ),
               },
-              {
-                key: 'add',
-                header: 'Akce',
-                render: (r) => (
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <Button
-                      size="sm"
-                      variant="tertiary"
-                      onClick={() => void openSpcDrawer(r.preparationId, r.name)}
-                    >
-                      <FileText size={14} /> Detail & SPC
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        openCreateDrawer({
-                          itemType: 'MEDICATION',
-                          code: r.registrationNumber || `MED-${r.preparationId.slice(0, 6).toUpperCase()}`,
-                          name: r.name,
-                          unit: 'ml',
-                          vatRate: 12,
-                          uskvblPreparationId: r.preparationId,
-                          uskvblRegistrationNumber: r.registrationNumber,
-                          activeSubstance: r.substances.join(', '),
-                          atcVet: r.atc[0],
-                        })
-                      }
-                    >
-                      <Plus size={14} /> Do ceníku
-                    </Button>
-                  </div>
-                ),
-              },
             ]}
           />
+
+          {/* Stránkování registru ÚSKVBL */}
+          {uskvblTotal > 0 && (() => {
+            const totalPages = Math.max(1, Math.ceil(uskvblTotal / uskvblPageSize));
+            const fromIdx = (uskvblPage - 1) * uskvblPageSize + 1;
+            const toIdx = Math.min(uskvblTotal, uskvblPage * uskvblPageSize);
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                  padding: '12px 16px',
+                  borderRadius: 12,
+                  border: '1px solid var(--vet-border)',
+                  background: '#ffffff',
+                }}
+              >
+                <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                  Zobrazeno <strong>{fromIdx}–{toIdx}</strong> z{' '}
+                  <strong>{uskvblTotal.toLocaleString('cs-CZ')}</strong> přípravků
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                    <span>Na stránku:</span>
+                    <select
+                      value={uskvblPageSize}
+                      onChange={(e) => {
+                        setUskvblPageSize(Number(e.target.value));
+                        setUskvblPage(1);
+                      }}
+                      style={{
+                        height: 34,
+                        padding: '0 8px',
+                        borderRadius: 8,
+                        border: '1px solid var(--vet-border)',
+                        background: '#ffffff',
+                        fontSize: 14,
+                      }}
+                    >
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                    </select>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={uskvblPage <= 1 || uskvblLoading}
+                    onClick={() => setUskvblPage((p) => Math.max(1, p - 1))}
+                  >
+                    ← Předchozí
+                  </Button>
+                  <span style={{ fontSize: 14, fontWeight: 600 }}>
+                    Stránka {uskvblPage} / {totalPages}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={uskvblPage >= totalPages || uskvblLoading}
+                    onClick={() => setUskvblPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Další →
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2140,9 +2189,34 @@ export const CatalogWorkspace: React.FC<{
                 </Button>
               )}
             </div>
-            <Button variant="secondary" onClick={() => setSpcDrawerOpen(false)}>
-              Zavřít
-            </Button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {currentWikiView?.kind === 'spc' && spcDetail && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setSpcDrawerOpen(false);
+                    openCreateDrawer({
+                      itemType: 'MEDICATION',
+                      code:
+                        spcDetail.registrationNumber ||
+                        `MED-${spcDetail.preparationId.slice(0, 6).toUpperCase()}`,
+                      name: spcDetail.name,
+                      unit: 'ml',
+                      vatRate: 12,
+                      uskvblPreparationId: spcDetail.preparationId,
+                      uskvblRegistrationNumber: spcDetail.registrationNumber,
+                      activeSubstance: spcDetail.substances.join(', '),
+                      atcVet: spcDetail.atc[0],
+                    });
+                  }}
+                >
+                  <Plus size={14} /> Přidat do ceníku
+                </Button>
+              )}
+              <Button variant="secondary" onClick={() => setSpcDrawerOpen(false)}>
+                Zavřít
+              </Button>
+            </div>
           </div>
         }
       >

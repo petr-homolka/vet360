@@ -2484,14 +2484,34 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const s = requireStaff(ctx);
     if (!s) return;
     const q = (ctx.query.get('q') ?? '').trim();
-    if (!q) return sendJson(ctx.res, 200, { preparations: [] });
-    const rows = ctx.db
-      .prepare(
-        `SELECT * FROM uskvbl_preparations
-         WHERE LOWER(name) LIKE ? OR LOWER(substances_json) LIKE ? OR registration_number LIKE ?
-         ORDER BY name LIMIT 25`
-      )
-      .all(`%${q.toLowerCase()}%`, `%${q.toLowerCase()}%`, `%${q}%`) as Array<Record<string, unknown>>;
+    const limit = Math.min(100, Math.max(1, Number(ctx.query.get('limit') ?? 50) || 50));
+    const offset = Math.max(0, Number(ctx.query.get('offset') ?? 0) || 0);
+
+    let total = 0;
+    let rows: Array<Record<string, unknown>> = [];
+    if (!q) {
+      total = (ctx.db.prepare('SELECT COUNT(*) AS cnt FROM uskvbl_preparations').get() as { cnt: number }).cnt;
+      rows = ctx.db
+        .prepare('SELECT * FROM uskvbl_preparations ORDER BY name LIMIT ? OFFSET ?')
+        .all(limit, offset) as Array<Record<string, unknown>>;
+    } else {
+      const like = `%${q.toLowerCase()}%`;
+      total = (
+        ctx.db
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM uskvbl_preparations
+             WHERE LOWER(name) LIKE ? OR LOWER(substances_json) LIKE ? OR registration_number LIKE ? OR LOWER(holder_name) LIKE ?`
+          )
+          .get(like, like, `%${q}%`, like) as { cnt: number }
+      ).cnt;
+      rows = ctx.db
+        .prepare(
+          `SELECT * FROM uskvbl_preparations
+           WHERE LOWER(name) LIKE ? OR LOWER(substances_json) LIKE ? OR registration_number LIKE ? OR LOWER(holder_name) LIKE ?
+           ORDER BY name LIMIT ? OFFSET ?`
+        )
+        .all(like, like, `%${q}%`, like, limit, offset) as Array<Record<string, unknown>>;
+    }
 
     const preparations = rows.map((r) => {
       const pkgs = ctx.db
@@ -2515,7 +2535,7 @@ export function registerCoreRoutes(router: ApiRouter): void {
         packages: pkgs,
       };
     });
-    sendJson(ctx.res, 200, { preparations });
+    sendJson(ctx.res, 200, { preparations, total, limit, offset });
   });
 
   router.add('GET', '/api/v1/uskvbl/substances/:name', async (ctx) => {
