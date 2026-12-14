@@ -209,4 +209,25 @@ describe('shared-domain core helpers', () => {
     expect(after.entries[0].status).toBe('inactive');
     expect(after.entries[1].status).toBe('active');
   });
+
+  it('tracks Czech VAT categories (21% standard, 12% reduced, 0% zero) independently when one changes', () => {
+    const schedule = [
+      { id: 'std_24', category: 'standard', rate: 21, validFrom: '2024-01-01', label: 'Základní sazba' },
+      { id: 'red_24', category: 'reduced', rate: 12, validFrom: '2024-01-01', label: 'Snížená sazba' },
+      { id: 'zero_24', category: 'zero', rate: 0, validFrom: '2024-01-01', label: 'Osvobozeno' },
+      { id: 'red_27', category: 'reduced', rate: 13, validFrom: '2027-01-01', label: 'Snížená sazba' },
+    ];
+    const before = resolveActiveVatRate(schedule, 21, '2026-12-14');
+    expect(before.activeByCategory.standard.rate).toBe(21);
+    expect(before.activeByCategory.reduced.rate).toBe(12);
+    expect(before.activeByCategory.zero.rate).toBe(0);
+    expect(before.entries.find((e) => e.id === 'red_27')?.status).toBe('scheduled');
+
+    const after = resolveActiveVatRate(schedule, 21, '2027-01-01');
+    expect(after.activeByCategory.standard.rate).toBe(21);
+    expect(after.activeByCategory.reduced.rate).toBe(13);
+    expect(after.entries.find((e) => e.id === 'red_24')?.status).toBe('inactive');
+    expect(after.entries.find((e) => e.id === 'red_27')?.status).toBe('active');
+    expect(after.entries.find((e) => e.id === 'std_24')?.status).toBe('active');
+  });
 });

@@ -88,8 +88,8 @@ const MODULE_DESCRIPTIONS: Record<ModuleId, { name: string; desc: string }> = {
   M09: { name: 'Registry ČR (CEP, ÚEHz, CITES)', desc: 'Konektory a exporty pro státní registry' },
   M10: { name: 'Hospitalizace (budoucí ordinace)', desc: 'Boxy/klece a hodinový medikační plán' },
   M11: {
-    name: 'AI terénní kopilot & diktování (Placený doplněk)',
-    desc: 'Balíček Pro AI (+290 Kč/měsíc, mimo základní bezplatný tarif): diktování celé návštěvy jedním hlasem, GPS přiřazení pacienta, kalendář a klinické rady.',
+    name: 'AI asistent a hlasové diktování',
+    desc: 'Volitelný rozšiřující modul: hlasový zápis návštěvy, GPS kontext pacienta, kalendář a klinické souhrny.',
   },
   M12: { name: 'Ekonomika a přehledy praxe', desc: 'Rentabilita výjezdů a spotřeba léčiv' },
   M13: { name: 'Tým, zaměstnanci a směny', desc: 'Více lékařů, vlastní auta, zastupování' },

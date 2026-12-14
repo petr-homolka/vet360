@@ -42,8 +42,11 @@ export interface Practice {
   createdAt: string;
 }
 
+export type VatRateCategory = 'standard' | 'reduced' | 'zero' | (string & {});
+
 export interface VatRateScheduleEntry {
   id: string;
+  category?: VatRateCategory;
   rate: number;
   validFrom: string; // YYYY-MM-DD
   label?: string;
@@ -99,36 +102,81 @@ export function resolveActiveVatRate(
 ): {
   activeRate: number;
   activeEntry?: VatRateScheduleEntry;
+  activeByCategory: Record<string, VatRateScheduleEntry>;
   entries: Array<VatRateScheduleEntry & { status: 'active' | 'scheduled' | 'inactive' }>;
 } {
-  const list = Array.isArray(schedule) && schedule.length > 0
-    ? [...schedule].sort((a, b) => a.validFrom.localeCompare(b.validFrom))
-    : [{ id: 'vat_default', rate: fallbackRate, validFrom: '2024-01-01', label: 'Základní sazba DPH' }];
+  const list =
+    Array.isArray(schedule) && schedule.length > 0
+      ? [...schedule].sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+      : [
+          {
+            id: 'vat_std_2024',
+            category: 'standard' as VatRateCategory,
+            rate: fallbackRate,
+            validFrom: '2024-01-01',
+            label: 'Základní sazba (veterinární výkony a služby)',
+          },
+          {
+            id: 'vat_red_2024',
+            category: 'reduced' as VatRateCategory,
+            rate: 12,
+            validFrom: '2024-01-01',
+            label: 'Snížená sazba (samostatný prodej léčiv)',
+          },
+          {
+            id: 'vat_zero_2024',
+            category: 'zero' as VatRateCategory,
+            rate: 0,
+            validFrom: '2024-01-01',
+            label: 'Osvobozeno / bez DPH (0 %)',
+          },
+        ];
 
   const dateStr = asOfDate.slice(0, 10);
-  let activeIdx = -1;
+
+  // Determine the active entry independently per VAT category (standard, reduced, zero, custom)
+  const activeIdxByCat = new Map<string, number>();
+  const firstIdxByCat = new Map<string, number>();
+
   for (let i = 0; i < list.length; i++) {
+    const cat = list[i].category ?? 'standard';
+    if (!firstIdxByCat.has(cat)) {
+      firstIdxByCat.set(cat, i);
+    }
     if (list[i].validFrom <= dateStr) {
-      activeIdx = i;
+      activeIdxByCat.set(cat, i);
     }
   }
-  if (activeIdx === -1 && list.length > 0) {
-    activeIdx = 0;
+  for (const [cat, firstIdx] of firstIdxByCat.entries()) {
+    if (!activeIdxByCat.has(cat)) {
+      activeIdxByCat.set(cat, firstIdx);
+    }
   }
 
-  const entries = list.map((item, idx) => ({
-    ...item,
-    status: (idx === activeIdx
-      ? 'active'
-      : item.validFrom > dateStr
-        ? 'scheduled'
-        : 'inactive') as 'active' | 'scheduled' | 'inactive',
-  }));
+  const activeByCategory: Record<string, VatRateScheduleEntry> = {};
+  for (const [cat, idx] of activeIdxByCat.entries()) {
+    activeByCategory[cat] = list[idx];
+  }
 
-  const activeEntry = activeIdx >= 0 ? list[activeIdx] : undefined;
+  const entries = list.map((item, idx) => {
+    const cat = item.category ?? 'standard';
+    const isCatActive = activeIdxByCat.get(cat) === idx;
+    return {
+      ...item,
+      category: cat,
+      status: (isCatActive
+        ? 'active'
+        : item.validFrom > dateStr
+          ? 'scheduled'
+          : 'inactive') as 'active' | 'scheduled' | 'inactive',
+    };
+  });
+
+  const activeEntry = activeByCategory['standard'] ?? Object.values(activeByCategory)[0];
   return {
     activeRate: activeEntry ? activeEntry.rate : fallbackRate,
     activeEntry,
+    activeByCategory,
     entries,
   };
 }
@@ -148,7 +196,27 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   currency: 'CZK',
   defaultVatRate: 21,
   vatRateSchedule: [
-    { id: 'vat_2024_21', rate: 21, validFrom: '2024-01-01', label: 'Základní sazba DPH' },
+    {
+      id: 'vat_std_2024',
+      category: 'standard',
+      rate: 21,
+      validFrom: '2024-01-01',
+      label: 'Základní sazba (veterinární výkony a služby)',
+    },
+    {
+      id: 'vat_red_2024',
+      category: 'reduced',
+      rate: 12,
+      validFrom: '2024-01-01',
+      label: 'Snížená sazba (samostatný prodej léčiv)',
+    },
+    {
+      id: 'vat_zero_2024',
+      category: 'zero',
+      rate: 0,
+      validFrom: '2024-01-01',
+      label: 'Osvobozeno / bez DPH (0 %)',
+    },
   ],
   aiDictationEnabled: true,
   aiSoapAutoStructure: true,

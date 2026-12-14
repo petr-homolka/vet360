@@ -1,22 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ArrowLeft,
-  Bell,
   Check,
-  Coins,
   Copy,
   Download,
-  FileText,
-  Kanban,
-  Mail,
   Pencil,
   Plus,
   ShieldAlert,
   ShieldCheck,
-  Sliders,
   Sparkles,
   Trash2,
-  Users,
 } from 'lucide-react';
 import {
   applyCzechTypography,
@@ -58,19 +50,21 @@ function formatDateTimeCz(iso: string): string {
 
 type SettingsSection =
   | 'profile'
-  | 'general'
-  | 'localization'
-  | 'users'
+  | 'preferences'
   | 'locations'
+  | 'users'
   | 'billing'
+  | 'clinic_workflow'
   | 'modules'
-  | 'smtp_api'
   | 'ai_control'
-  | 'security'
-  | 'backup'
-  | 'custom_fields'
-  | 'crm_clients'
-  | 'crm_visits';
+  | 'smtp_api'
+  | 'security';
+
+const VAT_CATEGORY_LABELS: Record<string, string> = {
+  standard: 'Základní sazba',
+  reduced: 'Snížená sazba',
+  zero: 'Osvobozeno / 0 %',
+};
 
 interface ApiKeyRow {
   id: string;
@@ -156,16 +150,11 @@ export const SettingsPage: React.FC<{
 }) => {
   const [section, setSection] = useState<SettingsSection>('profile');
   const [profileTab, setProfileTab] = useState<'info' | 'password' | 'legal'>('info');
+  const [prefTab, setPrefTab] = useState<'locale' | 'notifications'>('locale');
   const [billingTab, setBillingTab] = useState<'bank' | 'vat'>('bank');
+  const [workflowTab, setWorkflowTab] = useState<'stages' | 'fields' | 'consents'>('stages');
   const [smtpTab, setSmtpTab] = useState<'smtp' | 'keys' | 'uskvbl'>('smtp');
-  const [securityTab, setSecurityTab] = useState<'2fa' | 'sessions' | 'audit'>('2fa');
-
-  const [visitsDrilldown, setVisitsDrilldown] = useState<
-    null | 'notifications' | 'stages' | 'attributes' | 'currency'
-  >(null);
-  const [clientsDrilldown, setClientsDrilldown] = useState<
-    null | 'attributes' | 'consents' | 'reminders'
-  >(null);
+  const [securityTab, setSecurityTab] = useState<'sessions' | 'audit' | 'backup'>('sessions');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -223,10 +212,13 @@ export const SettingsPage: React.FC<{
   const [newLocType, setNewLocType] = useState<string>('clinic');
   const [newLocAddress, setNewLocAddress] = useState('');
 
-  // Time-versioned VAT rate schedule builder
+  // Time-versioned VAT rate change / creation drawer
+  const [vatDrawerOpen, setVatDrawerOpen] = useState(false);
+  const [vatDrawerMode, setVatDrawerMode] = useState<'change' | 'add'>('change');
+  const [vatCategory, setVatCategory] = useState<string>('standard');
   const [newVatRate, setNewVatRate] = useState('21');
   const [newVatValidFrom, setNewVatValidFrom] = useState(() => new Date().toISOString().slice(0, 10));
-  const [newVatLabel, setNewVatLabel] = useState('Nová sazba DPH');
+  const [newVatLabel, setNewVatLabel] = useState('');
 
   // Custom field & stage builders
   const [newAttrLabel, setNewAttrLabel] = useState('');
@@ -285,8 +277,6 @@ export const SettingsPage: React.FC<{
 
   const navigateSection = (next: SettingsSection) => {
     setSection(next);
-    setVisitsDrilldown(null);
-    setClientsDrilldown(null);
     setErrorMsg(null);
     setBannerMsg(null);
   };
@@ -363,6 +353,7 @@ export const SettingsPage: React.FC<{
         {
           invoiceDueDays: settings.invoiceDueDays,
           currency: settings.currency,
+          emailInvoices: settings.emailInvoices,
         }
       );
       setSettings(prefRes.settings);
@@ -555,29 +546,65 @@ export const SettingsPage: React.FC<{
 
   const vatResolved = resolveActiveVatRate(settings.vatRateSchedule, settings.defaultVatRate);
 
-  const handleAddVatRate = async (e: React.FormEvent) => {
+  const handleOpenChangeVatRate = (entry: {
+    category?: string;
+    rate: number;
+    label?: string;
+  }) => {
+    setVatDrawerMode('change');
+    setVatCategory(entry.category ?? 'standard');
+    setNewVatRate(String(entry.rate));
+    setNewVatValidFrom(new Date().toISOString().slice(0, 10));
+    setNewVatLabel(entry.label ?? VAT_CATEGORY_LABELS[entry.category ?? 'standard'] ?? '');
+    setVatDrawerOpen(true);
+  };
+
+  const handleOpenAddVatCategory = () => {
+    setVatDrawerMode('add');
+    setVatCategory('');
+    setNewVatRate('15');
+    setNewVatValidFrom(new Date().toISOString().slice(0, 10));
+    setNewVatLabel('');
+    setVatDrawerOpen(true);
+  };
+
+  const handleSaveVatRate = async (e: React.FormEvent) => {
     e.preventDefault();
     const rateNum = Number(newVatRate);
     if (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 99 || !/^\d{4}-\d{2}-\d{2}$/.test(newVatValidFrom)) {
       setErrorMsg('Zadejte platnou sazbu DPH (0–99 %) a datum platnosti (RRRR-MM-DD).');
       return;
     }
-    const baseList = Array.isArray(settings.vatRateSchedule) && settings.vatRateSchedule.length > 0
-      ? settings.vatRateSchedule
-      : [{ id: 'vat_2024_21', rate: settings.defaultVatRate, validFrom: '2024-01-01', label: 'Základní sazba DPH' }];
+    const targetCategory =
+      vatDrawerMode === 'change'
+        ? vatCategory || 'standard'
+        : vatCategory.trim() || `custom_${Date.now()}`;
+    const baseList =
+      Array.isArray(settings.vatRateSchedule) && settings.vatRateSchedule.length > 0
+        ? settings.vatRateSchedule
+        : DEFAULT_PRACTICE_SETTINGS.vatRateSchedule ?? [];
     const nextSchedule = [
-      ...baseList.filter((x) => x.validFrom !== newVatValidFrom),
+      ...baseList.filter(
+        (x) => !((x.category ?? 'standard') === targetCategory && x.validFrom === newVatValidFrom)
+      ),
       {
         id: `vat_${Date.now()}`,
+        category: targetCategory,
         rate: rateNum,
         validFrom: newVatValidFrom,
-        label: newVatLabel.trim() || `Sazba ${rateNum} %`,
+        label:
+          newVatLabel.trim() ||
+          VAT_CATEGORY_LABELS[targetCategory] ||
+          `Sazba ${rateNum} %`,
       },
     ].sort((a, b) => a.validFrom.localeCompare(b.validFrom));
-    const resolved = resolveActiveVatRate(nextSchedule, rateNum);
+    const resolved = resolveActiveVatRate(nextSchedule, settings.defaultVatRate);
+    setVatDrawerOpen(false);
     await handleSavePreferences(
       { vatRateSchedule: nextSchedule, defaultVatRate: resolved.activeRate },
-      `Sazba DPH ${rateNum} % od ${newVatValidFrom} byla uložena.`
+      vatDrawerMode === 'change'
+        ? `Změna sazby DPH na ${rateNum} % od ${newVatValidFrom} byla naplánována.`
+        : `Sazba DPH ${rateNum} % od ${newVatValidFrom} byla přidána.`
     );
   };
 
@@ -588,7 +615,7 @@ export const SettingsPage: React.FC<{
     const resolved = resolveActiveVatRate(nextSchedule, 21);
     await handleSavePreferences(
       { vatRateSchedule: nextSchedule, defaultVatRate: resolved.activeRate },
-      'Sazba DPH byla odstraněna.'
+      'Záznam sazby DPH byl odstraněn.'
     );
   };
 
@@ -616,37 +643,28 @@ export const SettingsPage: React.FC<{
     items: Array<{ id: SettingsSection; label: string }>;
   }> = [
     {
-      group: 'Osobní nastavení',
+      group: 'Můj účet',
       items: [
-        { id: 'profile', label: 'Profil' },
-        { id: 'general', label: 'Obecné' },
-        { id: 'localization', label: 'Jazyk a lokalizace' },
+        { id: 'profile', label: 'Můj profil' },
+        { id: 'preferences', label: 'Předvolby a notifikace' },
       ],
     },
     {
-      group: 'Nastavení organizace',
+      group: 'Veterinární praxe',
       items: [
-        { id: 'users', label: 'Uživatelé a role' },
         { id: 'locations', label: 'Provozovny a pracoviště' },
+        { id: 'users', label: 'Uživatelé a role' },
         { id: 'billing', label: 'Fakturace, banky a DPH' },
-        { id: 'modules', label: 'Moduly praxe' },
-        { id: 'smtp_api', label: 'SMTP, API & Integrace' },
+        { id: 'clinic_workflow', label: 'Kartotéka a ordinace' },
+      ],
+    },
+    {
+      group: 'Systém a integrace',
+      items: [
+        { id: 'modules', label: 'Moduly systému' },
         { id: 'ai_control', label: 'AI asistent (M11)' },
-        { id: 'security', label: 'Zabezpečení a relace' },
-      ],
-    },
-    {
-      group: 'Správa dat',
-      items: [
-        { id: 'backup', label: 'Záloha & Vetivo LITE' },
-        { id: 'custom_fields', label: 'Vlastní pole a šablony' },
-      ],
-    },
-    {
-      group: 'Klinika & CRM',
-      items: [
-        { id: 'crm_clients', label: 'Klienti a kartotéka' },
-        { id: 'crm_visits', label: 'Návštěvy a Kanban' },
+        { id: 'smtp_api', label: 'E-mail, API a registry' },
+        { id: 'security', label: 'Zabezpečení a zálohy' },
       ],
     },
   ];
@@ -847,6 +865,12 @@ export const SettingsPage: React.FC<{
                             value={practiceCountry}
                             onChange={(e) => setPracticeCountry(e.target.value)}
                             disabled={!isAdmin}
+                            allowCreate
+                            clearable
+                            searchable
+                            listKey="vetivo-countries"
+                            createLabel="Přidat"
+                            searchPlaceholder="Vyhledat nebo přidat stát…"
                           >
                             <option value="Česká republika">Česká republika</option>
                             <option value="Slovenská republika">Slovenská republika</option>
@@ -1002,17 +1026,57 @@ export const SettingsPage: React.FC<{
               </div>
             )}
 
-            {/* 2. OBECNÉ (/settings/advanced archetype) */}
-            {section === 'general' && (
+            {/* 2. PŘEDVOLBY A NOTIFIKACE */}
+            {section === 'preferences' && (
               <div>
-                <div className="vet-brevo-section-divider-header">
-                  <h2>Obecné</h2>
+                <div className="vet-brevo-page-header" style={{ marginBottom: 16 }}>
+                  <div>
+                    <h1 className="vet-brevo-page-h1">Předvolby a notifikace</h1>
+                    <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                      Jazyk rozhraní, formát data a času a přehled upozornění v systému.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="vet-brevo-narrow-stack">
-                  <div>
-                    <h3 className="vet-brevo-subsection-title">Datum a čas</h3>
-                    <div style={{ maxWidth: 320 }}>
+                <UnderlineTabs
+                  activeId={prefTab}
+                  onChange={(id) => setPrefTab(id as 'locale' | 'notifications')}
+                  tabs={[
+                    { id: 'locale', label: 'Jazyk a formáty' },
+                    { id: 'notifications', label: 'Notifikace a upozornění' },
+                  ]}
+                />
+
+                {prefTab === 'locale' && (
+                  <div className="vet-brevo-narrow-stack" style={{ marginTop: 24 }}>
+                    <div>
+                      <h3 className="vet-brevo-subsection-title">Jazyk rozhraní</h3>
+                      <div className="vet-brevo-locale-grid">
+                        {(
+                          [
+                            { id: 'cs', title: 'Čeština', sub: 'Česká republika (výchozí)' },
+                            { id: 'sk', title: 'Slovenčina', sub: 'Slovenská republika' },
+                            { id: 'en', title: 'English', sub: 'International' },
+                          ] as const
+                        ).map((loc) => (
+                          <button
+                            key={loc.id}
+                            type="button"
+                            className={`vet-brevo-locale-tile ${
+                              settings.language === loc.id ? 'vet-brevo-locale-tile-active' : ''
+                            }`}
+                            onClick={() => setSettings((prev) => ({ ...prev, language: loc.id }))}
+                          >
+                            <div style={{ fontWeight: 700, fontSize: 15 }}>{loc.title}</div>
+                            <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
+                              {loc.sub}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={{ maxWidth: 340 }}>
                       <Field label="Časové pásmo">
                         <Select
                           value={settings.timezone}
@@ -1026,220 +1090,141 @@ export const SettingsPage: React.FC<{
                         </Select>
                       </Field>
                     </div>
-                  </div>
 
-                  <div>
-                    <h3 className="vet-brevo-subsection-title">Formát času</h3>
-                    <div className="vet-brevo-radio-row">
-                      <label className="vet-brevo-radio-label">
-                        <input
-                          type="radio"
-                          name="timeFormat"
-                          checked={settings.timeFormat === '24h'}
-                          onChange={() => setSettings((prev) => ({ ...prev, timeFormat: '24h' }))}
-                        />
-                        <span>24 hodin</span>
-                      </label>
-                      <label className="vet-brevo-radio-label">
-                        <input
-                          type="radio"
-                          name="timeFormat"
-                          checked={settings.timeFormat === '12h'}
-                          onChange={() => setSettings((prev) => ({ ...prev, timeFormat: '12h' }))}
-                        />
-                        <span>12 hodin</span>
-                      </label>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="vet-brevo-subsection-title">Formát data</h3>
-                    <div className="vet-brevo-radio-row">
-                      {(['DD.MM.YYYY', 'DD-MM-YYYY', 'YYYY-MM-DD'] as const).map((fmt) => (
-                        <label key={fmt} className="vet-brevo-radio-label">
+                    <div>
+                      <h3 className="vet-brevo-subsection-title">Formát času</h3>
+                      <div className="vet-brevo-radio-row">
+                        <label className="vet-brevo-radio-label">
                           <input
                             type="radio"
-                            name="dateFormat"
-                            checked={settings.dateFormat === fmt}
-                            onChange={() => setSettings((prev) => ({ ...prev, dateFormat: fmt }))}
+                            name="timeFormat"
+                            checked={settings.timeFormat === '24h'}
+                            onChange={() => setSettings((prev) => ({ ...prev, timeFormat: '24h' }))}
                           />
-                          <span>{fmt}</span>
+                          <span>24 hodin</span>
                         </label>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="vet-brevo-subsection-title">Notifikace</h3>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <label className="vet-brevo-checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={!settings.notifyActivity}
-                          onChange={(e) =>
-                            setSettings((prev) => ({ ...prev, notifyActivity: !e.target.checked }))
-                          }
-                        />
-                        <span>Pozastavit informační notifikace o běžné aktivitě v aplikaci</span>
-                      </label>
-                      <label className="vet-brevo-checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={settings.notifyLowStock}
-                          onChange={(e) =>
-                            setSettings((prev) => ({ ...prev, notifyLowStock: e.target.checked }))
-                          }
-                        />
-                        <span>
-                          Upozornit e-mailem při poklesu zásoby léčiva pod stanovený limit (
-                          {settings.lowStockThreshold} ks)
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="vet-brevo-subsection-title">Vaše faktury</h3>
-                    <label className="vet-brevo-checkbox-row">
-                      <input
-                        type="checkbox"
-                        checked={settings.emailInvoices}
-                        onChange={(e) =>
-                          setSettings((prev) => ({ ...prev, emailInvoices: e.target.checked }))
-                        }
-                      />
-                      <span>Zasílat kopie vystavených dokladů a měsíční souhrn e-mailem</span>
-                    </label>
-                  </div>
-
-                  <div>
-                    <Button
-                      onClick={() =>
-                        handleSavePreferences(
-                          {
-                            timezone: settings.timezone,
-                            timeFormat: settings.timeFormat,
-                            dateFormat: settings.dateFormat,
-                            notifyActivity: settings.notifyActivity,
-                            notifyLowStock: settings.notifyLowStock,
-                            emailInvoices: settings.emailInvoices,
-                          },
-                          'Obecné předvolby byly uloženy.'
-                        )
-                      }
-                      disabled={saving}
-                    >
-                      Uložit
-                    </Button>
-                  </div>
-
-                  <div className="vet-brevo-danger-zone">
-                    <h3 className="vet-brevo-subsection-title" style={{ marginBottom: 2 }}>
-                      Krizové zabezpečení relací
-                    </h3>
-                    <button
-                      type="button"
-                      className="vet-brevo-danger-btn"
-                      onClick={async () => {
-                        await api.post('/api/v1/auth/revoke-all', {});
-                        await onLogout();
-                      }}
-                    >
-                      <ShieldAlert size={16} /> Vzdáleně odhlásit všechna zařízení
-                    </button>
-                    <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                      Okamžitě zneplatní přihlášení na ztraceném terénním telefonu, tabletu i prohlížeči.
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 3. JAZYK A LOKALIZACE (/settings/localization archetype) */}
-            {section === 'localization' && (
-              <div>
-                <div className="vet-brevo-section-divider-header">
-                  <h2>Jazyk a lokalizace</h2>
-                </div>
-                <div className="vet-brevo-narrow-stack">
-                  <div>
-                    <h3 className="vet-brevo-subsection-title">Jazyk rozhraní</h3>
-                    <div className="vet-brevo-locale-grid">
-                      {(
-                        [
-                          { id: 'cs', title: 'Čeština', sub: 'Česká republika (výchozí)' },
-                          { id: 'sk', title: 'Slovenčina', sub: 'Slovenská republika' },
-                          { id: 'en', title: 'English', sub: 'International' },
-                        ] as const
-                      ).map((loc) => (
-                        <button
-                          key={loc.id}
-                          type="button"
-                          className={`vet-brevo-locale-tile ${
-                            settings.language === loc.id ? 'vet-brevo-locale-tile-active' : ''
-                          }`}
-                          onClick={() => setSettings((prev) => ({ ...prev, language: loc.id }))}
-                        >
-                          <div style={{ fontWeight: 700, fontSize: 15 }}>{loc.title}</div>
-                          <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}>
-                            {loc.sub}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="vet-brevo-subsection-title">Měna dokladů a ceníku</h3>
-                    <div className="vet-brevo-radio-row">
-                      {(['CZK', 'EUR'] as const).map((cur) => (
-                        <label key={cur} className="vet-brevo-radio-label">
+                        <label className="vet-brevo-radio-label">
                           <input
                             type="radio"
-                            name="currency"
-                            checked={settings.currency === cur}
-                            onChange={() => setSettings((prev) => ({ ...prev, currency: cur }))}
+                            name="timeFormat"
+                            checked={settings.timeFormat === '12h'}
+                            onChange={() => setSettings((prev) => ({ ...prev, timeFormat: '12h' }))}
                           />
-                          <span>{cur === 'CZK' ? 'CZK – Česká koruna (Kč)' : 'EUR – Euro (€)'}</span>
+                          <span>12 hodin</span>
                         </label>
-                      ))}
+                      </div>
                     </div>
-                  </div>
 
-                  <div>
-                    <h3 className="vet-brevo-subsection-title">Aktuálně platná sazba DPH</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                      <Badge tone="success">Aktivní: {vatResolved.activeRate} %</Badge>
+                    <div>
+                      <h3 className="vet-brevo-subsection-title">Formát data</h3>
+                      <div className="vet-brevo-radio-row">
+                        {(['DD.MM.YYYY', 'DD-MM-YYYY', 'YYYY-MM-DD'] as const).map((fmt) => (
+                          <label key={fmt} className="vet-brevo-radio-label">
+                            <input
+                              type="radio"
+                              name="dateFormat"
+                              checked={settings.dateFormat === fmt}
+                              onChange={() => setSettings((prev) => ({ ...prev, dateFormat: fmt }))}
+                            />
+                            <span>{fmt}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
                       <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setBillingTab('vat');
-                          navigateSection('billing');
-                        }}
+                        onClick={() =>
+                          handleSavePreferences(
+                            {
+                              language: settings.language,
+                              timezone: settings.timezone,
+                              timeFormat: settings.timeFormat,
+                              dateFormat: settings.dateFormat,
+                            },
+                            'Jazyk a formáty byly uloženy.'
+                          )
+                        }
+                        disabled={saving}
                       >
-                        Spravovat sazby DPH a datum platnosti →
+                        Uložit nastavení
                       </Button>
                     </div>
                   </div>
+                )}
 
-                  <div>
-                    <Button
-                      onClick={() =>
-                        handleSavePreferences(
-                          {
-                            language: settings.language,
-                            currency: settings.currency,
-                          },
-                          'Lokalizace a měna byly uloženy.'
-                        )
+                {prefTab === 'notifications' && (
+                  <div className="vet-brevo-narrow-stack" style={{ marginTop: 24 }}>
+                    <Switch
+                      checked={settings.crmNotifications.newVisit}
+                      onChange={(val) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          crmNotifications: { ...prev.crmNotifications, newVisit: val },
+                        }))
                       }
-                      disabled={saving}
-                    >
-                      Uložit lokalizaci
-                    </Button>
+                      label="Nová naplánovaná návštěva nebo požadavek z klientského portálu"
+                    />
+                    <Switch
+                      checked={settings.crmNotifications.vaccineReminder}
+                      onChange={(val) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          crmNotifications: { ...prev.crmNotifications, vaccineReminder: val },
+                        }))
+                      }
+                      label="Blížící se termín přeočkování, kontroly nebo ochranné lhůty"
+                    />
+                    <Switch
+                      checked={settings.crmNotifications.labResult}
+                      onChange={(val) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          crmNotifications: { ...prev.crmNotifications, labResult: val },
+                        }))
+                      }
+                      label="Doručený laboratorní výsledek"
+                    />
+                    <Switch
+                      checked={settings.crmNotifications.overdueInvoice}
+                      onChange={(val) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          crmNotifications: { ...prev.crmNotifications, overdueInvoice: val },
+                        }))
+                      }
+                      label="Faktura po splatnosti"
+                    />
+                    <Switch
+                      checked={settings.notifyLowStock}
+                      onChange={(val) => setSettings((prev) => ({ ...prev, notifyLowStock: val }))}
+                      label={`Upozornit při poklesu zásoby léčiva pod limit (${settings.lowStockThreshold} ks)`}
+                    />
+                    <Switch
+                      checked={settings.notifyActivity}
+                      onChange={(val) => setSettings((prev) => ({ ...prev, notifyActivity: val }))}
+                      label="Zobrazovat informační notifikace o běžné aktivitě v aplikaci"
+                    />
+
+                    <div>
+                      <Button
+                        onClick={() =>
+                          handleSavePreferences(
+                            {
+                              crmNotifications: settings.crmNotifications,
+                              notifyLowStock: settings.notifyLowStock,
+                              notifyActivity: settings.notifyActivity,
+                            },
+                            'Notifikace a upozornění byly uloženy.'
+                          )
+                        }
+                        disabled={saving}
+                      >
+                        Uložit notifikace
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
 
@@ -1415,10 +1400,14 @@ export const SettingsPage: React.FC<{
                   <div>
                     <h1 className="vet-brevo-page-h1">Fakturace, banky a DPH</h1>
                     <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                      Bankovní účet pro SPAYD QR platby, splatnost faktur, měna a plánování změn sazeb DPH.
+                      Bankovní účet pro SPAYD QR platby, splatnost faktur, měna a české sazby DPH.
                     </p>
                   </div>
-                  <Badge tone="success">Aktivní DPH: {vatResolved.activeRate} %</Badge>
+                  {billingTab === 'vat' && isAdmin && (
+                    <Button onClick={handleOpenAddVatCategory}>
+                      <Plus size={16} /> Přidat další sazbu
+                    </Button>
+                  )}
                 </div>
 
                 <UnderlineTabs
@@ -1496,6 +1485,14 @@ export const SettingsPage: React.FC<{
                       </div>
                     </div>
 
+                    <Switch
+                      checked={settings.emailInvoices}
+                      onChange={(val) =>
+                        setSettings((prev) => ({ ...prev, emailInvoices: val }))
+                      }
+                      label="Zasílat kopie vystavených dokladů a měsíční souhrn e-mailem"
+                    />
+
                     {isAdmin && (
                       <div style={{ marginTop: 4 }}>
                         <Button type="submit" disabled={saving}>
@@ -1507,21 +1504,44 @@ export const SettingsPage: React.FC<{
                 )}
 
                 {billingTab === 'vat' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 24, marginTop: 24 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 20, marginTop: 24 }}>
+                    <div className="vet-brevo-info-banner" style={{ marginBottom: 0 }}>
+                      <span className="vet-brevo-info-icon">i</span>
+                      <div>
+                        <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                          Zákonné sazby DPH v České republice (od 1. 1. 2024)
+                        </div>
+                        <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                          {applyCzechTypography(
+                            'V ČR platí dvě zákonné sazby DPH: základní 21 % (veterinární služby, vyšetření, operace) a snížená 12 % (samostatný prodej veterinárních léčiv dle přílohy č. 3 zákona o DPH), plus 0 % pro osvobozená plnění či neplátce. Pokud se zákonná sazba od určitého data změní, klikněte u dané sazby na „Změnit od data“ – od zvoleného dne se automaticky aktivuje nová výše a původní se přesune do historie.'
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
                     <DataTable
                       rows={vatResolved.entries}
                       rowKey={(v) => v.id}
                       columns={[
                         {
+                          key: 'category',
+                          header: 'Kategorie',
+                          render: (v) => (
+                            <strong>
+                              {VAT_CATEGORY_LABELS[v.category ?? 'standard'] ?? v.category}
+                            </strong>
+                          ),
+                        },
+                        {
                           key: 'rate',
-                          header: 'Sazba DPH',
+                          header: 'Sazba',
                           numeric: true,
                           render: (v) => <strong className="tabular-nums">{v.rate} %</strong>,
                         },
                         {
                           key: 'label',
-                          header: 'Popisek',
-                          render: (v) => v.label || 'Sazba DPH',
+                          header: 'Použití / popis',
+                          render: (v) => v.label || '—',
                         },
                         {
                           key: 'from',
@@ -1538,85 +1558,53 @@ export const SettingsPage: React.FC<{
                             ) : v.status === 'scheduled' ? (
                               <Badge tone="info">Naplánováno</Badge>
                             ) : (
-                              <Badge tone="neutral">Neaktivní (historická)</Badge>
+                              <Badge tone="neutral">Historická</Badge>
                             ),
                         },
                         ...(isAdmin
                           ? [
                               {
-                                key: 'del',
+                                key: 'actions',
                                 header: 'Akce',
-                                render: (v: { id: string }) =>
-                                  vatResolved.entries.length > 1 ? (
-                                    <Button
-                                      size="sm"
-                                      variant="secondary"
-                                      disabled={saving}
-                                      onClick={() => handleDeleteVatRate(v.id)}
-                                    >
-                                      <Trash2 size={14} /> Smazat
-                                    </Button>
-                                  ) : (
-                                    <span style={{ color: 'var(--vet-text-muted)' }}>Výchozí</span>
-                                  ),
+                                render: (v: {
+                                  id: string;
+                                  category?: string;
+                                  rate: number;
+                                  label?: string;
+                                  status: 'active' | 'scheduled' | 'inactive';
+                                }) => (
+                                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                    {v.status === 'active' && (
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={saving}
+                                        onClick={() => handleOpenChangeVatRate(v)}
+                                      >
+                                        <Pencil size={14} /> Změnit od data
+                                      </Button>
+                                    )}
+                                    {(v.status !== 'active' ||
+                                      !['standard', 'reduced', 'zero'].includes(
+                                        v.category ?? 'standard'
+                                      )) &&
+                                      vatResolved.entries.length > 1 && (
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          disabled={saving}
+                                          onClick={() => handleDeleteVatRate(v.id)}
+                                        >
+                                          <Trash2 size={14} /> Smazat
+                                        </Button>
+                                      )}
+                                  </div>
+                                ),
                               },
                             ]
                           : []),
                       ]}
                     />
-
-                    {isAdmin && (
-                      <Card
-                        title="Naplánovat novou sazbu DPH"
-                        subtitle="Jakmile nastane zvolené datum, nová sazba se automaticky aktivuje a předchozí se označí jako neaktivní."
-                      >
-                        <form
-                          onSubmit={handleAddVatRate}
-                          style={{
-                            display: 'flex',
-                            gap: 12,
-                            flexWrap: 'wrap',
-                            alignItems: 'flex-end',
-                          }}
-                        >
-                          <div style={{ width: 140 }}>
-                            <Field label="Nová sazba (%)">
-                              <Input
-                                type="number"
-                                min={0}
-                                max={99}
-                                step="0.5"
-                                value={newVatRate}
-                                onChange={(e) => setNewVatRate(e.target.value)}
-                                required
-                              />
-                            </Field>
-                          </div>
-                          <div style={{ width: 190 }}>
-                            <Field label="Platná od data">
-                              <Input
-                                type="date"
-                                value={newVatValidFrom}
-                                onChange={(e) => setNewVatValidFrom(e.target.value)}
-                                required
-                              />
-                            </Field>
-                          </div>
-                          <div style={{ flex: 1, minWidth: 220 }}>
-                            <Field label="Popisek (volitelné)">
-                              <Input
-                                value={newVatLabel}
-                                onChange={(e) => setNewVatLabel(e.target.value)}
-                                placeholder="Např. Základní sazba DPH 2027"
-                              />
-                            </Field>
-                          </div>
-                          <Button type="submit" disabled={saving}>
-                            <Plus size={16} /> Naplánovat sazbu
-                          </Button>
-                        </form>
-                      </Card>
-                    )}
                   </div>
                 )}
               </div>
@@ -1627,7 +1615,7 @@ export const SettingsPage: React.FC<{
               <div>
                 <div className="vet-brevo-page-header">
                   <div>
-                    <h1 className="vet-brevo-page-h1">Stavebnice modulů praxe</h1>
+                    <h1 className="vet-brevo-page-h1">Moduly systému</h1>
                     <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
                       Zapínejte pouze moduly, které vaše ordinace nebo terénní praxe skutečně využívá.
                     </p>
@@ -1685,7 +1673,7 @@ export const SettingsPage: React.FC<{
             {section === 'smtp_api' && (
               <div>
                 <div className="vet-brevo-page-header">
-                  <h1 className="vet-brevo-page-h1">SMTP, API & Integrace</h1>
+                  <h1 className="vet-brevo-page-h1">E-mail, API a registry</h1>
                   {isAdmin && (
                     <Button onClick={() => setKeyDrawerOpen(true)}>
                       <Plus size={16} /> Vygenerovat API klíč
@@ -1946,16 +1934,16 @@ export const SettingsPage: React.FC<{
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700, marginBottom: 4 }}>
                       {modules.M11
-                        ? 'Placený modul AI terénní kopilot (M11 – Pro AI) je aktivní'
-                        : 'Placený modul AI terénní kopilot (M11 – Pro AI) není v základním tarifu'}
+                        ? 'Modul AI asistent (M11) je aktivní'
+                        : 'Modul AI asistent (M11) je momentálně vypnutý'}
                     </div>
                     <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginBottom: 12 }}>
                       {applyCzechTypography(
-                        'Doplňková placená služba (balíček Pro AI / +290 Kč měsíčně): jedním diktátem zapíše návštěvu podle GPS i majitele, naplánuje kalendář, otevře dokumenty a pohlídá lékové kontraindikace. Nikdy neodesílá data bez vědomí lékařky.'
+                        'Volitelný rozšiřující modul pro hlasové diktování návštěv, automatické strukturování SOAP zpráv, GPS kontext a klinické souhrny. Data se nikdy neodesílají bez vědomí lékaře.'
                       )}
                     </div>
                     <Button size="sm" variant="secondary" onClick={() => onToggleModule('M11')}>
-                      {modules.M11 ? 'Vypnout modul M11' : 'Aktivovat placený modul M11'}
+                      {modules.M11 ? 'Vypnout modul M11' : 'Zapnout modul M11'}
                     </Button>
                   </div>
                 </div>
@@ -2021,59 +2009,30 @@ export const SettingsPage: React.FC<{
               </div>
             )}
 
-            {/* 9. ZABEZPEČENÍ A RELACE (/security/two-factor-authentication archetype) */}
+            {/* 9. ZABEZPEČENÍ A ZÁLOHY */}
             {section === 'security' && (
               <div>
-                <div className="vet-brevo-page-header">
-                  <h1 className="vet-brevo-page-h1">Zabezpečení</h1>
+                <div className="vet-brevo-page-header" style={{ marginBottom: 16 }}>
+                  <div>
+                    <h1 className="vet-brevo-page-h1">Zabezpečení a zálohy</h1>
+                    <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                      Přihlášená zařízení, auditní záznam změn a export zálohy dat praxe.
+                    </p>
+                  </div>
                 </div>
 
                 <UnderlineTabs
                   activeId={securityTab}
-                  onChange={(id) => setSecurityTab(id as '2fa' | 'sessions' | 'audit')}
+                  onChange={(id) => setSecurityTab(id as 'sessions' | 'audit' | 'backup')}
                   tabs={[
-                    { id: '2fa', label: 'Dvoufázové ověření' },
                     { id: 'sessions', label: 'Aktivní relace', count: sessions.length },
                     { id: 'audit', label: 'Auditní log', count: auditLogs.length },
+                    { id: 'backup', label: 'Záloha dat' },
                   ]}
                 />
 
-                {securityTab === '2fa' && (
-                  <div style={{ marginTop: 24, maxWidth: 680 }}>
-                    <div className="vet-brevo-info-banner">
-                      <span className="vet-brevo-info-icon">
-                        <ShieldCheck size={14} />
-                      </span>
-                      <div>
-                        <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                          Ochrana přístupu a vzdálené zneplatnění tokenů
-                        </div>
-                        <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                          Všechny relace jsou chráněny náhodným kryptografickým tokenem v databázi praxe s
-                          možností okamžitého odhlášení všech zařízení při ztrátě terénního telefonu nebo tabletu.
-                        </div>
-                      </div>
-                    </div>
-                    <Card title="Vzdálené odhlášení všech zařízení">
-                      <p style={{ margin: '0 0 14px 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                        Jedním kliknutím ukončíte všechny aktivní relace tohoto účtu na všech zařízeních.
-                      </p>
-                      <button
-                        type="button"
-                        className="vet-brevo-danger-btn"
-                        onClick={async () => {
-                          await api.post('/api/v1/auth/revoke-all', {});
-                          await onLogout();
-                        }}
-                      >
-                        <ShieldAlert size={16} /> Vzdáleně odhlásit všechna zařízení
-                      </button>
-                    </Card>
-                  </div>
-                )}
-
                 {securityTab === 'sessions' && (
-                  <div style={{ marginTop: 24 }}>
+                  <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
                     <DataTable
                       rows={sessions}
                       rowKey={(s) => s.tokenPrefix}
@@ -2105,6 +2064,27 @@ export const SettingsPage: React.FC<{
                         },
                       ]}
                     />
+
+                    <div className="vet-brevo-danger-zone" style={{ maxWidth: 680 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                        <ShieldCheck size={16} /> Vzdálené odhlášení všech zařízení
+                      </div>
+                      <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                        Jedním kliknutím ukončíte všechny aktivní relace tohoto účtu na telefonech, tabletech i v prohlížečích.
+                      </div>
+                      <div>
+                        <button
+                          type="button"
+                          className="vet-brevo-danger-btn"
+                          onClick={async () => {
+                            await api.post('/api/v1/auth/revoke-all', {});
+                            await onLogout();
+                          }}
+                        >
+                          <ShieldAlert size={16} /> Odhlásit všechna zařízení
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -2145,600 +2125,322 @@ export const SettingsPage: React.FC<{
                     />
                   </div>
                 )}
-              </div>
-            )}
 
-            {/* 10. ZÁLOHA & VET360 LITE */}
-            {section === 'backup' && (
-              <div style={{ maxWidth: 700 }}>
-                <div className="vet-brevo-page-header">
-                  <h1 className="vet-brevo-page-h1">Záloha & Vetivo LITE</h1>
-                </div>
-                <Card
-                  tone="cream"
-                  title="Krizová nezávislost praxe (Vetivo LITE)"
-                  subtitle="Kompletní export dat v otevřených formátech bez závislosti na serveru i internetu."
-                >
-                  <p style={{ marginTop: 0, color: 'var(--vet-text-muted)', fontSize: 15 }}>
-                    {applyCzechTypography(
-                      'Stáhněte si kdykoliv kompletní data praxe v otevřeném formátu JSON nebo samostatný nouzový prohlížeč prohlizec.html, který funguje v notebooku i v terénu bez připojení.'
-                    )}
-                  </p>
-                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 18 }}>
-                    <Button onClick={() => onDownloadBackup('html')}>
-                      <Download size={16} /> Stáhnout prohlizec.html
-                    </Button>
-                    <Button variant="secondary" onClick={() => onDownloadBackup('json')}>
-                      Stáhnout úplný export JSON
-                    </Button>
-                  </div>
-                </Card>
-              </div>
-            )}
-
-            {/* 11. VLASTNÍ POLE A ŠABLONY */}
-            {section === 'custom_fields' && (
-              <div style={{ maxWidth: 780 }}>
-                <div className="vet-brevo-page-header">
-                  <div>
-                    <h1 className="vet-brevo-page-h1">Vlastní pole a atributy</h1>
-                    <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                      Rozšiřte karty pacientů, majitelů nebo návštěv o vlastní evidenční pole.
-                    </p>
-                  </div>
-                </div>
-
-                <Card style={{ marginBottom: 20 }}>
-                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                    <div style={{ flex: 2, minWidth: 200 }}>
-                      <Field label="Název nového pole">
-                        <Input
-                          value={newAttrLabel}
-                          onChange={(e) => setNewAttrLabel(e.target.value)}
-                          placeholder="Např. Číslo pojistné smlouvy"
-                        />
-                      </Field>
-                    </div>
-                    <div style={{ flex: 1, minWidth: 150 }}>
-                      <Field label="Entita">
-                        <Select
-                          value={newAttrEntity}
-                          onChange={(e) => setNewAttrEntity(e.target.value as any)}
-                        >
-                          <option value="patient">Pacient</option>
-                          <option value="client">Majitel (klient)</option>
-                          <option value="visit">Klinická návštěva</option>
-                        </Select>
-                      </Field>
-                    </div>
-                    <div style={{ flex: 1, minWidth: 130 }}>
-                      <Field label="Typ">
-                        <Select
-                          value={newAttrType}
-                          onChange={(e) => setNewAttrType(e.target.value as any)}
-                        >
-                          <option value="text">Text</option>
-                          <option value="number">Číslo</option>
-                          <option value="date">Datum</option>
-                          <option value="boolean">Ano/Ne</option>
-                        </Select>
-                      </Field>
-                    </div>
-                    <Button
-                      onClick={async () => {
-                        if (!newAttrLabel.trim()) return;
-                        const next = [
-                          ...settings.customAttributes,
-                          {
-                            id: `attr_${Date.now()}`,
-                            entity: newAttrEntity,
-                            label: newAttrLabel.trim(),
-                            type: newAttrType,
-                          },
-                        ];
-                        setNewAttrLabel('');
-                        await handleSavePreferences(
-                          { customAttributes: next },
-                          'Vlastní atribut byl přidán.'
-                        );
-                      }}
+                {securityTab === 'backup' && (
+                  <div style={{ marginTop: 24, maxWidth: 680 }}>
+                    <Card
+                      title="Export a offline záloha dat (Vetivo LITE)"
+                      subtitle="Kompletní export dat v otevřených formátech bez závislosti na serveru i internetu."
                     >
-                      <Plus size={16} /> Přidat pole
-                    </Button>
-                  </div>
-                </Card>
-
-                <DataTable
-                  rows={settings.customAttributes}
-                  rowKey={(a) => a.id}
-                  columns={[
-                    { key: 'label', header: 'Název pole', render: (a) => <strong>{a.label}</strong> },
-                    {
-                      key: 'entity',
-                      header: 'Kde se zobrazuje',
-                      render: (a) =>
-                        a.entity === 'patient'
-                          ? 'Karta pacienta'
-                          : a.entity === 'client'
-                          ? 'Karta majitele'
-                          : 'Návštěva',
-                    },
-                    { key: 'type', header: 'Typ hodnoty', render: (a) => a.type },
-                    {
-                      key: 'del',
-                      header: 'Akce',
-                      render: (a) => (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            handleSavePreferences(
-                              {
-                                customAttributes: settings.customAttributes.filter(
-                                  (x) => x.id !== a.id
-                                ),
-                              },
-                              'Atribut byl odstraněn.'
-                            )
-                          }
-                        >
-                          <Trash2 size={14} /> Odebrat
+                      <p style={{ marginTop: 0, color: 'var(--vet-text-muted)', fontSize: 14.5 }}>
+                        {applyCzechTypography(
+                          'Stáhněte si kdykoli kompletní data praxe v otevřeném formátu JSON nebo samostatný nouzový prohlížeč prohlizec.html, který funguje v notebooku i v terénu bez připojení.'
+                        )}
+                      </p>
+                      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 18 }}>
+                        <Button onClick={() => onDownloadBackup('html')}>
+                          <Download size={16} /> Stáhnout prohlizec.html
                         </Button>
-                      ),
-                    },
-                  ]}
-                />
-              </div>
-            )}
-
-            {/* 12. KLIENTI A KARTOTÉKA (/contact/settings card hub archetype) */}
-            {section === 'crm_clients' && (
-              <div>
-                {!clientsDrilldown ? (
-                  <>
-                    <div className="vet-brevo-page-header">
-                      <h1 className="vet-brevo-page-h1">Nastavení klientů a kartotéky</h1>
-                    </div>
-                    <div className="vet-brevo-hub-stack">
-                      <button
-                        type="button"
-                        className="vet-brevo-hub-card"
-                        onClick={() => setSection('custom_fields')}
-                      >
-                        <Sliders size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
-                        <div>
-                          <div className="vet-brevo-hub-title">Atributy klientů a pacientů</div>
-                          <div className="vet-brevo-hub-desc">
-                            Nastavte vlastní pole pro evidenci majitelů, stájí i pacientů.
-                          </div>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="vet-brevo-hub-card"
-                        onClick={() => setClientsDrilldown('consents')}
-                      >
-                        <FileText size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
-                        <div>
-                          <div className="vet-brevo-hub-title">Skupiny souhlasů (GDPR)</div>
-                          <div className="vet-brevo-hub-desc">
-                            Spravujte souhlasy majitelů pro léčbu, upomínky a klientský portál.
-                          </div>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="vet-brevo-hub-card"
-                        onClick={() => setClientsDrilldown('reminders')}
-                      >
-                        <Mail size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
-                        <div>
-                          <div className="vet-brevo-hub-title">Upomínky vakcinací a lhůt</div>
-                          <div className="vet-brevo-hub-desc">
-                            Automatické kontroly pravidelných očkování, odčervení a ochranných lhůt.
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ maxWidth: 680 }}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setClientsDrilldown(null)}
-                      style={{ marginBottom: 14 }}
-                    >
-                      <ArrowLeft size={15} /> Zpět na nastavení klientů
-                    </Button>
-
-                    {clientsDrilldown === 'consents' && (
-                      <Card title="Skupiny souhlasů GDPR">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                          {settings.consentGroups.map((g) => (
-                            <div
-                              key={g.id}
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                padding: '10px 12px',
-                                border: '1px solid var(--vet-border-subtle)',
-                                borderRadius: 10,
-                              }}
-                            >
-                              <div>
-                                <div style={{ fontWeight: 600 }}>{g.name}</div>
-                                <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
-                                  {g.required ? 'Povinný souhlas' : 'Volitelný souhlas'}
-                                </div>
-                              </div>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() =>
-                                  handleSavePreferences(
-                                    {
-                                      consentGroups: settings.consentGroups.filter((x) => x.id !== g.id),
-                                    },
-                                    'Skupina souhlasů odstraněna.'
-                                  )
-                                }
-                              >
-                                <Trash2 size={14} />
-                              </Button>
-                            </div>
-                          ))}
-                          <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-                            <Input
-                              value={newConsentName}
-                              onChange={(e) => setNewConsentName(e.target.value)}
-                              placeholder="Název nové skupiny souhlasu…"
-                            />
-                            <Button
-                              onClick={async () => {
-                                if (!newConsentName.trim()) return;
-                                const next = [
-                                  ...settings.consentGroups,
-                                  {
-                                    id: `gdpr_${Date.now()}`,
-                                    name: newConsentName.trim(),
-                                    required: false,
-                                  },
-                                ];
-                                setNewConsentName('');
-                                await handleSavePreferences(
-                                  { consentGroups: next },
-                                  'Skupina souhlasů přidána.'
-                                );
-                              }}
-                            >
-                              Přidat
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    )}
-
-                    {clientsDrilldown === 'reminders' && (
-                      <Card title="Upomínky vakcinací a lhůt">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                          <Switch
-                            checked={settings.crmNotifications.vaccineReminder}
-                            onChange={(val) =>
-                              setSettings((prev) => ({
-                                ...prev,
-                                crmNotifications: { ...prev.crmNotifications, vaccineReminder: val },
-                              }))
-                            }
-                            label="Odesílat upozornění před vypršením vakcinace"
-                          />
-                          <Switch
-                            checked={settings.crmNotifications.labResult}
-                            onChange={(val) =>
-                              setSettings((prev) => ({
-                                ...prev,
-                                crmNotifications: { ...prev.crmNotifications, labResult: val },
-                              }))
-                            }
-                            label="Upozornit na doručený laboratorní výsledek"
-                          />
-                          <div>
-                            <Button
-                              onClick={() =>
-                                handleSavePreferences(
-                                  { crmNotifications: settings.crmNotifications },
-                                  'Nastavení upomínek bylo uloženo.'
-                                )
-                              }
-                            >
-                              Uložit upomínky
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    )}
+                        <Button variant="secondary" onClick={() => onDownloadBackup('json')}>
+                          Stáhnout úplný export JSON
+                        </Button>
+                      </div>
+                    </Card>
                   </div>
                 )}
               </div>
             )}
 
-            {/* 13. NÁVŠTĚVY A KANBAN (/crm/settings 5-card hub archetype) */}
-            {section === 'crm_visits' && (
+            {/* 10. KARTOTÉKA A ORDINACE */}
+            {section === 'clinic_workflow' && (
               <div>
-                {!visitsDrilldown ? (
-                  <>
-                    <div className="vet-brevo-page-header">
-                      <h1 className="vet-brevo-page-h1">Nastavení</h1>
-                    </div>
+                <div className="vet-brevo-page-header" style={{ marginBottom: 16 }}>
+                  <div>
+                    <h1 className="vet-brevo-page-h1">Kartotéka a ordinace</h1>
+                    <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                      Pracovní stavy návštěv, vlastní evidenční pole a šablony souhlasů majitelů (GDPR).
+                    </p>
+                  </div>
+                </div>
 
-                    <div className="vet-brevo-hub-stack">
-                      <button
-                        type="button"
-                        className="vet-brevo-hub-card"
-                        onClick={() => setVisitsDrilldown('notifications')}
-                      >
-                        <Bell size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
-                        <div>
-                          <div className="vet-brevo-hub-title">Moje notifikace</div>
-                          <div className="vet-brevo-hub-desc">
-                            Nastavte, o jakých událostech návštěv a dokladů chcete dostávat upozornění
-                          </div>
-                        </div>
-                      </button>
+                <UnderlineTabs
+                  activeId={workflowTab}
+                  onChange={(id) => setWorkflowTab(id as 'stages' | 'fields' | 'consents')}
+                  tabs={[
+                    { id: 'stages', label: 'Stavy návštěv', count: settings.kanbanStages.length },
+                    { id: 'fields', label: 'Vlastní pole', count: settings.customAttributes.length },
+                    { id: 'consents', label: 'GDPR souhlasy', count: settings.consentGroups.length },
+                  ]}
+                />
 
-                      <button
-                        type="button"
-                        className="vet-brevo-hub-card"
-                        onClick={() => setSection('users')}
-                      >
-                        <Users size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
-                        <div>
-                          <div className="vet-brevo-hub-title">Spolupráce týmu</div>
-                          <div className="vet-brevo-hub-desc">
-                            Pozvěte lékaře, asistenty a účetní do své veterinární praxe
-                          </div>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="vet-brevo-hub-card"
-                        onClick={() => setVisitsDrilldown('stages')}
-                      >
-                        <Kanban size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
-                        <div>
-                          <div className="vet-brevo-hub-title">Nastavení fází a Kanbanu</div>
-                          <div className="vet-brevo-hub-desc">
-                            Upravte své Kanban sloupce, fáze návštěv a zobrazení karet
-                          </div>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="vet-brevo-hub-card"
-                        onClick={() => setSection('custom_fields')}
-                      >
-                        <Sliders size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
-                        <div>
-                          <div className="vet-brevo-hub-title">Atributy návštěv a případů</div>
-                          <div className="vet-brevo-hub-desc">
-                            Spravujte nebo vytvářejte vlastní pole pro návštěvy, pacienty a klienty
-                          </div>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="vet-brevo-hub-card"
-                        onClick={() => {
-                          setBillingTab('bank');
-                          navigateSection('billing');
-                        }}
-                      >
-                        <Coins size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
-                        <div>
-                          <div className="vet-brevo-hub-title">Fakturace, banky a DPH</div>
-                          <div className="vet-brevo-hub-desc">
-                            Bankovní účet, splatnost faktur, výchozí měna a časové sazby DPH
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ maxWidth: 680 }}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setVisitsDrilldown(null)}
-                      style={{ marginBottom: 14 }}
+                {workflowTab === 'stages' && (
+                  <div style={{ marginTop: 24, maxWidth: 720, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <Card
+                      title="Pracovní stavy návštěv"
+                      subtitle="Určují kroky, kterými návštěva v systému prochází (od objednání přes vyšetření po uzavření)."
                     >
-                      <ArrowLeft size={15} /> Zpět na nastavení
-                    </Button>
-
-                    {visitsDrilldown === 'notifications' && (
-                      <Card title="Moje notifikace událostí">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                          <Switch
-                            checked={settings.crmNotifications.newVisit}
-                            onChange={(val) =>
-                              setSettings((prev) => ({
-                                ...prev,
-                                crmNotifications: { ...prev.crmNotifications, newVisit: val },
-                              }))
-                            }
-                            label="Nová naplánovaná návštěva nebo požadavek z portálu majitele"
-                          />
-                          <Switch
-                            checked={settings.crmNotifications.overdueInvoice}
-                            onChange={(val) =>
-                              setSettings((prev) => ({
-                                ...prev,
-                                crmNotifications: { ...prev.crmNotifications, overdueInvoice: val },
-                              }))
-                            }
-                            label="Faktura po splatnosti"
-                          />
-                          <Switch
-                            checked={settings.crmNotifications.vaccineReminder}
-                            onChange={(val) =>
-                              setSettings((prev) => ({
-                                ...prev,
-                                crmNotifications: { ...prev.crmNotifications, vaccineReminder: val },
-                              }))
-                            }
-                            label="Blížící se termín kontroly nebo přeočkování"
-                          />
-                          <div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {settings.kanbanStages.map((st, idx) => (
+                          <div
+                            key={st.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 12,
+                              padding: '10px 14px',
+                              borderRadius: 10,
+                              border: '1px solid var(--vet-border-subtle)',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <span
+                                style={{
+                                  width: 10,
+                                  height: 10,
+                                  borderRadius: 999,
+                                  background: st.color,
+                                }}
+                              />
+                              <strong>
+                                {idx + 1}. {st.label}
+                              </strong>
+                            </div>
                             <Button
+                              size="sm"
+                              variant="secondary"
                               onClick={() =>
                                 handleSavePreferences(
-                                  { crmNotifications: settings.crmNotifications },
-                                  'Notifikace událostí byly uloženy.'
+                                  {
+                                    kanbanStages: settings.kanbanStages.filter((x) => x.id !== st.id),
+                                  },
+                                  'Stav návštěvy byl odebrán.'
                                 )
                               }
                             >
-                              Uložit notifikace
+                              <Trash2 size={14} /> Odebrat
                             </Button>
                           </div>
+                        ))}
+
+                        <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+                          <Input
+                            value={newStageLabel}
+                            onChange={(e) => setNewStageLabel(e.target.value)}
+                            placeholder="Název nového stavu (např. Čeká na platbu)…"
+                          />
+                          <Button
+                            onClick={async () => {
+                              if (!newStageLabel.trim()) return;
+                              const next = [
+                                ...settings.kanbanStages,
+                                {
+                                  id: `stage_${Date.now()}`,
+                                  label: newStageLabel.trim(),
+                                  color: '#009260',
+                                },
+                              ];
+                              setNewStageLabel('');
+                              await handleSavePreferences(
+                                { kanbanStages: next },
+                                'Nový stav návštěvy byl přidán.'
+                              );
+                            }}
+                          >
+                            <Plus size={16} /> Přidat stav
+                          </Button>
                         </div>
-                      </Card>
-                    )}
+                      </div>
+                    </Card>
+                  </div>
+                )}
 
-                    {visitsDrilldown === 'stages' && (
-                      <Card title="Nastavení fází a sloupců Kanbanu">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                          {settings.kanbanStages.map((st, idx) => (
-                            <div
-                              key={st.id}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 12,
-                                padding: '10px 14px',
-                                borderRadius: 10,
-                                border: '1px solid var(--vet-border-subtle)',
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                <span
-                                  style={{
-                                    width: 10,
-                                    height: 10,
-                                    borderRadius: 999,
-                                    background: st.color,
-                                  }}
-                                />
-                                <strong>
-                                  {idx + 1}. {st.label}
-                                </strong>
-                              </div>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() =>
-                                  handleSavePreferences(
-                                    {
-                                      kanbanStages: settings.kanbanStages.filter((x) => x.id !== st.id),
-                                    },
-                                    'Fáze byla odebrána.'
-                                  )
-                                }
-                              >
-                                <Trash2 size={14} />
-                              </Button>
-                            </div>
-                          ))}
-
-                          <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+                {workflowTab === 'fields' && (
+                  <div style={{ marginTop: 24, maxWidth: 820, display: 'flex', flexDirection: 'column', gap: 20 }}>
+                    <Card title="Přidat vlastní evidenční pole">
+                      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                        <div style={{ flex: 2, minWidth: 200 }}>
+                          <Field label="Název nového pole">
                             <Input
-                              value={newStageLabel}
-                              onChange={(e) => setNewStageLabel(e.target.value)}
-                              placeholder="Název nové fáze (např. Čeká na platbu)…"
-                            />
-                            <Button
-                              onClick={async () => {
-                                if (!newStageLabel.trim()) return;
-                                const next = [
-                                  ...settings.kanbanStages,
-                                  {
-                                    id: `stage_${Date.now()}`,
-                                    label: newStageLabel.trim(),
-                                    color: '#009260',
-                                  },
-                                ];
-                                setNewStageLabel('');
-                                await handleSavePreferences(
-                                  { kanbanStages: next },
-                                  'Nová fáze Kanbanu byla přidána.'
-                                );
-                              }}
-                            >
-                              Přidat fázi
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    )}
-
-                    {visitsDrilldown === 'currency' && (
-                      <Card title="Měna a fakturační pravidla">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                          <div>
-                            <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 8 }}>
-                              Výchozí měna
-                            </div>
-                            <div className="vet-brevo-radio-row">
-                              {(['CZK', 'EUR'] as const).map((cur) => (
-                                <label key={cur} className="vet-brevo-radio-label">
-                                  <input
-                                    type="radio"
-                                    name="crmCurrency"
-                                    checked={settings.currency === cur}
-                                    onChange={() =>
-                                      setSettings((prev) => ({ ...prev, currency: cur }))
-                                    }
-                                  />
-                                  <span>{cur}</span>
-                                </label>
-                              ))}
-                            </div>
-                          </div>
-                          <Field label="Výchozí splatnost faktur (dny)">
-                            <Input
-                              type="number"
-                              value={String(settings.invoiceDueDays)}
-                              onChange={(e) =>
-                                setSettings((prev) => ({
-                                  ...prev,
-                                  invoiceDueDays: Math.max(1, Number(e.target.value) || 14),
-                                }))
-                              }
+                              value={newAttrLabel}
+                              onChange={(e) => setNewAttrLabel(e.target.value)}
+                              placeholder="Např. Číslo pojistné smlouvy"
                             />
                           </Field>
-                          <div>
+                        </div>
+                        <div style={{ flex: 1, minWidth: 150 }}>
+                          <Field label="Kde se zobrazuje">
+                            <Select
+                              value={newAttrEntity}
+                              onChange={(e) => setNewAttrEntity(e.target.value as any)}
+                            >
+                              <option value="patient">Karta pacienta</option>
+                              <option value="client">Karta majitele</option>
+                              <option value="visit">Klinická návštěva</option>
+                            </Select>
+                          </Field>
+                        </div>
+                        <div style={{ flex: 1, minWidth: 130 }}>
+                          <Field label="Typ hodnoty">
+                            <Select
+                              value={newAttrType}
+                              onChange={(e) => setNewAttrType(e.target.value as any)}
+                            >
+                              <option value="text">Text</option>
+                              <option value="number">Číslo</option>
+                              <option value="date">Datum</option>
+                              <option value="boolean">Ano/Ne</option>
+                            </Select>
+                          </Field>
+                        </div>
+                        <Button
+                          onClick={async () => {
+                            if (!newAttrLabel.trim()) return;
+                            const next = [
+                              ...settings.customAttributes,
+                              {
+                                id: `attr_${Date.now()}`,
+                                entity: newAttrEntity,
+                                label: newAttrLabel.trim(),
+                                type: newAttrType,
+                              },
+                            ];
+                            setNewAttrLabel('');
+                            await handleSavePreferences(
+                              { customAttributes: next },
+                              'Vlastní pole bylo přidáno.'
+                            );
+                          }}
+                        >
+                          <Plus size={16} /> Přidat pole
+                        </Button>
+                      </div>
+                    </Card>
+
+                    <DataTable
+                      rows={settings.customAttributes}
+                      rowKey={(a) => a.id}
+                      columns={[
+                        { key: 'label', header: 'Název pole', render: (a) => <strong>{a.label}</strong> },
+                        {
+                          key: 'entity',
+                          header: 'Kde se zobrazuje',
+                          render: (a) =>
+                            a.entity === 'patient'
+                              ? 'Karta pacienta'
+                              : a.entity === 'client'
+                                ? 'Karta majitele'
+                                : 'Návštěva',
+                        },
+                        {
+                          key: 'type',
+                          header: 'Typ hodnoty',
+                          render: (a) =>
+                            a.type === 'text'
+                              ? 'Text'
+                              : a.type === 'number'
+                                ? 'Číslo'
+                                : a.type === 'date'
+                                  ? 'Datum'
+                                  : 'Ano/Ne',
+                        },
+                        {
+                          key: 'del',
+                          header: 'Akce',
+                          render: (a) => (
                             <Button
+                              size="sm"
+                              variant="secondary"
                               onClick={() =>
                                 handleSavePreferences(
                                   {
-                                    currency: settings.currency,
-                                    invoiceDueDays: settings.invoiceDueDays,
+                                    customAttributes: settings.customAttributes.filter(
+                                      (x) => x.id !== a.id
+                                    ),
                                   },
-                                  'Měna a fakturační pravidla byly uloženy.'
+                                  'Vlastní pole bylo odstraněno.'
                                 )
                               }
                             >
-                              Uložit pravidla
+                              <Trash2 size={14} /> Odebrat
+                            </Button>
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                {workflowTab === 'consents' && (
+                  <div style={{ marginTop: 24, maxWidth: 720 }}>
+                    <Card
+                      title="Skupiny souhlasů majitelů (GDPR)"
+                      subtitle="Souhlasy pro ošetření, zasílání připomínek a přístup do klientského portálu."
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {settings.consentGroups.map((g) => (
+                          <div
+                            key={g.id}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              padding: '10px 14px',
+                              border: '1px solid var(--vet-border-subtle)',
+                              borderRadius: 10,
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontWeight: 600 }}>{g.name}</div>
+                              <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                                {g.required ? 'Povinný souhlas' : 'Volitelný souhlas'}
+                              </div>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                handleSavePreferences(
+                                  {
+                                    consentGroups: settings.consentGroups.filter((x) => x.id !== g.id),
+                                  },
+                                  'Skupina souhlasů byla odstraněna.'
+                                )
+                              }
+                            >
+                              <Trash2 size={14} /> Odebrat
                             </Button>
                           </div>
+                        ))}
+                        <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+                          <Input
+                            value={newConsentName}
+                            onChange={(e) => setNewConsentName(e.target.value)}
+                            placeholder="Název nové skupiny souhlasu…"
+                          />
+                          <Button
+                            onClick={async () => {
+                              if (!newConsentName.trim()) return;
+                              const next = [
+                                ...settings.consentGroups,
+                                {
+                                  id: `gdpr_${Date.now()}`,
+                                  name: newConsentName.trim(),
+                                  required: false,
+                                },
+                              ];
+                              setNewConsentName('');
+                              await handleSavePreferences(
+                                { consentGroups: next },
+                                'Skupina souhlasů byla přidána.'
+                              );
+                            }}
+                          >
+                            <Plus size={16} /> Přidat
+                          </Button>
                         </div>
-                      </Card>
-                    )}
+                      </div>
+                    </Card>
                   </div>
                 )}
               </div>
@@ -2895,6 +2597,74 @@ export const SettingsPage: React.FC<{
               value={newLocAddress}
               onChange={(e) => setNewLocAddress(e.target.value)}
               placeholder="Např. Benešov – střed"
+            />
+          </Field>
+        </form>
+      </SlideoutDrawer>
+
+      {/* Drawer: Změnit nebo přidat sazbu DPH */}
+      <SlideoutDrawer
+        open={vatDrawerOpen}
+        title={
+          vatDrawerMode === 'change'
+            ? `Změnit sazbu: ${VAT_CATEGORY_LABELS[vatCategory] ?? vatCategory}`
+            : 'Přidat další sazbu DPH'
+        }
+        onClose={() => setVatDrawerOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setVatDrawerOpen(false)}>
+              Zrušit
+            </Button>
+            <Button type="submit" form="vet-vat-rate-form" disabled={saving}>
+              {vatDrawerMode === 'change' ? 'Naplánovat změnu' : 'Přidat sazbu'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="vet-vat-rate-form"
+          onSubmit={handleSaveVatRate}
+          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+        >
+          {vatDrawerMode === 'add' && (
+            <Field label="Název kategorie sazby" required>
+              <Input
+                value={vatCategory}
+                onChange={(e) => setVatCategory(e.target.value)}
+                placeholder="Např. Druhá snížená sazba"
+                required
+              />
+            </Field>
+          )}
+          <Field label="Nová výše sazby (%)" required>
+            <Input
+              type="number"
+              min={0}
+              max={99}
+              step="0.5"
+              value={newVatRate}
+              onChange={(e) => setNewVatRate(e.target.value)}
+              required
+            />
+          </Field>
+          <Field
+            label="Platná od data"
+            required
+            hint="V tento den se automaticky aktivuje nová výše a dosavadní sazba v této kategorii se přesune do historie."
+          >
+            <Input
+              type="date"
+              value={newVatValidFrom}
+              onChange={(e) => setNewVatValidFrom(e.target.value)}
+              required
+            />
+          </Field>
+          <Field label="Použití / popis (volitelné)">
+            <Input
+              value={newVatLabel}
+              onChange={(e) => setNewVatLabel(e.target.value)}
+              placeholder="Např. Základní sazba (veterinární výkony a služby)"
             />
           </Field>
         </form>

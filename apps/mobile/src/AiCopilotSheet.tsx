@@ -209,8 +209,8 @@ export const AiCopilotSheet: React.FC<AiCopilotSheetProps> = ({
     <SlideoutDrawer
       open={open}
       onClose={onClose}
-      title="AI Terénní kopilot"
-      subtitle={aiEnabled ? 'Balíček Pro AI (M11)' : 'Placený doplněk (mimo základní tarif)'}
+      title="AI asistent"
+      subtitle={aiEnabled ? 'Modul M11 aktivní' : 'Volitelný rozšiřující modul (M11)'}
       width={430}
     >
       {!aiEnabled ? (
@@ -238,9 +238,9 @@ export const AiCopilotSheet: React.FC<AiCopilotSheetProps> = ({
                 }}
               >
                 <Crown size={13} />
-                Placený balíček Pro AI
+                Rozšiřující modul AI
               </span>
-              <Badge tone="neutral">M11 · +290 Kč/měs.</Badge>
+              <Badge tone="neutral">Modul M11</Badge>
             </div>
 
             <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--vet-text)', lineHeight: '23px' }}>
@@ -248,7 +248,7 @@ export const AiCopilotSheet: React.FC<AiCopilotSheetProps> = ({
             </div>
 
             <div style={{ fontSize: 14, lineHeight: '20px', color: 'var(--vet-text-muted)' }}>
-              Tato funkce není součástí bezplatného základního balíčku. Po aktivaci modulu <strong>M11</strong> získáte:
+              Modul <strong>M11</strong> je momentálně vypnutý. Po jeho zapnutí v nastavení získáte:
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5, color: 'var(--vet-text)' }}>

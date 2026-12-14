@@ -1486,7 +1486,9 @@ final class CoreController
             'currency' => 'CZK',
             'defaultVatRate' => 21,
             'vatRateSchedule' => [
-                ['id' => 'vat_2024_21', 'rate' => 21, 'validFrom' => '2024-01-01', 'label' => 'Základní sazba DPH'],
+                ['id' => 'vat_std_2024', 'category' => 'standard', 'rate' => 21, 'validFrom' => '2024-01-01', 'label' => 'Základní sazba (veterinární výkony a služby)'],
+                ['id' => 'vat_red_2024', 'category' => 'reduced', 'rate' => 12, 'validFrom' => '2024-01-01', 'label' => 'Snížená sazba (samostatný prodej léčiv)'],
+                ['id' => 'vat_zero_2024', 'category' => 'zero', 'rate' => 0, 'validFrom' => '2024-01-01', 'label' => 'Osvobozeno / bez DPH (0 %)'],
             ],
             'aiDictationEnabled' => true,
             'aiSoapAutoStructure' => true,
