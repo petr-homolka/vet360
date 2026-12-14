@@ -924,11 +924,20 @@ final class CoreController
             $pdo = $ctx['pdo'];
             Auth::requireStaff($pdo);
             $q = trim((string)($ctx['query']['q'] ?? ''));
-            $stmt = $pdo->prepare(
-                'SELECT * FROM uskvbl_preparations WHERE name LIKE ? OR registration_number LIKE ? ORDER BY name LIMIT 25'
-            );
-            $like = '%' . $q . '%';
-            $stmt->execute([$like, $like]);
+            if ($q === '') {
+                $stmt = $pdo->prepare('SELECT * FROM uskvbl_preparations ORDER BY name LIMIT 40');
+                $stmt->execute();
+            } else {
+                $stmt = $pdo->prepare(
+                    'SELECT * FROM uskvbl_preparations
+                     WHERE name LIKE ? OR registration_number LIKE ? OR substances_json LIKE ? OR holder_name LIKE ? OR target_species_json LIKE ?
+                     ORDER BY (name LIKE ?) DESC, name
+                     LIMIT 50'
+                );
+                $like = '%' . $q . '%';
+                $prefix = $q . '%';
+                $stmt->execute([$like, $like, $like, $like, $like, $prefix]);
+            }
             $pkgStmt = $pdo->prepare('SELECT * FROM uskvbl_packages WHERE preparation_id = ?');
             $preparations = [];
             foreach ($stmt->fetchAll() as $r) {

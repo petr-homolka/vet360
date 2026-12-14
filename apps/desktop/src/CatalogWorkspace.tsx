@@ -136,6 +136,8 @@ export const CatalogWorkspace: React.FC<{
   // ÚSKVBL search tab
   const [uskvblQuery, setUskvblQuery] = useState('');
   const [uskvblResults, setUskvblResults] = useState<UskvblSearchResult[]>([]);
+  const [uskvblLoading, setUskvblLoading] = useState(false);
+  const [uskvblLastQuery, setUskvblLastQuery] = useState<string | null>(null);
 
   // Item create/edit drawer
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false);
@@ -703,12 +705,36 @@ export const CatalogWorkspace: React.FC<{
     );
   };
 
+  const runUskvblSearch = useCallback(
+    async (queryText: string) => {
+      setUskvblLoading(true);
+      try {
+        const trimmed = queryText.trim();
+        const res = await api.get<{ preparations: UskvblSearchResult[] }>(
+          `/api/v1/uskvbl/search?q=${encodeURIComponent(trimmed)}`
+        );
+        setUskvblResults(res.preparations ?? []);
+        setUskvblLastQuery(trimmed);
+      } catch (err: any) {
+        setBannerNotice(err?.message ?? 'Vyhledávání v registru ÚSKVBL selhalo.');
+      } finally {
+        setUskvblLoading(false);
+      }
+    },
+    [api]
+  );
+
+  useEffect(() => {
+    if (activeTab !== 'uskvbl') return;
+    const timer = setTimeout(() => {
+      void runUskvblSearch(uskvblQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [activeTab, uskvblQuery, runUskvblSearch]);
+
   const handleSearchUskvbl = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await api.get<{ preparations: UskvblSearchResult[] }>(
-      `/api/v1/uskvbl/search?q=${encodeURIComponent(uskvblQuery)}`
-    );
-    setUskvblResults(res.preparations ?? []);
+    await runUskvblSearch(uskvblQuery);
   };
 
   return (
@@ -1064,19 +1090,27 @@ export const CatalogWorkspace: React.FC<{
             <form onSubmit={handleSearchUskvbl} style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: 280 }}>
                 <Input
-                  placeholder="Např. Melox, Buscopan, Amox…"
+                  placeholder="Název přípravku, účinná látka nebo výrobce (např. Melox, Synulox, Bioveta)…"
                   value={uskvblQuery}
                   onChange={(e) => setUskvblQuery(e.target.value)}
                 />
               </div>
-              <Button type="submit">Hledat v ÚSKVBL</Button>
+              <Button type="submit" disabled={uskvblLoading}>
+                {uskvblLoading ? 'Hledám…' : 'Hledat v ÚSKVBL'}
+              </Button>
             </form>
           </Card>
 
           <DataTable
             rows={uskvblResults}
             rowKey={(r) => r.preparationId}
-            emptyText="Zadejte název léku výše a klikněte na Hledat v ÚSKVBL."
+            emptyText={
+              uskvblLoading
+                ? 'Načítám přípravky z registru ÚSKVBL…'
+                : uskvblLastQuery
+                  ? `Pro „${uskvblLastQuery}“ nebyl v registru veterinárních léčiv ÚSKVBL nalezen žádný přípravek.`
+                  : 'Zadejte název přípravku nebo účinné látky výše.'
+            }
             columns={[
               {
                 key: 'name',
