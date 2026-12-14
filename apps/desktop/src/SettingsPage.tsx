@@ -62,6 +62,7 @@ type SettingsSection =
   | 'localization'
   | 'users'
   | 'locations'
+  | 'billing'
   | 'modules'
   | 'smtp_api'
   | 'ai_control'
@@ -155,6 +156,7 @@ export const SettingsPage: React.FC<{
 }) => {
   const [section, setSection] = useState<SettingsSection>('profile');
   const [profileTab, setProfileTab] = useState<'info' | 'password' | 'legal'>('info');
+  const [billingTab, setBillingTab] = useState<'bank' | 'vat'>('bank');
   const [smtpTab, setSmtpTab] = useState<'smtp' | 'keys' | 'uskvbl'>('smtp');
   const [securityTab, setSecurityTab] = useState<'2fa' | 'sessions' | 'audit'>('2fa');
 
@@ -325,6 +327,50 @@ export const SettingsPage: React.FC<{
       await loadSettings();
     } catch (err: any) {
       setErrorMsg(err?.message ?? 'Uložení profilu selhalo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveBilling = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const profRes = await api.patch<{ user: User; practice: Practice }>(
+        '/api/v1/settings/profile',
+        {
+          fullName: userFullName,
+          email: userEmail,
+          practice: {
+            name: practiceName,
+            phone: practicePhone,
+            email: practiceEmail,
+            website: practiceWebsite,
+            ico: practiceIco,
+            dic: practiceDic,
+            street: practiceStreet,
+            zip: practiceZip,
+            city: practiceCity,
+            country: practiceCountry,
+            iban: practiceIban,
+            isVatPayer: practiceVatPayer,
+          },
+        }
+      );
+      const prefRes = await api.patch<{ settings: PracticeSettings }>(
+        '/api/v1/settings/preferences',
+        {
+          invoiceDueDays: settings.invoiceDueDays,
+          currency: settings.currency,
+        }
+      );
+      setSettings(prefRes.settings);
+      onProfileUpdated(profRes.user, profRes.practice ?? null);
+      showSuccess('Fakturační a bankovní nastavení bylo uloženo.');
+      await loadSettings();
+    } catch (err: any) {
+      setErrorMsg(err?.message ?? 'Uložení fakturačního nastavení selhalo.');
     } finally {
       setSaving(false);
     }
@@ -581,7 +627,8 @@ export const SettingsPage: React.FC<{
       group: 'Nastavení organizace',
       items: [
         { id: 'users', label: 'Uživatelé a role' },
-        { id: 'locations', label: 'Praxe a provozovny' },
+        { id: 'locations', label: 'Provozovny a pracoviště' },
+        { id: 'billing', label: 'Fakturace, banky a DPH' },
         { id: 'modules', label: 'Moduly praxe' },
         { id: 'smtp_api', label: 'SMTP, API & Integrace' },
         { id: 'ai_control', label: 'AI asistent (M11)' },
@@ -1163,7 +1210,14 @@ export const SettingsPage: React.FC<{
                     <h3 className="vet-brevo-subsection-title">Aktuálně platná sazba DPH</h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                       <Badge tone="success">Aktivní: {vatResolved.activeRate} %</Badge>
-                      <Button size="sm" variant="secondary" onClick={() => setSection('locations')}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setBillingTab('vat');
+                          navigateSection('billing');
+                        }}
+                      >
                         Spravovat sazby DPH a datum platnosti →
                       </Button>
                     </div>
@@ -1278,40 +1332,137 @@ export const SettingsPage: React.FC<{
               </div>
             )}
 
-            {/* 5. PRAXE A PROVOZOVNY */}
+            {/* 5. PROVOZOVNY A PRACOVIŠTĚ */}
             {section === 'locations' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
                 <div className="vet-brevo-page-header" style={{ marginBottom: 0 }}>
                   <div>
-                    <h1 className="vet-brevo-page-h1">Praxe a provozovny</h1>
+                    <h1 className="vet-brevo-page-h1">Provozovny a pracoviště</h1>
                     <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                      Fakturační účet, plátcovství a časové sazby DPH, kamenné ordinace i terénní vozy.
+                      Kamenné ordinace, mobilní ordinace a další pracoviště vaší praxe.
                     </p>
                   </div>
                   {isAdmin && (
                     <Button onClick={handleOpenNewLocation}>
-                      <Plus size={16} /> Přidat provozovnu / vůz
+                      <Plus size={16} /> Přidat pracoviště
                     </Button>
                   )}
                 </div>
 
-                <Card title="Fakturační a bankovní parametry">
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 520 }}>
+                <DataTable
+                  rows={locations}
+                  rowKey={(l) => l.id}
+                  columns={[
+                    {
+                      key: 'name',
+                      header: 'Název pracoviště',
+                      render: (l) => <strong>{l.name}</strong>,
+                    },
+                    {
+                      key: 'type',
+                      header: 'Typ pracoviště',
+                      render: (l) => (
+                        <Badge tone="info">{LOCATION_TYPE_LABELS[l.type] ?? l.type}</Badge>
+                      ),
+                    },
+                    {
+                      key: 'address',
+                      header: 'Adresa / stanoviště',
+                      render: (l) => l.address || '—',
+                    },
+                    ...(isAdmin
+                      ? [
+                          {
+                            key: 'actions',
+                            header: 'Akce',
+                            render: (l: Location) => (
+                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={saving}
+                                  onClick={() => handleOpenEditLocation(l)}
+                                >
+                                  <Pencil size={14} /> Upravit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={saving || locations.length <= 1}
+                                  title={
+                                    locations.length <= 1
+                                      ? 'Praxe musí mít alespoň jedno aktivní pracoviště'
+                                      : 'Odstranit pracoviště'
+                                  }
+                                  onClick={() => handleDeleteLocation(l)}
+                                >
+                                  <Trash2 size={14} /> Smazat
+                                </Button>
+                              </div>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
+            )}
+
+            {/* 5b. FAKTURACE, BANKY A DPH */}
+            {section === 'billing' && (
+              <div>
+                <div className="vet-brevo-page-header" style={{ marginBottom: 16 }}>
+                  <div>
+                    <h1 className="vet-brevo-page-h1">Fakturace, banky a DPH</h1>
+                    <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                      Bankovní účet pro SPAYD QR platby, splatnost faktur, měna a plánování změn sazeb DPH.
+                    </p>
+                  </div>
+                  <Badge tone="success">Aktivní DPH: {vatResolved.activeRate} %</Badge>
+                </div>
+
+                <UnderlineTabs
+                  activeId={billingTab}
+                  onChange={(v) => setBillingTab(v as 'bank' | 'vat')}
+                  tabs={[
+                    { id: 'bank', label: 'Banka a splatnost' },
+                    { id: 'vat', label: 'Sazby DPH', count: vatResolved.entries.length },
+                  ]}
+                />
+
+                {billingTab === 'bank' && (
+                  <form
+                    onSubmit={handleSaveBilling}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 18,
+                      maxWidth: 520,
+                      marginTop: 24,
+                    }}
+                  >
                     <Switch
                       checked={practiceVatPayer}
-                      onChange={setPracticeVatPayer}
+                      onChange={(v) => {
+                        if (isAdmin) setPracticeVatPayer(v);
+                      }}
                       label="Praxe je plátcem DPH"
                     />
+
                     <Field label="Bankovní účet / IBAN (pro SPAYD QR platby)">
                       <Input
                         value={practiceIban}
                         onChange={(e) => setPracticeIban(e.target.value)}
                         placeholder="CZ6508000000192000145399"
+                        disabled={!isAdmin}
                       />
                     </Field>
+
                     <Field label="Výchozí splatnost faktur (dny)">
                       <Input
                         type="number"
+                        min={1}
+                        max={365}
                         value={String(settings.invoiceDueDays)}
                         onChange={(e) =>
                           setSettings((prev) => ({
@@ -1319,22 +1470,44 @@ export const SettingsPage: React.FC<{
                             invoiceDueDays: Math.max(1, Number(e.target.value) || 14),
                           }))
                         }
+                        disabled={!isAdmin}
                       />
                     </Field>
-                    <div>
-                      <Button onClick={handleSaveProfile} disabled={saving}>
-                        Uložit fakturační parametry
-                      </Button>
-                    </div>
-                  </div>
-                </Card>
 
-                <Card
-                  title="Sazby DPH a plánované změny (platnost od data)"
-                  subtitle="Jakmile nastane datum platnosti nové sazby, automaticky se aktivuje a předchozí sazba se označí jako neaktivní."
-                  action={<Badge tone="success">Aktuálně platí: {vatResolved.activeRate} %</Badge>}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    <div>
+                      <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>
+                        Výchozí měna dokladů
+                      </div>
+                      <div className="vet-brevo-radio-row">
+                        {(['CZK', 'EUR'] as const).map((cur) => (
+                          <label key={cur} className="vet-brevo-radio-label">
+                            <input
+                              type="radio"
+                              name="billingCurrency"
+                              checked={settings.currency === cur}
+                              onChange={() => setSettings((prev) => ({ ...prev, currency: cur }))}
+                              disabled={!isAdmin}
+                            />
+                            <span>
+                              {cur === 'CZK' ? 'CZK – Česká koruna (Kč)' : 'EUR – Euro (€)'}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {isAdmin && (
+                      <div style={{ marginTop: 4 }}>
+                        <Button type="submit" disabled={saving}>
+                          Uložit fakturační nastavení
+                        </Button>
+                      </div>
+                    )}
+                  </form>
+                )}
+
+                {billingTab === 'vat' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 24, marginTop: 24 }}>
                     <DataTable
                       rows={vatResolved.entries}
                       rowKey={(v) => v.id}
@@ -1393,111 +1566,59 @@ export const SettingsPage: React.FC<{
                     />
 
                     {isAdmin && (
-                      <form
-                        onSubmit={handleAddVatRate}
-                        style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}
+                      <Card
+                        title="Naplánovat novou sazbu DPH"
+                        subtitle="Jakmile nastane zvolené datum, nová sazba se automaticky aktivuje a předchozí se označí jako neaktivní."
                       >
-                        <div style={{ width: 130 }}>
-                          <Field label="Nová sazba (%)">
-                            <Input
-                              type="number"
-                              min={0}
-                              max={99}
-                              step="0.5"
-                              value={newVatRate}
-                              onChange={(e) => setNewVatRate(e.target.value)}
-                              required
-                            />
-                          </Field>
-                        </div>
-                        <div style={{ width: 180 }}>
-                          <Field label="Platná od data">
-                            <Input
-                              type="date"
-                              value={newVatValidFrom}
-                              onChange={(e) => setNewVatValidFrom(e.target.value)}
-                              required
-                            />
-                          </Field>
-                        </div>
-                        <div style={{ flex: 1, minWidth: 200 }}>
-                          <Field label="Popisek (volitelné)">
-                            <Input
-                              value={newVatLabel}
-                              onChange={(e) => setNewVatLabel(e.target.value)}
-                              placeholder="Např. Základní sazba DPH 2027"
-                            />
-                          </Field>
-                        </div>
-                        <Button type="submit" disabled={saving}>
-                          <Plus size={16} /> Naplánovat sazbu
-                        </Button>
-                      </form>
+                        <form
+                          onSubmit={handleAddVatRate}
+                          style={{
+                            display: 'flex',
+                            gap: 12,
+                            flexWrap: 'wrap',
+                            alignItems: 'flex-end',
+                          }}
+                        >
+                          <div style={{ width: 140 }}>
+                            <Field label="Nová sazba (%)">
+                              <Input
+                                type="number"
+                                min={0}
+                                max={99}
+                                step="0.5"
+                                value={newVatRate}
+                                onChange={(e) => setNewVatRate(e.target.value)}
+                                required
+                              />
+                            </Field>
+                          </div>
+                          <div style={{ width: 190 }}>
+                            <Field label="Platná od data">
+                              <Input
+                                type="date"
+                                value={newVatValidFrom}
+                                onChange={(e) => setNewVatValidFrom(e.target.value)}
+                                required
+                              />
+                            </Field>
+                          </div>
+                          <div style={{ flex: 1, minWidth: 220 }}>
+                            <Field label="Popisek (volitelné)">
+                              <Input
+                                value={newVatLabel}
+                                onChange={(e) => setNewVatLabel(e.target.value)}
+                                placeholder="Např. Základní sazba DPH 2027"
+                              />
+                            </Field>
+                          </div>
+                          <Button type="submit" disabled={saving}>
+                            <Plus size={16} /> Naplánovat sazbu
+                          </Button>
+                        </form>
+                      </Card>
                     )}
                   </div>
-                </Card>
-
-                <div>
-                  <h2 style={{ margin: '0 0 14px 0', fontSize: 18, fontWeight: 700 }}>
-                    Aktivní provozovny a výjezdní vozy ({locations.length})
-                  </h2>
-                  <DataTable
-                    rows={locations}
-                    rowKey={(l) => l.id}
-                    columns={[
-                      {
-                        key: 'name',
-                        header: 'Název',
-                        render: (l) => <strong>{l.name}</strong>,
-                      },
-                      {
-                        key: 'type',
-                        header: 'Typ',
-                        render: (l) => (
-                          <Badge tone="info">{LOCATION_TYPE_LABELS[l.type] ?? l.type}</Badge>
-                        ),
-                      },
-                      {
-                        key: 'address',
-                        header: 'Adresa / stanoviště',
-                        render: (l) => l.address || '—',
-                      },
-                      ...(isAdmin
-                        ? [
-                            {
-                              key: 'actions',
-                              header: 'Akce',
-                              render: (l: Location) => (
-                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={saving}
-                                    onClick={() => handleOpenEditLocation(l)}
-                                  >
-                                    <Pencil size={14} /> Upravit
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={saving || locations.length <= 1}
-                                    title={
-                                      locations.length <= 1
-                                        ? 'Praxe musí mít alespoň jednu aktivní provozovnu'
-                                        : 'Odstranit provozovnu / vůz'
-                                    }
-                                    onClick={() => handleDeleteLocation(l)}
-                                  >
-                                    <Trash2 size={14} /> Smazat
-                                  </Button>
-                                </div>
-                              ),
-                            },
-                          ]
-                        : []),
-                    ]}
-                  />
-                </div>
+                )}
               </div>
             )}
 
@@ -2413,13 +2534,16 @@ export const SettingsPage: React.FC<{
                       <button
                         type="button"
                         className="vet-brevo-hub-card"
-                        onClick={() => setVisitsDrilldown('currency')}
+                        onClick={() => {
+                          setBillingTab('bank');
+                          navigateSection('billing');
+                        }}
                       >
                         <Coins size={24} strokeWidth={1.7} className="vet-brevo-hub-icon" />
                         <div>
-                          <div className="vet-brevo-hub-title">Měna a fakturační pravidla</div>
+                          <div className="vet-brevo-hub-title">Fakturace, banky a DPH</div>
                           <div className="vet-brevo-hub-desc">
-                            Vyberte výchozí měnu praxe, sazbu DPH a splatnost dokladů
+                            Bankovní účet, splatnost faktur, výchozí měna a časové sazby DPH
                           </div>
                         </div>
                       </button>
