@@ -15,6 +15,7 @@ import {
   MapPin,
   MoreVertical,
   Navigation,
+  PanelLeft,
   Phone,
   Plus,
   RefreshCw,
@@ -1382,41 +1383,92 @@ export const CalendarRoutesWorkspace: React.FC<{
     }
   };
 
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const isFullBleed = mode === 'calendar';
+
   return (
-    <div>
-      <PageHeader
-        title={
-          mode === 'routes'
-            ? 'Plánování cesty'
-            : mode === 'calendar'
-              ? 'Kalendář'
-              : 'Kalendáře & Trasy'
-        }
-        actions={
-          mode === 'routes' ? (
-            <>
-              <Button onClick={openRouteStopDrawer}>
-                <Plus size={16} /> Naplánovat zastávku
+    <div className={isFullBleed ? 'vet-gcal-fullbleed' : undefined}>
+      {isFullBleed ? (
+        <div className="vet-gcal-topbar">
+          <div className="vet-gcal-topbar-left">
+            {subTab === 'calendar' && (
+              <button
+                type="button"
+                className="vet-datepicker-nav-btn"
+                onClick={() => setSidebarOpen((v) => !v)}
+                aria-label={sidebarOpen ? 'Skrýt postranní panel kalendáře' : 'Zobrazit postranní panel kalendáře'}
+                title={sidebarOpen ? 'Skrýt postranní panel' : 'Zobrazit postranní panel'}
+              >
+                <PanelLeft size={18} />
+              </button>
+            )}
+            <UnderlineTabs
+              activeId={subTab}
+              onChange={(id) => setSubTab(id as any)}
+              tabs={[
+                { id: 'calendar', label: 'Kalendář', count: filteredEvents.length },
+                { id: 'requests', label: 'Žádosti o výjezd', count: pendingReqCount || undefined },
+                { id: 'google', label: 'Google Kalendář & Sync' },
+                { id: 'unavailable', label: 'Nedostupnost', count: unavailable.length },
+              ]}
+            />
+          </div>
+          <div className="vet-gcal-topbar-actions">
+            <Button size="sm" variant="secondary" onClick={() => handleDownloadIcs()}>
+              <Download size={15} /> Export .ics
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setBlockDrawerOpen(true)}>
+              <CalendarOff size={15} /> Blokovat volno
+            </Button>
+            {(!sidebarOpen || subTab !== 'calendar') && (
+              <Button size="sm" onClick={() => openCreateDrawer()}>
+                <Plus size={15} /> Nová událost
               </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="secondary" onClick={() => handleDownloadIcs()}>
-                <Download size={16} /> Export .ics
-              </Button>
-              <Button variant="secondary" onClick={() => setBlockDrawerOpen(true)}>
-                <CalendarOff size={16} /> Blokovat volno
-              </Button>
-              <Button onClick={() => openCreateDrawer()}>
-                <Plus size={16} /> Nová událost
-              </Button>
-            </>
-          )
-        }
-      />
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          <PageHeader
+            title={mode === 'routes' ? 'Plánování cesty' : 'Kalendáře & Trasy'}
+            actions={
+              mode === 'routes' ? (
+                <Button onClick={openRouteStopDrawer}>
+                  <Plus size={16} /> Naplánovat zastávku
+                </Button>
+              ) : (
+                <>
+                  <Button variant="secondary" onClick={() => handleDownloadIcs()}>
+                    <Download size={16} /> Export .ics
+                  </Button>
+                  <Button variant="secondary" onClick={() => setBlockDrawerOpen(true)}>
+                    <CalendarOff size={16} /> Blokovat volno
+                  </Button>
+                  <Button onClick={() => openCreateDrawer()}>
+                    <Plus size={16} /> Nová událost
+                  </Button>
+                </>
+              )
+            }
+          />
+          {mode !== 'routes' && (
+            <UnderlineTabs
+              activeId={subTab}
+              onChange={(id) => setSubTab(id as any)}
+              tabs={[
+                { id: 'calendar', label: 'Kalendář', count: filteredEvents.length },
+                { id: 'requests', label: 'Žádosti o výjezd', count: pendingReqCount || undefined },
+                ...(mode === 'all' ? [{ id: 'route', label: 'Optimalizace trasy' }] : []),
+                { id: 'google', label: 'Google Kalendář & Sync' },
+                { id: 'unavailable', label: 'Nedostupnost', count: unavailable.length },
+              ]}
+            />
+          )}
+        </>
+      )}
 
       {notice && (
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ margin: isFullBleed ? '10px 20px 0 20px' : '0 0 16px 0' }}>
           <Card tone="mint">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontWeight: 600, color: 'var(--vet-success)' }}>{notice}</span>
@@ -1431,7 +1483,7 @@ export const CalendarRoutesWorkspace: React.FC<{
       {errorMsg && (
         <div
           style={{
-            marginBottom: 16,
+            margin: isFullBleed ? '10px 20px 0 20px' : '0 0 16px 0',
             padding: '12px 16px',
             borderRadius: 12,
             background: '#ffecee',
@@ -1443,23 +1495,10 @@ export const CalendarRoutesWorkspace: React.FC<{
         </div>
       )}
 
-      {mode !== 'routes' && (
-        <UnderlineTabs
-          activeId={subTab}
-          onChange={(id) => setSubTab(id as any)}
-          tabs={[
-            { id: 'calendar', label: 'Kalendář', count: filteredEvents.length },
-            { id: 'requests', label: 'Žádosti o výjezd', count: pendingReqCount || undefined },
-            ...(mode === 'all' ? [{ id: 'route', label: 'Optimalizace trasy' }] : []),
-            { id: 'google', label: 'Google Kalendář & Sync' },
-            { id: 'unavailable', label: 'Nedostupnost', count: unavailable.length },
-          ]}
-        />
-      )}
-
       {subTab === 'calendar' && (
-        <div className="vet-gcal-shell">
+        <div className={`vet-gcal-shell ${isFullBleed && !sidebarOpen ? 'vet-gcal-shell-collapsed' : ''}`}>
           {/* Left Calendar Sidebar */}
+          {(!isFullBleed || sidebarOpen) && (
           <aside className="vet-gcal-sidebar">
             {/* Concise top 5-kind quick actions */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1742,6 +1781,7 @@ export const CalendarRoutesWorkspace: React.FC<{
               )}
             </div>
           </aside>
+          )}
 
           {/* Full-Height Calendar Stage */}
           <div className="vet-gcal-stage">
