@@ -71,6 +71,19 @@ fs.copyFileSync(
   path.join(dbOutDir, 'seed.mysql.sql')
 );
 
+// 4b) Taxonomie druhů a plemen zvířat do /api/data/taxonomy/ (aktualizovatelná přehráním JSONů)
+const taxSrcDir = path.join(rootDir, 'data', 'taxonomy');
+if (fs.existsSync(taxSrcDir)) {
+  const taxOutDir = path.join(apiDir, 'data', 'taxonomy');
+  fs.mkdirSync(taxOutDir, { recursive: true });
+  for (const name of ['species.json', 'breeds.json', 'metadata.json']) {
+    const src = path.join(taxSrcDir, name);
+    if (fs.existsSync(src)) {
+      fs.copyFileSync(src, path.join(taxOutDir, name));
+    }
+  }
+}
+
 // 5) Bezpečná složka /api/uploads/ se zákazem spouštění PHP skriptů
 const uploadsDir = path.join(apiDir, 'uploads');
 fs.mkdirSync(uploadsDir, { recursive: true });

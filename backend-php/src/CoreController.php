@@ -895,29 +895,176 @@ final class CoreController
         $router->add('GET', '/api/v1/taxonomy/species', static function (array $ctx): void {
             Auth::requireAuth($ctx['pdo']);
             $category = strtoupper(trim((string)($ctx['query']['category'] ?? '')));
-            $q = mb_strtolower(trim((string)($ctx['query']['q'] ?? '')));
-            $list = self::defaultSpeciesCatalog();
-            if ($category !== '') {
-                $list = array_values(array_filter($list, static fn(array $s): bool => $s['category'] === $category));
+            $q = self::normalizeSearchText((string)($ctx['query']['q'] ?? ''));
+            $limit = min(100, max(1, (int)($ctx['query']['limit'] ?? 35)));
+            $all = self::loadSpeciesCatalog();
+            $inCat = $category !== ''
+                ? array_values(array_filter($all, static fn(array $s): bool => strtoupper((string)($s['category'] ?? '')) === $category))
+                : $all;
+            $totalLocal = count($inCat);
+            if ($q === '') {
+                Router::json(200, ['items' => array_slice($inCat, 0, $limit), 'totalLocal' => $totalLocal]);
+                return;
             }
-            if ($q !== '') {
-                $list = array_values(array_filter($list, static fn(array $s): bool =>
-                    str_contains(mb_strtolower($s['czechName']), $q) || str_contains(mb_strtolower($s['code']), $q)
-                ));
+            $scored = [];
+            foreach ($inCat as $s) {
+                $cs = self::normalizeSearchText((string)($s['czechName'] ?? ''));
+                $lat = self::normalizeSearchText((string)($s['latinName'] ?? ''));
+                $code = self::normalizeSearchText((string)($s['code'] ?? ''));
+                $meta = self::normalizeSearchText(((string)($s['subGroup'] ?? '')) . ' ' . ((string)($s['familyName'] ?? '')));
+                $rank = 0;
+                if ($cs === $q || $code === $q) {
+                    $rank = 100;
+                } elseif (str_starts_with($cs, $q)) {
+                    $rank = 80;
+                } elseif (str_contains($cs, $q)) {
+                    $rank = 60;
+                } elseif (str_starts_with($lat, $q) || str_contains($lat, $q)) {
+                    $rank = 40;
+                } elseif (str_contains($meta, $q)) {
+                    $rank = 20;
+                }
+                if ($rank > 0) {
+                    $scored[] = ['rank' => $rank, 'item' => $s];
+                }
             }
-            Router::json(200, ['items' => $list]);
+            usort($scored, static fn(array $a, array $b): int => $b['rank'] <=> $a['rank']);
+            $items = array_map(static fn(array $x): array => $x['item'], array_slice($scored, 0, $limit));
+            Router::json(200, ['items' => $items, 'totalLocal' => $totalLocal]);
         });
 
         $router->add('GET', '/api/v1/taxonomy/breeds', static function (array $ctx): void {
             Auth::requireAuth($ctx['pdo']);
             $code = strtoupper(trim((string)($ctx['query']['speciesCode'] ?? '')));
-            $map = [
-                'PES' => ['Labradorský retriever', 'Německý ovčák', 'Jezevčík', 'Zlatý retriever', 'Australský ovčák', 'Kříženec'],
-                'KOC' => ['Evropská krátkosrstá', 'Britská krátkosrstá', 'Mainská mývalí', 'Ragdoll'],
-                'KON' => ['Český teplokrevník', 'Anglický plnokrevník', 'Fríský kůň', 'Hafling', 'Shetlandský pony'],
-                'SKO' => ['Český strakatý skot', 'Holštýnský skot', 'Charolais', 'Aberdeen Angus'],
-            ];
-            Router::json(200, ['items' => $map[$code] ?? []]);
+            $q = self::normalizeSearchText((string)($ctx['query']['q'] ?? ''));
+            $limit = min(100, max(1, (int)($ctx['query']['limit'] ?? 40)));
+            $breedsMap = self::loadBreedsCatalog();
+            $list = $breedsMap[$code] ?? [];
+            if ($q !== '') {
+                $list = array_values(array_filter(
+                    $list,
+                    static fn(string $b): bool => str_contains(self::normalizeSearchText($b), $q)
+                ));
+            }
+            Router::json(200, ['items' => array_slice($list, 0, $limit), 'totalLocal' => count($breedsMap[$code] ?? [])]);
+        });
+
+        $router->add('GET', '/api/v1/registries/status', static function (array $ctx): void {
+            $pdo = $ctx['pdo'];
+            Auth::requireStaff($pdo);
+            $prepCnt = (int)$pdo->query('SELECT COUNT(*) FROM uskvbl_preparations')->fetchColumn();
+            $pkgCnt = (int)$pdo->query('SELECT COUNT(*) FROM uskvbl_packages')->fetchColumn();
+            $taxMeta = self::loadTaxonomyMetadata();
+            Router::json(200, [
+                'uskvbl' => [
+                    'preparations' => $prepCnt,
+                    'packages' => $pkgCnt,
+                ],
+                'taxonomy' => [
+                    'speciesCount' => (int)($taxMeta['speciesCount'] ?? count(self::loadSpeciesCatalog())),
+                    'breedCount' => (int)($taxMeta['breedCount'] ?? 0),
+                    'syncedAt' => $taxMeta['syncedAt'] ?? null,
+                    'source' => $taxMeta['source'] ?? 'Vetivo Taxonomie',
+                ],
+            ]);
+        });
+
+        $router->add('GET', '/api/v1/uskvbl/preparations/:id/spc', static function (array $ctx): void {
+            $pdo = $ctx['pdo'];
+            Auth::requireStaff($pdo);
+            $prepId = trim((string)($ctx['params']['id'] ?? ''));
+            $refresh = ((string)($ctx['query']['refresh'] ?? '')) === '1';
+
+            $stmt = $pdo->prepare('SELECT * FROM uskvbl_preparations WHERE preparation_id = ? LIMIT 1');
+            $stmt->execute([$prepId]);
+            $r = $stmt->fetch();
+            if (!$r) {
+                Router::error(404, 'Přípravek ÚSKVBL nebyl nalezen.');
+                return;
+            }
+
+            $pkgStmt = $pdo->prepare('SELECT * FROM uskvbl_packages WHERE preparation_id = ?');
+            $pkgStmt->execute([$prepId]);
+            $packages = array_map(static fn(array $p): array => [
+                'packageCode' => (string)$p['package_code'],
+                'packageSize' => $p['package_size'],
+                'issueClassName' => $p['issue_class_name'],
+                'packageInvalidDate' => $p['package_invalid_date'],
+            ], $pkgStmt->fetchAll());
+
+            $spcId = trim((string)($r['spc_id'] ?? ''));
+            $spcExt = ltrim(strtolower(trim((string)($r['spc_extension'] ?? ''))), '.');
+            $spcUrl = ($spcId !== '' && $spcExt !== '')
+                ? "https://www.uskvbl.cz/attachments/spc/{$spcId}.{$spcExt}"
+                : null;
+
+            $spcStatus = $spcUrl ? 'external_only' : 'unavailable';
+            $spcNote = $spcUrl
+                ? 'Oficiální SPC dokument je dostupný přímo na webu ÚSKVBL.'
+                : 'Pro tento přípravek není v registru ÚSKVBL připojen soubor SPC.';
+            $sections = [];
+            $fullText = null;
+            $fetchedAt = null;
+
+            // Check cache unless refresh=1
+            if (!$refresh) {
+                $cacheStmt = $pdo->prepare('SELECT * FROM uskvbl_spc_cache WHERE preparation_id = ? LIMIT 1');
+                $cacheStmt->execute([$prepId]);
+                $cached = $cacheStmt->fetch();
+                if ($cached) {
+                    $spcStatus = (string)($cached['status'] ?? $spcStatus);
+                    $spcNote = $cached['note'] !== null ? (string)$cached['note'] : $spcNote;
+                    $sections = Router::parseJson($cached['sections_json'], []);
+                    $fullText = $cached['full_text'] !== null ? (string)$cached['full_text'] : null;
+                    $fetchedAt = $cached['fetched_at'] !== null ? (string)$cached['fetched_at'] : null;
+                }
+            }
+
+            // Try live DOCX extraction from uskvbl.cz when not cached (or refresh=1)
+            if (($fetchedAt === null || $refresh) && $spcUrl !== null && $spcExt === 'docx' && class_exists('ZipArchive')) {
+                $extracted = self::fetchAndParseDocxSpc($spcUrl);
+                if ($extracted !== null) {
+                    $spcStatus = 'parsed';
+                    $spcNote = 'Text příbalového letáku (SPC) byl načten přímo z oficiálního zdroje ÚSKVBL.';
+                    $sections = $extracted['sections'];
+                    $fullText = $extracted['fullText'];
+                    $fetchedAt = Router::nowIso();
+                    $pdo->prepare(
+                        'INSERT INTO uskvbl_spc_cache (preparation_id, spc_url, spc_extension, status, note, sections_json, full_text, fetched_at)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                         ON DUPLICATE KEY UPDATE spc_url=VALUES(spc_url), spc_extension=VALUES(spc_extension), status=VALUES(status), note=VALUES(note), sections_json=VALUES(sections_json), full_text=VALUES(full_text), fetched_at=VALUES(fetched_at)'
+                    )->execute([
+                        $prepId,
+                        $spcUrl,
+                        $spcExt,
+                        $spcStatus,
+                        $spcNote,
+                        json_encode($sections, JSON_UNESCAPED_UNICODE),
+                        $fullText,
+                        $fetchedAt,
+                    ]);
+                }
+            }
+
+            Router::json(200, [
+                'preparationId' => (string)$r['preparation_id'],
+                'name' => (string)$r['name'],
+                'registrationNumber' => $r['registration_number'],
+                'holderName' => $r['holder_name'],
+                'registrationDate' => $r['registration_date'],
+                'targetSpecies' => Router::parseJson($r['target_species_json'], []),
+                'substances' => Router::parseJson($r['substances_json'], []),
+                'atc' => Router::parseJson($r['atc_json'], []),
+                'cancelledInfo' => $r['cancelled_info'],
+                'packages' => $packages,
+                'spcUrl' => $spcUrl,
+                'spcExtension' => $spcExt !== '' ? $spcExt : null,
+                'spcStatus' => $spcStatus,
+                'spcNote' => $spcNote,
+                'sections' => $sections,
+                'fullText' => $fullText,
+                'fetchedAt' => $fetchedAt,
+            ]);
         });
 
         $router->add('GET', '/api/v1/uskvbl/search', static function (array $ctx): void {
@@ -1697,5 +1844,153 @@ final class CoreController
             'isCompleted' => ((int)($r['is_completed'] ?? 0)) === 1,
             'createdAt' => (string)$r['created_at'],
         ];
+    }
+
+    private static function normalizeSearchText(string $value): string
+    {
+        $s = mb_strtolower(trim($value), 'UTF-8');
+        static $map = [
+            'á' => 'a', 'č' => 'c', 'ď' => 'd', 'é' => 'e', 'ě' => 'e',
+            'í' => 'i', 'ň' => 'n', 'ó' => 'o', 'ř' => 'r', 'š' => 's',
+            'ť' => 't', 'ú' => 'u', 'ů' => 'u', 'ý' => 'y', 'ž' => 'z',
+            'ä' => 'a', 'ë' => 'e', 'ï' => 'i', 'ö' => 'o', 'ü' => 'u',
+            'ĺ' => 'l', 'ľ' => 'l', 'ŕ' => 'r', 'ô' => 'o',
+        ];
+        return preg_replace('/\s+/', ' ', strtr($s, $map)) ?? $s;
+    }
+
+    private static function taxonomyDataDir(): string
+    {
+        return dirname(__DIR__) . '/data/taxonomy';
+    }
+
+    private static function loadSpeciesCatalog(): array
+    {
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+        $file = self::taxonomyDataDir() . '/species.json';
+        if (is_file($file)) {
+            $raw = file_get_contents($file);
+            if ($raw !== false) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded) && count($decoded) > 0) {
+                    $cache = $decoded;
+                    return $cache;
+                }
+            }
+        }
+        $cache = self::defaultSpeciesCatalog();
+        return $cache;
+    }
+
+    private static function loadBreedsCatalog(): array
+    {
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+        $file = self::taxonomyDataDir() . '/breeds.json';
+        if (is_file($file)) {
+            $raw = file_get_contents($file);
+            if ($raw !== false) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded) && count($decoded) > 0) {
+                    $normalized = [];
+                    foreach ($decoded as $k => $v) {
+                        if (is_array($v)) {
+                            $normalized[strtoupper((string)$k)] = array_values(array_map('strval', $v));
+                        }
+                    }
+                    $cache = $normalized;
+                    return $cache;
+                }
+            }
+        }
+        $cache = [
+            'PES' => ['Labradorský retriever', 'Německý ovčák', 'Jezevčík', 'Zlatý retriever', 'Australský ovčák', 'Kříženec'],
+            'KOC' => ['Evropská krátkosrstá', 'Britská krátkosrstá', 'Mainská mývalí', 'Ragdoll'],
+            'KON' => ['Český teplokrevník', 'Anglický plnokrevník', 'Fríský kůň', 'Hafling', 'Shetlandský pony'],
+            'SKO' => ['Český strakatý skot', 'Holštýnský skot', 'Charolais', 'Aberdeen Angus'],
+        ];
+        return $cache;
+    }
+
+    private static function loadTaxonomyMetadata(): array
+    {
+        $file = self::taxonomyDataDir() . '/metadata.json';
+        if (is_file($file)) {
+            $raw = file_get_contents($file);
+            if ($raw !== false) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) {
+                    return $decoded;
+                }
+            }
+        }
+        return [];
+    }
+
+    private static function fetchAndParseDocxSpc(string $url): ?array
+    {
+        $ctx = stream_context_create([
+            'http' => [
+                'timeout' => 10,
+                'user_agent' => 'Vetivo/1.0 (+https://vetivo.cz)',
+            ],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+            ],
+        ]);
+        $bin = @file_get_contents($url, false, $ctx);
+        if ($bin === false || strlen($bin) < 100) {
+            return null;
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'vetspc_');
+        if ($tmp === false) {
+            return null;
+        }
+        try {
+            file_put_contents($tmp, $bin);
+            $zip = new \ZipArchive();
+            if ($zip->open($tmp) !== true) {
+                return null;
+            }
+            $xml = $zip->getFromName('word/document.xml');
+            $zip->close();
+            if ($xml === false || $xml === '') {
+                return null;
+            }
+            $xml = preg_replace('/<\/w:p>/', "\n", $xml) ?? $xml;
+            $xml = preg_replace('/<w:br[^>]*\/>/', "\n", $xml) ?? $xml;
+            $text = html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+            $lines = array_values(array_filter(array_map('trim', explode("\n", $text)), static fn(string $l): bool => $l !== ''));
+            $fullText = implode("\n", $lines);
+            if ($fullText === '') {
+                return null;
+            }
+            $sections = [];
+            $curTitle = 'Souhrn údajů o přípravku (SPC)';
+            $curBody = [];
+            foreach ($lines as $line) {
+                if (preg_match('/^([1-9](?:\.[0-9]+)?)\s+([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ].{2,90})$/u', $line)) {
+                    if (count($curBody) > 0) {
+                        $sections[] = ['key' => 's_' . count($sections), 'title' => $curTitle, 'content' => implode("\n", $curBody)];
+                    }
+                    $curTitle = $line;
+                    $curBody = [];
+                } else {
+                    $curBody[] = $line;
+                }
+            }
+            if (count($curBody) > 0) {
+                $sections[] = ['key' => 's_' . count($sections), 'title' => $curTitle, 'content' => implode("\n", $curBody)];
+            }
+            return ['sections' => array_slice($sections, 0, 30), 'fullText' => mb_substr($fullText, 0, 60000, 'UTF-8')];
+        } finally {
+            @unlink($tmp);
+        }
     }
 }
