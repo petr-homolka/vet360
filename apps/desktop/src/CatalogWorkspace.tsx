@@ -2488,7 +2488,7 @@ export const CatalogWorkspace: React.FC<{
                     )}
                   </div>
 
-                  {/* Rychlé sémantické filtry */}
+                  {/* Rychlé filtry sekcí (čisté, bez omalovánek) */}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     <button
                       type="button"
@@ -2504,76 +2504,34 @@ export const CatalogWorkspace: React.FC<{
                         cursor: 'pointer',
                       }}
                     >
-                      Všechny kapitoly ({spcBlocks.length})
+                      Vše ({spcBlocks.length})
                     </button>
-                    {presentCats.map((cat) => {
-                      const meta = SEMANTIC_SPC_CATEGORIES[cat];
-                      const active = spcCategoryFilter === cat;
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => setSpcCategoryFilter(cat)}
-                          style={{
-                            padding: '4px 10px',
-                            borderRadius: 999,
-                            fontSize: 13,
-                            fontWeight: active ? 600 : 500,
-                            border: active ? '1px solid #6358de' : `1px solid ${meta.borderColor}`,
-                            background: active ? '#efeefc' : meta.bgColor,
-                            color: active ? '#4c41c6' : 'var(--vet-text)',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {meta.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Obsah hlavních kapitol (rychlé skoky) */}
-                  {spcCategoryFilter === 'all' && !q && spcBlocks.filter((b) => b.level === 1).length > 1 && (
-                    <div
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: 10,
-                        background: '#ffffff',
-                        border: '1px solid var(--vet-border-subtle)',
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: 6,
-                        alignItems: 'center',
-                      }}
-                    >
-                      <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--vet-text-muted)', marginRight: 4 }}>
-                        Obsah:
-                      </span>
-                      {spcBlocks
-                        .filter((b) => b.level === 1)
-                        .map((ch) => (
+                    {presentCats
+                      .filter((cat) => cat !== 'other')
+                      .map((cat) => {
+                        const meta = SEMANTIC_SPC_CATEGORIES[cat];
+                        const active = spcCategoryFilter === cat;
+                        return (
                           <button
-                            key={ch.id}
+                            key={cat}
                             type="button"
-                            onClick={() =>
-                              document.getElementById(ch.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                            }
+                            onClick={() => setSpcCategoryFilter(cat)}
                             style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: '2px 6px',
-                              borderRadius: 6,
-                              color: '#4c41c6',
-                              fontSize: 12.5,
-                              fontWeight: 500,
+                              padding: '4px 10px',
+                              borderRadius: 999,
+                              fontSize: 13,
+                              fontWeight: active ? 600 : 500,
+                              border: active ? '1px solid #6358de' : '1px solid var(--vet-border)',
+                              background: active ? '#efeefc' : '#ffffff',
+                              color: active ? '#4c41c6' : 'var(--vet-text)',
                               cursor: 'pointer',
-                              textDecoration: 'underline',
                             }}
                           >
-                            {ch.number} {ch.title.slice(0, 32)}{ch.title.length > 32 ? '…' : ''}
+                            {meta.label}
                           </button>
-                        ))}
-                    </div>
-                  )}
+                        );
+                      })}
+                  </div>
 
                   <Input
                     value={spcTextFilter}
@@ -2588,24 +2546,23 @@ export const CatalogWorkspace: React.FC<{
                       </div>
                     ) : (
                       visibleBlocks.map((blk) => {
-                        const meta = SEMANTIC_SPC_CATEGORIES[blk.category];
+                        const isContra = blk.category === 'contraindications';
+                        const isWithdrawal = blk.category === 'withdrawal';
                         if (blk.level === 1 && blk.paragraphs.length === 0) {
                           return (
                             <h2
                               key={blk.id}
                               id={blk.id}
                               style={{
-                                margin: '10px 0 2px 0',
+                                margin: '12px 0 2px 0',
                                 paddingBottom: 6,
-                                borderBottom: '2px solid #e3e3e3',
+                                borderBottom: '1px solid #e3e3e3',
                                 fontSize: 16,
                                 fontWeight: 700,
                                 color: 'var(--vet-text)',
                               }}
                             >
-                              {blk.number && (
-                                <span style={{ color: '#6358de', marginRight: 6 }}>{blk.number}</span>
-                              )}
+                              {blk.number && <span style={{ marginRight: 6 }}>{blk.number}</span>}
                               {blk.title}
                             </h2>
                           );
@@ -2616,34 +2573,26 @@ export const CatalogWorkspace: React.FC<{
                             id={blk.id}
                             className="vet-spc-section-card"
                             style={{
-                              borderColor: meta.borderColor,
-                              background: meta.bgColor,
+                              borderColor: '#e3e3e3',
+                              borderLeft: isContra
+                                ? '3px solid #cf1a3b'
+                                : isWithdrawal
+                                  ? '3px solid #d97706'
+                                  : undefined,
+                              background: '#ffffff',
                               padding: '14px 16px',
                             }}
                           >
                             <div
                               style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                gap: 8,
-                                marginBottom: blk.paragraphs.length > 0 ? 10 : 0,
-                                flexWrap: 'wrap',
+                                fontSize: blk.level === 1 ? 15.5 : 14.5,
+                                fontWeight: 700,
+                                color: isContra ? '#b51d37' : 'var(--vet-text)',
+                                marginBottom: blk.paragraphs.length > 0 ? 8 : 0,
                               }}
                             >
-                              <div
-                                style={{
-                                  fontSize: blk.level === 1 ? 15.5 : 14.5,
-                                  fontWeight: 700,
-                                  color: blk.category === 'contraindications' ? '#b51d37' : 'var(--vet-text)',
-                                }}
-                              >
-                                {blk.number && (
-                                  <span style={{ color: '#6358de', marginRight: 6 }}>{blk.number}</span>
-                                )}
-                                {blk.title}
-                              </div>
-                              {blk.category !== 'other' && <Badge tone={meta.tone}>{meta.label}</Badge>}
+                              {blk.number && <span style={{ marginRight: 6 }}>{blk.number}</span>}
+                              {blk.title}
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                               {blk.paragraphs.map((p, idx) =>
@@ -2671,7 +2620,7 @@ export const CatalogWorkspace: React.FC<{
                                       color: 'var(--vet-text)',
                                     }}
                                   >
-                                    <span style={{ color: '#6358de', fontWeight: 700 }}>•</span>
+                                    <span style={{ color: 'var(--vet-text)', fontWeight: 700 }}>•</span>
                                     <span>{renderLinkedText(p.text)}</span>
                                   </div>
                                 ) : (
