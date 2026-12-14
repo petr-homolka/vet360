@@ -113,7 +113,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 const LOCATION_TYPE_LABELS: Record<string, string> = {
   clinic: 'Kamenná ordinace',
-  mobile_van: 'Výjezdní vůz',
+  mobile_van: 'Mobilní ordinace',
   home_base: 'Zázemí / sklad',
 };
 
@@ -218,7 +218,7 @@ export const SettingsPage: React.FC<{
   const [locDrawerOpen, setLocDrawerOpen] = useState(false);
   const [editingLocId, setEditingLocId] = useState<string | null>(null);
   const [newLocName, setNewLocName] = useState('');
-  const [newLocType, setNewLocType] = useState<'clinic' | 'mobile_van' | 'home_base'>('mobile_van');
+  const [newLocType, setNewLocType] = useState<string>('clinic');
   const [newLocAddress, setNewLocAddress] = useState('');
 
   // Time-versioned VAT rate schedule builder
@@ -434,7 +434,7 @@ export const SettingsPage: React.FC<{
   const handleOpenNewLocation = () => {
     setEditingLocId(null);
     setNewLocName('');
-    setNewLocType('mobile_van');
+    setNewLocType('clinic');
     setNewLocAddress('');
     setLocDrawerOpen(true);
   };
@@ -2754,11 +2754,16 @@ export const SettingsPage: React.FC<{
           <Field label="Typ pracoviště" required>
             <Select
               value={newLocType}
-              onChange={(e) => setNewLocType(e.target.value as any)}
+              onChange={(e) => setNewLocType(e.target.value)}
+              allowCreate
+              clearable
+              searchable
+              listKey="vetivo-location-types"
+              createLabel="Přidat"
+              searchPlaceholder="Vyhledat nebo přidat typ pracoviště…"
             >
-              <option value="mobile_van">Výjezdní vůz</option>
               <option value="clinic">Kamenná ordinace</option>
-              <option value="home_base">Zázemí / sklad</option>
+              <option value="mobile_van">Mobilní ordinace</option>
             </Select>
           </Field>
           <Field label="Adresa nebo výchozí stanoviště">

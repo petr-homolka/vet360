@@ -420,7 +420,10 @@ final class CoreController
                 Router::json(400, ['error' => 'Název provozovny / vozu je povinný.']);
             }
             $id = Router::id('loc');
-            $type = (string)($b['type'] ?? 'mobile_van');
+            $type = mb_substr(trim((string)($b['type'] ?? 'clinic')), 0, 32);
+            if ($type === '') {
+                $type = 'clinic';
+            }
             $addr = isset($b['address']) ? (string)$b['address'] : null;
             $pdo->prepare('INSERT INTO locations (id, practice_id, name, type, address, is_active) VALUES (?, ?, ?, ?, ?, 1)')
                 ->execute([$id, $s['practiceId'], $name, $type, $addr]);
@@ -440,9 +443,9 @@ final class CoreController
             }
             $b = $ctx['body'];
             $name = array_key_exists('name', $b) ? trim((string)$b['name']) : (string)$cur['name'];
-            $type = array_key_exists('type', $b) ? trim((string)$b['type']) : (string)$cur['type'];
-            if ($name === '' || !in_array($type, ['clinic', 'mobile_van', 'home_base'], true)) {
-                Router::json(400, ['error' => 'Zadejte platný název a typ provozovny.']);
+            $type = array_key_exists('type', $b) ? mb_substr(trim((string)$b['type']), 0, 32) : (string)$cur['type'];
+            if ($name === '' || $type === '') {
+                Router::json(400, ['error' => 'Zadejte platný název a typ pracoviště.']);
             }
             $addr = array_key_exists('address', $b) ? self::optStr($b['address']) : $cur['address'];
             $pdo->prepare('UPDATE locations SET name = ?, type = ?, address = ? WHERE id = ? AND practice_id = ?')

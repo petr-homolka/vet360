@@ -462,9 +462,9 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const b = (ctx.body ?? {}) as { name?: string; type?: string; address?: string };
     const name = b.name?.trim();
     const type = b.type?.trim() ?? '';
-    if (!name || !['clinic', 'mobile_van', 'home_base'].includes(type)) {
+    if (!name || !type || type.length > 64) {
       return sendJson(ctx.res, 400, {
-        error: 'Název a platný typ provozovny (clinic, mobile_van, home_base) jsou povinné.',
+        error: 'Název a typ pracoviště jsou povinné.',
       });
     }
     const id = `loc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -502,8 +502,8 @@ export function registerCoreRoutes(router: ApiRouter): void {
     const b = (ctx.body ?? {}) as { name?: string; type?: string; address?: string | null };
     const name = b.name !== undefined ? b.name.trim() : existing.name;
     const type = b.type !== undefined ? b.type.trim() : existing.type;
-    if (!name || !['clinic', 'mobile_van', 'home_base'].includes(type)) {
-      return sendJson(ctx.res, 400, { error: 'Zadejte platný název a typ provozovny.' });
+    if (!name || !type || type.length > 64) {
+      return sendJson(ctx.res, 400, { error: 'Zadejte platný název a typ pracoviště.' });
     }
     const address = b.address !== undefined ? (b.address?.trim() || null) : existing.address;
     ctx.db

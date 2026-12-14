@@ -196,7 +196,7 @@ export interface User {
   createdAt: string;
 }
 
-export type LocationType = 'mobile_van' | 'home_base' | 'clinic';
+export type LocationType = 'mobile_van' | 'home_base' | 'clinic' | (string & {});
 
 export interface Location {
   id: string;
