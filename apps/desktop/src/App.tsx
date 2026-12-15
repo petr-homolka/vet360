@@ -1246,8 +1246,11 @@ export const App: React.FC = () => {
           new Set(clients.map((c) => c.billingAddress.city).filter(Boolean))
         )}
         api={api}
-        onSaved={async () => {
+        onSaved={async (savedClient) => {
           await loadData();
+          if (patientDrawerOpen && savedClient?.id) {
+            setPrefillPatientClientId(savedClient.id);
+          }
         }}
       />
       <ClientCsvImportDrawer
@@ -1394,9 +1397,14 @@ const NewPatientDrawer: React.FC<{
   useEffect(() => {
     if (open) {
       applyCategorySelection(defaultCategory);
-      if (initialClientId) setClientId(initialClientId);
     }
-  }, [open, defaultCategory, initialClientId]);
+  }, [open, defaultCategory]);
+
+  useEffect(() => {
+    if (open && initialClientId) {
+      setClientId(initialClientId);
+    }
+  }, [open, initialClientId]);
 
   const categorySpecies = useMemo(() => getSpeciesByCategory(category), [category]);
 

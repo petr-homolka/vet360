@@ -746,6 +746,9 @@ function clampDrawerWidth(raw: number, minWidth: number, maxWidth: number): numb
   return Math.round(Math.min(Math.max(raw, minWidth), Math.min(maxWidth, viewportCap)));
 }
 
+const openDrawerStack: number[] = [];
+let drawerStackSeq = 0;
+
 export const SlideoutDrawer: React.FC<{
   open: boolean;
   title: string;
@@ -783,11 +786,42 @@ export const SlideoutDrawer: React.FC<{
     return clampDrawerWidth(width, minWidth, maxWidth);
   });
   const [resizing, setResizing] = useState(false);
+  const [stackEntry, setStackEntry] = useState<{ id: number; zIndex: number } | null>(null);
+  const stackIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      if (stackIdRef.current !== null) {
+        const idx = openDrawerStack.indexOf(stackIdRef.current);
+        if (idx !== -1) openDrawerStack.splice(idx, 1);
+        stackIdRef.current = null;
+      }
+      setStackEntry(null);
+      return;
+    }
+    const id = ++drawerStackSeq;
+    stackIdRef.current = id;
+    openDrawerStack.push(id);
+    // Keep nested drawers cleanly stacked above each other and safely below popovers (z >= 2200)
+    const zIndex = 1000 + openDrawerStack.length * 10;
+    setStackEntry({ id, zIndex });
+    return () => {
+      const idx = openDrawerStack.indexOf(id);
+      if (idx !== -1) openDrawerStack.splice(idx, 1);
+      if (stackIdRef.current === id) stackIdRef.current = null;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (
+          stackIdRef.current !== null &&
+          openDrawerStack[openDrawerStack.length - 1] !== stackIdRef.current
+        ) {
+          return;
+        }
         if (
           document.querySelector(
             '.vet-popover-menu, .vet-datepicker-popover, .vet-slash-menu, .vet-photo-lightbox'
@@ -856,8 +890,13 @@ export const SlideoutDrawer: React.FC<{
   }, [maxWidth, minWidth, resizable, width]);
 
   if (!open) return null;
-  return (
-    <div className="vet-drawer-backdrop" role="dialog" aria-modal="true">
+  const drawerContent = (
+    <div
+      className="vet-drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      style={stackEntry ? { zIndex: stackEntry.zIndex } : undefined}
+    >
       <div
         className="vet-drawer-panel"
         style={{ width: `min(100vw, ${panelWidth}px)` }}
@@ -924,6 +963,7 @@ export const SlideoutDrawer: React.FC<{
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(drawerContent, document.body) : drawerContent;
 };
 
 export type VetTheme = 'brevo' | 'stripe';
