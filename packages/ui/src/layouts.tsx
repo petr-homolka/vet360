@@ -110,13 +110,7 @@ export const SidebarLayout: React.FC<{
           }}
         >
           {item.icon && (
-            <span
-              style={{
-                display: 'inline-flex',
-                flexShrink: 0,
-                color: active ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
-              }}
-            >
+            <span className="vet-nav-item-icon">
               {item.icon}
             </span>
           )}

@@ -1795,8 +1795,20 @@ textarea::placeholder {
   transition: background-color 120ms ease, font-weight 120ms ease;
 }
 
+.vet-nav-item-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--vet-text-muted);
+  transition: color 120ms ease;
+}
+
 .vet-nav-item:hover {
   background: var(--vet-sidebar-hover);
+  color: var(--vet-iris);
+}
+
+.vet-nav-item:hover .vet-nav-item-icon,
+.vet-nav-item-active .vet-nav-item-icon {
   color: var(--vet-iris);
 }
 
