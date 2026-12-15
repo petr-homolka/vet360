@@ -264,8 +264,8 @@ export const App: React.FC = () => {
   if (!token || !user) {
     return (
       <LoginCard
-        title="Vetivo · Řídicí centrum"
-        subtitle="Přihlášení do desktopové kanceláře veterinární praxe"
+        title="Vítejte ve Vetivu"
+        subtitle="Přihlášení do veterinární praxe"
         onLogin={handleLogin}
       />
     );
