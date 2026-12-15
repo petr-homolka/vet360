@@ -368,6 +368,31 @@ final class CoreController
             Router::json(200, ['ok' => true]);
         });
 
+        $router->add('POST', '/api/v1/settings/users/:id/reset-password', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            $targetId = (string)$ctx['params']['id'];
+            $newPassword = (string)($ctx['body']['newPassword'] ?? '');
+            if (strlen($newPassword) < 8) {
+                Router::json(400, ['error' => 'Nové heslo musí mít alespoň 8 znaků.']);
+            }
+            $uStmt = $pdo->prepare('SELECT id, full_name, email FROM users WHERE id = ? AND practice_id = ?');
+            $uStmt->execute([$targetId, $s['practiceId']]);
+            $target = $uStmt->fetch();
+            if (!$target) {
+                Router::json(404, ['error' => 'Uživatel nebyl nalezen.']);
+            }
+            $hash = password_hash($newPassword, PASSWORD_DEFAULT);
+            $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ? AND practice_id = ?')
+                ->execute([$hash, $targetId, $s['practiceId']]);
+            if ($targetId !== $s['userId']) {
+                $pdo->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([$targetId]);
+            }
+            Router::writeAuditLog($pdo, $s['practiceId'], $s, 'user', $targetId, 'ADMIN_RESET_PASSWORD', 'Správce nastavil nové heslo: ' . $target['full_name']);
+            Router::json(200, ['ok' => true]);
+        });
+
         $router->add('POST', '/api/v1/settings/api-keys', static function (array $ctx): void {
             /** @var PDO $pdo */
             $pdo = $ctx['pdo'];

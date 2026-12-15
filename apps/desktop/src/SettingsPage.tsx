@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   Download,
+  KeyRound,
   Pencil,
   Plus,
   ShieldAlert,
@@ -219,6 +220,43 @@ export const SettingsPage: React.FC<{
   const [auditSearch, setAuditSearch] = useState('');
 
   const [userDrawerOpen, setUserDrawerOpen] = useState(false);
+  const [resetPwdUser, setResetPwdUser] = useState<User | null>(null);
+  const [resetPwdValue, setResetPwdValue] = useState('');
+  const [resetPwdCopied, setResetPwdCopied] = useState(false);
+
+  const generateStrongPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$';
+    let out = '';
+    for (let i = 0; i < 12; i++) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    setResetPwdValue(out);
+    setResetPwdCopied(false);
+  };
+
+  const handleAdminResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetPwdUser) return;
+    if (resetPwdValue.length < 8) {
+      setErrorMsg('Nové heslo musí mít alespoň 8 znaků.');
+      return;
+    }
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await api.post(`/api/v1/settings/users/${resetPwdUser.id}/reset-password`, {
+        newPassword: resetPwdValue,
+      });
+      showSuccess(`Nové heslo pro ${resetPwdUser.fullName} bylo nastaveno.`);
+      setResetPwdUser(null);
+      setResetPwdValue('');
+      setResetPwdCopied(false);
+    } catch (err: any) {
+      setErrorMsg(err?.message ?? 'Nastavení nového hesla selhalo.');
+    } finally {
+      setSaving(false);
+    }
+  };
   const [newUserFullName, setNewUserFullName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserRole, setNewUserRole] = useState<
@@ -1755,14 +1793,28 @@ export const SettingsPage: React.FC<{
                               u.id === user.id ? (
                                 <Badge tone="info">Váš účet</Badge>
                               ) : u.isActive ? (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  disabled={saving}
-                                  onClick={() => handleDeactivateUser(u)}
-                                >
-                                  <Trash2 size={14} /> Deaktivovat
-                                </Button>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={saving}
+                                    onClick={() => {
+                                      setResetPwdUser(u);
+                                      setResetPwdValue('');
+                                      setResetPwdCopied(false);
+                                    }}
+                                  >
+                                    <KeyRound size={14} /> Nové heslo
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={saving}
+                                    onClick={() => handleDeactivateUser(u)}
+                                  >
+                                    <Trash2 size={14} /> Deaktivovat
+                                  </Button>
+                                </div>
                               ) : (
                                 <span style={{ color: 'var(--vet-text-muted)' }}>—</span>
                               ),
@@ -2951,6 +3003,88 @@ export const SettingsPage: React.FC<{
           </>
         )}
       </div>
+
+      {/* Drawer: Nastavit nové heslo uživateli (správce) */}
+      <SlideoutDrawer
+        open={Boolean(resetPwdUser)}
+        eyebrow="Správa uživatelů"
+        title={resetPwdUser ? `Nové heslo · ${resetPwdUser.fullName}` : 'Nastavit nové heslo'}
+        subtitle={resetPwdUser?.email}
+        width={480}
+        onClose={() => {
+          setResetPwdUser(null);
+          setResetPwdValue('');
+          setResetPwdCopied(false);
+        }}
+        footer={
+          <>
+            <Button
+              variant="tertiary"
+              onClick={() => {
+                setResetPwdUser(null);
+                setResetPwdValue('');
+                setResetPwdCopied(false);
+              }}
+            >
+              Zrušit
+            </Button>
+            <Button
+              type="submit"
+              form="vet-admin-reset-pwd-form"
+              disabled={saving || resetPwdValue.length < 8}
+            >
+              Nastavit nové heslo
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="vet-admin-reset-pwd-form"
+          onSubmit={handleAdminResetPassword}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          <div style={{ fontSize: 'var(--vet-font-size-sm)', color: 'var(--vet-text-muted)', lineHeight: 1.5 }}>
+            Původní heslo je z bezpečnostních důvodů uloženo nevratně šifrované (hash). Zde můžete
+            uživateli nastavit nové heslo a případně si ho rovnou zkopírovat pro předání.
+          </div>
+
+          <Field label="Nové heslo (min. 8 znaků)" required>
+            <Input
+              type="text"
+              value={resetPwdValue}
+              onChange={(e) => {
+                setResetPwdValue(e.target.value);
+                setResetPwdCopied(false);
+              }}
+              placeholder="Zadejte nové heslo nebo vygenerujte…"
+              minLength={8}
+              required
+            />
+          </Field>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button type="button" size="sm" variant="secondary" onClick={generateStrongPassword}>
+              Vygenerovat silné heslo
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={!resetPwdValue}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(resetPwdValue);
+                  setResetPwdCopied(true);
+                } catch {
+                  // ignore clipboard error
+                }
+              }}
+            >
+              <Copy size={14} /> {resetPwdCopied ? 'Zkopírováno' : 'Zkopírovat heslo'}
+            </Button>
+          </div>
+        </form>
+      </SlideoutDrawer>
 
       {/* Drawer: Upravit / Nový GDPR souhlas */}
       <SlideoutDrawer
