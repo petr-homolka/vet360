@@ -265,15 +265,61 @@ h3,
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.vet-stat-card-label {
+  color: var(--vet-text-muted);
+  transition: color 150ms ease;
+}
+
+.vet-stat-card-value {
+  color: var(--vet-text);
+  transition: color 150ms ease;
+}
+
+.vet-stat-card-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--vet-iris-tint);
+  border: 1px solid var(--vet-iris-border);
+  color: var(--vet-iris);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .vet-stat-card-clickable {
   cursor: pointer;
 }
 .vet-stat-card-clickable:hover {
-  border-color: var(--vet-iris-border);
-  background: var(--vet-surface-subtle);
+  border-color: var(--vet-iris);
+  background: var(--vet-iris-tint);
+  box-shadow: 0 6px 18px rgba(99, 88, 222, 0.12);
+  transform: translateY(-1px);
+}
+.vet-stat-card-clickable:hover .vet-stat-card-label,
+.vet-stat-card-clickable:hover .vet-stat-card-value {
+  color: var(--vet-iris);
+}
+.vet-stat-card-clickable:hover .vet-stat-card-icon {
+  background: var(--vet-iris);
+  border-color: var(--vet-iris);
+  color: #ffffff;
+}
+.vet-stat-card-clickable:active {
+  background: var(--vet-iris-soft);
+  border-color: var(--vet-iris-hover);
+  box-shadow: 0 2px 6px rgba(99, 88, 222, 0.16);
+  transform: translateY(0);
+}
+.vet-stat-card-clickable:focus-visible {
+  outline: none;
+  border-color: var(--vet-iris);
+  box-shadow: 0 0 0 3px rgba(99, 88, 222, 0.18);
 }
 
 /* ---------------- Form Inputs, Skinned Select, Switch, Checkboxes & DatePicker ---------------- */

@@ -800,29 +800,17 @@ export const StatCard: React.FC<{
         gap: 10,
       }}
     >
-      <span style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--vet-text-muted)' }}>
+      <span className="vet-stat-card-label" style={{ fontSize: 13.5, fontWeight: 500 }}>
         {label}
       </span>
       {icon && (
-        <span
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 10,
-            background: 'var(--vet-sidebar-bg)',
-            border: '1px solid var(--vet-sidebar-border)',
-            color: 'var(--vet-brand-green)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
+        <span className="vet-stat-card-icon">
           {icon}
         </span>
       )}
     </div>
     <div
-      className="vet-heading tabular-nums"
+      className="vet-heading tabular-nums vet-stat-card-value"
       style={{ fontSize: '1.85rem', fontWeight: 600, lineHeight: 1.15 }}
     >
       {value}
