@@ -392,8 +392,8 @@ export const App: React.FC = () => {
       pendingCount={pendingCount}
       onSync={handleSync}
       onLogout={handleLogout}
-      forceCollapsed={tab === 'settings' || tab === 'm02'}
-      flushContent={tab === 'settings' || tab === 'm02'}
+      forceCollapsed={tab === 'settings' || tab === 'm02' || tab === 'm02-routes'}
+      flushContent={tab === 'settings' || tab === 'm02' || tab === 'm02-routes'}
     >
       {tab === 'dashboard' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>

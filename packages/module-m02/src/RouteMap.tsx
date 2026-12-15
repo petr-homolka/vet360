@@ -17,6 +17,7 @@ export const RouteMap: React.FC<{
   onAddClientStop: (clientId: string) => void;
   onRemoveClientStop: (clientId: string) => void;
   focusedStop?: { id: string; lat: number; lng: number; nonce: number } | null;
+  fullHeight?: boolean;
 }> = ({
   homeBase,
   route,
@@ -31,6 +32,7 @@ export const RouteMap: React.FC<{
   onAddClientStop,
   onRemoveClientStop,
   focusedStop,
+  fullHeight = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [L, setL] = useState<typeof Leaflet | null>(null);
@@ -67,7 +69,16 @@ export const RouteMap: React.FC<{
     mapRef.current = map;
     layerRef.current = group;
 
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      ro = new ResizeObserver(() => {
+        map.invalidateSize({ animate: false });
+      });
+      ro.observe(containerRef.current);
+    }
+
     return () => {
+      ro?.disconnect();
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
@@ -146,7 +157,7 @@ export const RouteMap: React.FC<{
     // 4. Home Base Marker
     const baseIcon = L.divIcon({
       className: 'vet-map-pin-icon',
-      html: '<div style="width:28px;height:28px;border-radius:999px;background:#0b996f;color:#ffffff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.28);">Z</div>',
+      html: '<div style="width:28px;height:28px;border-radius:999px;background:#6358de;color:#ffffff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(99,88,222,0.38);">Z</div>',
       iconSize: [28, 28],
       iconAnchor: [14, 14],
     });
@@ -281,7 +292,7 @@ export const RouteMap: React.FC<{
   return (
     <div
       ref={containerRef}
-      className="vet-route-map-canvas"
+      className={fullHeight ? 'vet-route-map-canvas vet-route-map-canvas-full' : 'vet-route-map-canvas'}
       aria-label="Interaktivní mapa trasy výjezdů"
     />
   );

@@ -1384,12 +1384,13 @@ export const CalendarRoutesWorkspace: React.FC<{
   };
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const isFullBleed = mode === 'calendar';
+  const [routeTableDrawerOpen, setRouteTableDrawerOpen] = useState(false);
+  const isFullBleed = mode === 'calendar' || mode === 'routes';
 
   return (
     <div className={isFullBleed ? 'vet-gcal-fullbleed' : undefined}>
       {isFullBleed ? (
-        subTab !== 'calendar' ? (
+        mode === 'calendar' && subTab !== 'calendar' ? (
           <div className="vet-gcal-topbar">
             <div className="vet-gcal-topbar-left">
               <Button size="sm" variant="secondary" onClick={() => setSubTab('calendar')}>
@@ -2180,6 +2181,659 @@ export const CalendarRoutesWorkspace: React.FC<{
       )}
 
       {(mode === 'routes' || (mode !== 'calendar' && subTab === 'route')) && (
+        mode === 'routes' ? (
+          <div
+            className={`vet-route-fullbleed-shell ${sidebarOpen ? '' : 'vet-route-fullbleed-shell-collapsed'}`}
+          >
+            {sidebarOpen && (
+              <aside className="vet-route-sidebar" aria-label="Nastavení trasy výjezdů">
+                <Button onClick={openRouteStopDrawer} style={{ width: '100%' }}>
+                  <Plus size={16} /> Naplánovat zastávku
+                </Button>
+
+                <div className="vet-route-sidebar-section">
+                  <div className="vet-route-sidebar-label">Parametry trasy</div>
+                  <DatePicker
+                    value={routeDateFilter}
+                    onChange={setRouteDateFilter}
+                    placeholder="Filtrovat den…"
+                  />
+                  {routeDateFilter && (
+                    <Button
+                      size="sm"
+                      variant="tertiary"
+                      onClick={() => setRouteDateFilter('')}
+                      style={{ alignSelf: 'flex-start' }}
+                    >
+                      Zobrazit všechny dny
+                    </Button>
+                  )}
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        fontSize: 13,
+                        color: 'var(--vet-text-muted)',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: 'var(--vet-text)' }}>Odjezd</span>
+                      <input
+                        type="time"
+                        value={departureTime}
+                        onChange={(e) => setDepartureTime(e.target.value || '08:00')}
+                        className="vet-input"
+                        style={{ height: 38, padding: '4px 10px', fontSize: 14 }}
+                      />
+                    </label>
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        fontSize: 13,
+                        color: 'var(--vet-text-muted)',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: 'var(--vet-text)' }}>
+                        Návštěva (min)
+                      </span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={240}
+                        step={5}
+                        value={defaultVisitMin}
+                        onChange={(e) =>
+                          setDefaultVisitMin(
+                            Math.max(5, Math.min(240, Number(e.target.value) || 30))
+                          )
+                        }
+                        className="vet-input"
+                        style={{ height: 38, padding: '4px 10px', fontSize: 14, textAlign: 'right' }}
+                      />
+                    </label>
+                  </div>
+
+                  <Switch
+                    checked={routeIncludePrivate}
+                    onChange={setRouteIncludePrivate}
+                    label="Včetně soukromých zastávek"
+                  />
+
+                  {waypoints.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setWaypoints([])}
+                      style={{ width: '100%' }}
+                    >
+                      Vymazat průjezdní body ({waypoints.length})
+                    </Button>
+                  )}
+                </div>
+
+                {/* Route summary */}
+                <div
+                  className="vet-route-sidebar-section"
+                  style={{
+                    paddingTop: 12,
+                    borderTop: '1px solid var(--vet-border-subtle)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span className="vet-route-sidebar-label">Souhrn trasy</span>
+                    {routeLoading ? (
+                      <Badge tone="neutral">Počítám…</Badge>
+                    ) : route ? (
+                      <Badge tone="info">
+                        {route.source === 'osrm-live' ? 'Silniční síť' : 'Offline odhad'}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  {route && (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: 8,
+                        fontSize: 13.5,
+                      }}
+                    >
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          background: 'var(--vet-iris-tint)',
+                          border: '1px solid var(--vet-border-subtle)',
+                        }}
+                      >
+                        <div style={{ fontSize: 11.5, color: 'var(--vet-text-muted)' }}>Jízda</div>
+                        <div className="tabular-nums" style={{ fontWeight: 600 }}>
+                          {routeSchedule.totalDriveMin} min · {activeAltObj?.totalKm ?? route.totalKm} km
+                        </div>
+                      </div>
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          background: 'var(--vet-iris-tint)',
+                          border: '1px solid var(--vet-border-subtle)',
+                        }}
+                      >
+                        <div style={{ fontSize: 11.5, color: 'var(--vet-text-muted)' }}>Návštěvy</div>
+                        <div className="tabular-nums" style={{ fontWeight: 600 }}>
+                          {routeSchedule.totalVisitMin} min
+                        </div>
+                      </div>
+                      <div
+                        style={{
+                          gridColumn: '1 / -1',
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          background: 'var(--vet-iris-soft)',
+                          color: 'var(--vet-iris)',
+                          fontWeight: 600,
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}
+                      >
+                        <span>V terénu: {routeSchedule.totalFieldLabel}</span>
+                        <span className="tabular-nums">Návrat {routeSchedule.endTime}</span>
+                      </div>
+                      {(activeAltObj?.trafficMinutes ?? route.trafficMinutes ?? 0) > 0 && (
+                        <div style={{ gridColumn: '1 / -1' }}>
+                          <Badge tone={route.trafficLevel === 'heavy' ? 'danger' : 'warning'}>
+                            +{activeAltObj?.trafficMinutes ?? route.trafficMinutes} min provoz
+                          </Badge>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Route alternatives */}
+                {route?.alternatives && route.alternatives.length > 1 && (
+                  <div
+                    className="vet-route-sidebar-section"
+                    style={{ paddingTop: 12, borderTop: '1px solid var(--vet-border-subtle)' }}
+                  >
+                    <div className="vet-route-sidebar-label">Varianty trasy</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {route.alternatives.map((alt) => {
+                        const active = alt.id === (activeAltObj?.id ?? 'alt_0');
+                        return (
+                          <button
+                            key={alt.id}
+                            type="button"
+                            onClick={() => setSelectedAltId(alt.id)}
+                            style={{
+                              padding: '8px 12px',
+                              borderRadius: 10,
+                              border: `1.5px solid ${active ? 'var(--vet-iris)' : 'var(--vet-border)'}`,
+                              background: active ? 'var(--vet-iris-soft)' : 'var(--vet-surface)',
+                              color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
+                              fontFamily: 'inherit',
+                              fontSize: 13,
+                              fontWeight: active ? 600 : 500,
+                              textAlign: 'left',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <div>{alt.label}</div>
+                            <div style={{ fontSize: 12, opacity: 0.85 }}>
+                              {alt.totalKm} km · {alt.totalMinutes} min (+{alt.trafficMinutes} min provoz)
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Planned stops list */}
+                <div
+                  className="vet-route-sidebar-section"
+                  style={{
+                    paddingTop: 12,
+                    borderTop: '1px solid var(--vet-border-subtle)',
+                    flex: 1,
+                    minHeight: 0,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span className="vet-route-sidebar-label">
+                      Zastávky ({routeSchedule.rows.length})
+                    </span>
+                    {routeSchedule.rows.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="tertiary"
+                        onClick={() => setRouteTableDrawerOpen(true)}
+                      >
+                        Tabulka & výjezdné
+                      </Button>
+                    )}
+                  </div>
+
+                  {routeSchedule.rows.length === 0 ? (
+                    <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)', lineHeight: 1.5 }}>
+                      Žádné naplánované zastávky. Přidejte zastávku tlačítkem nahoře nebo kliknutím
+                      na klienta v mapě.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {customStopOrder && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setCustomStopOrder(null)}
+                          style={{ width: '100%' }}
+                        >
+                          Obnovit optimální pořadí
+                        </Button>
+                      )}
+                      {routeSchedule.rows.map((row) => {
+                        const isFocused = focusedStopState?.stop.id === row.stop.id;
+                        return (
+                          <button
+                            key={row.stop.id}
+                            type="button"
+                            className={`vet-route-stop-card ${isFocused ? 'vet-route-stop-card-active' : ''}`}
+                            onClick={() => {
+                              setCopiedField(null);
+                              setFocusedStopState({
+                                stop: row.stop,
+                                lat: row.stop.lat,
+                                lng: row.stop.lng,
+                                nonce: Date.now(),
+                              });
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 999,
+                                background: isFocused ? 'var(--vet-iris)' : 'var(--vet-iris-soft)',
+                                color: isFocused ? '#ffffff' : 'var(--vet-iris)',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                                marginTop: 1,
+                              }}
+                            >
+                              {row.stop.order}
+                            </span>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div
+                                style={{
+                                  fontSize: 14,
+                                  fontWeight: 600,
+                                  color: 'var(--vet-text)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {row.stop.label}
+                              </div>
+                              <div
+                                className="tabular-nums"
+                                style={{ fontSize: 12.5, color: 'var(--vet-text-muted)', marginTop: 2 }}
+                              >
+                                {row.arrival}–{row.departure} · {row.stop.distanceKmFromPrev} km (
+                                {row.stop.travelMinutesFromPrev} min)
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </aside>
+            )}
+
+            <div className="vet-route-map-stage">
+              <button
+                type="button"
+                className="vet-route-sidebar-toggle"
+                onClick={() => setSidebarOpen((v) => !v)}
+                aria-label={sidebarOpen ? 'Skrýt panel trasy' : 'Zobrazit panel trasy'}
+                title={sidebarOpen ? 'Skrýt panel trasy' : 'Zobrazit panel trasy'}
+              >
+                <PanelLeft size={17} />
+              </button>
+
+              <RouteMap
+                fullHeight
+                homeBase={{ lat: 49.7815, lng: 14.6869 }}
+                route={route}
+                selectedAltId={selectedAltId}
+                onSelectAlternative={setSelectedAltId}
+                clients={clients}
+                patients={patients}
+                waypoints={waypoints}
+                focusedStop={
+                  focusedStopState
+                    ? {
+                        id: focusedStopState.stop.id,
+                        lat: focusedStopState.lat,
+                        lng: focusedStopState.lng,
+                        nonce: focusedStopState.nonce,
+                      }
+                    : null
+                }
+                onAddWaypoint={(pt) => setWaypoints((prev) => [...prev, pt])}
+                onMoveWaypoint={(idx, pt) =>
+                  setWaypoints((prev) => prev.map((w, i) => (i === idx ? pt : w)))
+                }
+                onRemoveWaypoint={(idx) =>
+                  setWaypoints((prev) => prev.filter((_, i) => i !== idx))
+                }
+                onAddClientStop={(cid) => {
+                  setExcludedClientIds((prev) => prev.filter((id) => id !== cid));
+                  setExtraClientIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+                }}
+                onRemoveClientStop={(cid) => {
+                  setExtraClientIds((prev) => prev.filter((id) => id !== cid));
+                  setExcludedClientIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+                  setCustomStopOrder((prev) => (prev ? prev.filter((id) => id !== cid) : null));
+                }}
+              />
+
+              {focusedStopState && (() => {
+                const fs = focusedStopState.stop;
+                const cli = fs.clientId ? clientMap.get(fs.clientId) : undefined;
+                const addressText =
+                  fs.address ||
+                  (cli
+                    ? [
+                        cli.fieldAddress?.street ?? cli.billingAddress.street,
+                        cli.fieldAddress?.city ?? cli.billingAddress.city,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')
+                    : '') ||
+                  `${focusedStopState.lat.toFixed(5)}, ${focusedStopState.lng.toFixed(5)}`;
+                const gpsText = `${focusedStopState.lat.toFixed(5)}, ${focusedStopState.lng.toFixed(5)}`;
+                return (
+                  <div
+                    role="region"
+                    aria-label={`Navigace na zastávku ${fs.label}`}
+                    className="vet-route-focus-overlay"
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <Navigation size={16} color="#6358de" />
+                        <strong style={{ fontSize: 15, color: 'var(--vet-text)' }}>
+                          {fs.order}. {fs.label}
+                        </strong>
+                        <Badge tone="info">
+                          {fs.distanceKmFromPrev} km · {fs.travelMinutesFromPrev} min jízdy
+                        </Badge>
+                      </div>
+                      <div style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                        {addressText} · <span className="tabular-nums">GPS: {gpsText}</span>
+                      </div>
+                      {cli?.arrivalNote && (
+                        <div
+                          style={{
+                            marginTop: 4,
+                            padding: '6px 10px',
+                            borderRadius: 8,
+                            background: '#fffbeb',
+                            border: '1px solid #fde68a',
+                            fontSize: 13,
+                            color: '#78350f',
+                          }}
+                        >
+                          <strong>Příjezd a brána:</strong> {applyCzechTypography(cli.arrivalNote)}
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void handleCopyText('address', addressText)}
+                        >
+                          <Copy size={14} />{' '}
+                          {copiedField === 'address' ? 'Zkopírováno' : 'Kopírovat adresu'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void handleCopyText('gps', gpsText)}
+                        >
+                          <MapPin size={14} />{' '}
+                          {copiedField === 'gps' ? 'Zkopírováno' : 'Kopírovat GPS'}
+                        </Button>
+                        <a
+                          href={`https://mapy.cz/zakladni?x=${focusedStopState.lng}&y=${focusedStopState.lat}&z=15`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="vet-btn vet-btn-tertiary vet-btn-sm"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          Mapy.cz <ExternalLink size={12} />
+                        </a>
+                        <a
+                          href={`https://waze.com/ul?ll=${focusedStopState.lat},${focusedStopState.lng}&navigate=yes`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="vet-btn vet-btn-tertiary vet-btn-sm"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          Waze <ExternalLink size={12} />
+                        </a>
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${focusedStopState.lat},${focusedStopState.lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="vet-btn vet-btn-tertiary vet-btn-sm"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          Google Maps <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Zavřít panel navigace"
+                      onClick={() => setFocusedStopState(null)}
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 8,
+                        border: '1px solid var(--vet-border)',
+                        background: '#ffffff',
+                        color: 'var(--vet-text-muted)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <SlideoutDrawer
+              open={routeTableDrawerOpen}
+              onClose={() => setRouteTableDrawerOpen(false)}
+              title={`Pořadí zastávek a výjezdné (${routeSchedule.rows.length})`}
+              width={880}
+            >
+              {route && routeSchedule.rows.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                    {customStopOrder ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setCustomStopOrder(null)}
+                      >
+                        Obnovit optimální pořadí
+                      </Button>
+                    ) : (
+                      <span style={{ fontSize: 13.5, color: 'var(--vet-text-muted)' }}>
+                        Pořadí lze přetahovat myší.
+                      </span>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <div
+                        role="group"
+                        aria-label="Režim výjezdného v tabulce trasy"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: 4,
+                          borderRadius: 12,
+                          border: '1px solid var(--vet-border)',
+                          background: 'var(--vet-surface)',
+                        }}
+                      >
+                        {(
+                          [
+                            ['base100', '100 % ze základny'],
+                            ['custom', 'Vlastní podíl'],
+                          ] as const
+                        ).map(([feeKey, feeLabel]) => {
+                          const active = travelFeeMode === feeKey;
+                          return (
+                            <button
+                              key={feeKey}
+                              type="button"
+                              onClick={() => setTravelFeeMode(feeKey)}
+                              aria-pressed={active}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: active ? '#efeefc' : 'transparent',
+                                color: active ? '#6358de' : 'var(--vet-text)',
+                                fontFamily: 'inherit',
+                                fontSize: 13.5,
+                                fontWeight: active ? 600 : 500,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {feeLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div
+                        role="group"
+                        aria-label="Zobrazení druhu pacientů v tabulce trasy"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: 4,
+                          borderRadius: 12,
+                          border: '1px solid var(--vet-border)',
+                          background: 'var(--vet-surface)',
+                        }}
+                      >
+                        {(
+                          [
+                            ['names', 'Názvy druhů'],
+                            ['icons', 'Ikony'],
+                          ] as const
+                        ).map(([modeKey, modeLabel]) => {
+                          const active = speciesDisplayMode === modeKey;
+                          return (
+                            <button
+                              key={modeKey}
+                              type="button"
+                              onClick={() => setSpeciesDisplayMode(modeKey)}
+                              aria-pressed={active}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: active ? '#efeefc' : 'transparent',
+                                color: active ? '#6358de' : 'var(--vet-text)',
+                                fontFamily: 'inherit',
+                                fontSize: 13.5,
+                                fontWeight: active ? 600 : 500,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {modeLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                  <RouteStopTable
+                    rows={routeSchedule.rows}
+                    returnLeg={routeSchedule.returnLeg}
+                    speciesDisplayMode={speciesDisplayMode}
+                    travelFeeMode={travelFeeMode}
+                    stopFeeShares={stopFeeShares}
+                    getVisitedPatients={getVisitedPatientsForStop}
+                    getSpeciesIcon={getSpeciesIcon}
+                    shortSpecies={shortSpecies}
+                    clientMap={clientMap}
+                    onChangeDuration={(stopId, minutes) =>
+                      setStopDurationOverrides((prev) => ({ ...prev, [stopId]: minutes }))
+                    }
+                    onChangeFeeShare={(stopId, percent) =>
+                      setStopFeeShares((prev) => ({ ...prev, [stopId]: percent }))
+                    }
+                    onReorderStops={(orderedIds) => setCustomStopOrder(orderedIds)}
+                    onRemoveClient={(cid) => {
+                      setExtraClientIds((prev) => prev.filter((id) => id !== cid));
+                      setExcludedClientIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+                      setCustomStopOrder((prev) => (prev ? prev.filter((id) => id !== cid) : null));
+                    }}
+                    onFocusStop={(stop) => {
+                      setRouteTableDrawerOpen(false);
+                      setCopiedField(null);
+                      setFocusedStopState({
+                        stop,
+                        lat: stop.lat,
+                        lng: stop.lng,
+                        nonce: Date.now(),
+                      });
+                    }}
+                    onInspectClient={(c, stop) => setInspectClientState({ client: c, stop })}
+                    onOpenClient={onOpenClient}
+                  />
+                </div>
+              )}
+            </SlideoutDrawer>
+          </div>
+        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           <Card>
             {/* Top concise toolbar + auto-calculated alternatives & traffic */}
@@ -2652,6 +3306,7 @@ export const CalendarRoutesWorkspace: React.FC<{
             )}
           </Card>
         </div>
+        )
       )}
 
       {subTab === 'google' && (
