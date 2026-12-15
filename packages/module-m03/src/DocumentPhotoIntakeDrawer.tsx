@@ -66,6 +66,7 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>('');
+  const [dragOver, setDragOver] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -208,9 +209,9 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
     <SlideoutDrawer
       open={open}
       onClose={handleClose}
+      eyebrow="Sklad a ceník"
       title="Vyfotit fakturu / dodací list"
-      subtitle="Rychlé naskladnění, spárování s ÚSKVBL a aktualizace cen z fotky dokladu."
-      width={720}
+      width={680}
       footer={
         <>
           <Button variant="tertiary" onClick={handleClose}>
@@ -237,7 +238,7 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
         </>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         {/* Hidden inputs for direct mobile camera or file picker */}
         <input
           ref={cameraRef}
@@ -261,82 +262,214 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
           }}
         />
 
-        {/* Capture / Upload Bar */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 14,
-            flexWrap: 'wrap',
-            padding: 16,
-            borderRadius: 14,
-            border: '1.5px dashed var(--vet-iris-border)',
-            background: 'var(--vet-iris-tint)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
-            {previewUrl ? (
-              <img
-                src={previewUrl}
-                alt="Náhled dokladu"
-                style={{
-                  width: 56,
-                  height: 56,
-                  objectFit: 'cover',
-                  borderRadius: 10,
-                  border: '1px solid var(--vet-border)',
-                  flexShrink: 0,
-                }}
-              />
-            ) : (
+        {items.length === 0 ? (
+          <>
+            {/* Spacious, centered Drag-and-Drop / Camera Capture Hero */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                void handleFileChosen(e.dataTransfer.files?.[0]);
+              }}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                gap: 14,
+                padding: '38px 28px',
+                borderRadius: 18,
+                border: dragOver
+                  ? '2px dashed var(--vet-iris)'
+                  : '1.5px dashed var(--vet-iris-border)',
+                background: dragOver ? 'var(--vet-iris-soft)' : 'var(--vet-iris-tint)',
+                transition: 'border-color 140ms ease, background-color 140ms ease',
+              }}
+            >
               <span
                 style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
+                  width: 60,
+                  height: 60,
+                  borderRadius: 18,
                   background: '#ffffff',
                   border: '1px solid var(--vet-iris-border)',
                   color: 'var(--vet-iris)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  flexShrink: 0,
+                  boxShadow: '0 4px 14px rgba(var(--vet-iris-rgb, 99, 88, 222), 0.12)',
                 }}
               >
-                {fileName ? <FileText size={20} /> : <Camera size={20} />}
+                {scanning ? <Loader2 size={26} className="vet-spin" /> : <Camera size={26} />}
               </span>
-            )}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 15 }}>
-                {scanning
-                  ? 'Rozpoznávám položky a ceny z dokladu…'
-                  : fileName || 'Vyfoťte fakturu, účtenku nebo dodací list'}
+
+              <div style={{ maxWidth: 400 }}>
+                <div style={{ fontWeight: 600, fontSize: 17, color: 'var(--vet-text)' }}>
+                  {scanning
+                    ? 'Rozpoznávám položky a ceny z dokladu…'
+                    : 'Vyfoťte nebo přetáhněte doklad sem'}
+                </div>
+                <div
+                  style={{
+                    marginTop: 6,
+                    fontSize: 'var(--vet-font-size-sm)',
+                    color: 'var(--vet-text-muted)',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  Faktura, účtenka nebo dodací list ve formátu JPG, PNG, HEIC nebo PDF.
+                </div>
               </div>
-              <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
-                Podporováno JPG, PNG, HEIC i PDF · automaticky spáruje Ceník a ÚSKVBL.
+
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  justifyContent: 'center',
+                  marginTop: 4,
+                }}
+              >
+                <Button onClick={() => cameraRef.current?.click()} disabled={scanning}>
+                  <Camera size={16} /> Vyfotit kamerou
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={scanning}
+                >
+                  <Upload size={16} /> Vybrat soubor
+                </Button>
               </div>
             </div>
-          </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Button
-              size="sm"
-              onClick={() => cameraRef.current?.click()}
-              disabled={scanning}
-            >
-              <Camera size={15} /> Vyfotit
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => fileRef.current?.click()}
-              disabled={scanning}
-            >
-              <Upload size={15} /> Nahrát soubor
+            {/* Clean 3-step explanation */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {[
+                {
+                  n: '1',
+                  title: 'Automatické vyčtení položek a cen',
+                  desc: 'Rozpozná dodavatele, číslo dokladu, šarže, expirace, množství a aktuální nákupní ceny.',
+                },
+                {
+                  n: '2',
+                  title: 'Spárování s Ceníkem a registrem ÚSKVBL',
+                  desc: 'Existujícím položkám aktualizuje ceny dle marže, nová léčiva spáruje s ÚSKVBL.',
+                },
+                {
+                  n: '3',
+                  title: 'Naskladnění nebo okamžitý prodej klientovi',
+                  desc: 'Jedním kliknutím přijmete na sklad, nebo rovnou vydáte a vyúčtujete klientovi.',
+                },
+              ].map((step) => (
+                <div
+                  key={step.n}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 12,
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    border: '1px solid var(--vet-border-subtle)',
+                    background: 'var(--vet-surface)',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 26,
+                      height: 26,
+                      borderRadius: 999,
+                      background: 'var(--vet-iris-soft)',
+                      color: 'var(--vet-iris)',
+                      fontWeight: 700,
+                      fontSize: 13,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      marginTop: 1,
+                    }}
+                  >
+                    {step.n}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--vet-text)' }}>
+                      {step.title}
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 2,
+                        fontSize: 'var(--vet-font-size-sm)',
+                        color: 'var(--vet-text-muted)',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      {step.desc}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          /* Compact loaded document bar when items are ready for review */
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '10px 14px',
+              borderRadius: 12,
+              border: '1px solid var(--vet-iris-border)',
+              background: 'var(--vet-iris-tint)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt="Náhled dokladu"
+                  style={{
+                    width: 40,
+                    height: 40,
+                    objectFit: 'cover',
+                    borderRadius: 8,
+                    border: '1px solid var(--vet-border)',
+                    flexShrink: 0,
+                  }}
+                />
+              ) : (
+                <FileText size={20} color="var(--vet-iris)" />
+              )}
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontWeight: 600,
+                    fontSize: 14,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {fileName || 'Nahraný doklad'}
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                  Zkontrolujte položky a ceny níže
+                </div>
+              </div>
+            </div>
+            <Button size="sm" variant="secondary" onClick={resetAll} disabled={scanning}>
+              Nahrát jiný
             </Button>
           </div>
-        </div>
+        )}
 
         {error && (
           <div
