@@ -527,7 +527,8 @@ export const BillingWorkspace: React.FC<{
 
       <SlideoutDrawer
         open={Boolean(selectedDoc)}
-        title={selectedDoc ? `Doklad ${selectedDoc.docNumber}` : ''}
+        eyebrow="Doklad"
+        title={selectedDoc ? selectedDoc.docNumber : ''}
         subtitle={
           selectedDoc ? clientMap.get(selectedDoc.clientId) ?? selectedDoc.clientId : ''
         }

@@ -2673,7 +2673,8 @@ export const InventoryWorkspace: React.FC<{
       <SlideoutDrawer
         open={spcDrawerOpen}
         onClose={() => setSpcDrawerOpen(false)}
-        title={`Příbalový leták & SPC · ${spcDrawerTitle || 'ÚSKVBL'}`}
+        eyebrow="Léčivo"
+        title={spcDrawerTitle || 'ÚSKVBL'}
         width={640}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>

@@ -901,6 +901,7 @@ export const ListsWorkspace: React.FC<{
       <SlideoutDrawer
         open={aiDrawerOpen}
         onClose={() => setAiDrawerOpen(false)}
+        eyebrow="AI konzultace"
         title="Klinický dotaz nad databází léčiv"
         width={620}
         footer={
@@ -1025,6 +1026,21 @@ export const ListsWorkspace: React.FC<{
       <SlideoutDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
+        eyebrow={
+          currentWikiView?.kind === 'spc'
+            ? 'Léčivo'
+            : currentWikiView?.kind === 'substance'
+              ? 'Léčivá látka'
+              : currentWikiView?.kind === 'contraindication'
+                ? 'Kontraindikace'
+                : currentWikiView?.kind === 'wiki_list'
+                  ? currentWikiView.listType === 'species'
+                    ? 'Druh zvířete'
+                    : currentWikiView.listType === 'holder'
+                      ? 'Držitel registrace'
+                      : 'Indikace / skupina'
+                  : 'Detail'
+        }
         title={drawerTitle || 'Detail'}
         width={680}
         footer={

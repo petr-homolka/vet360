@@ -4669,6 +4669,7 @@ export const CalendarRoutesWorkspace: React.FC<{
       {/* SlideoutDrawer: Client Summary Sidebar ("Souhrn klienta" without leaving route) */}
       <SlideoutDrawer
         open={Boolean(inspectClientState)}
+        eyebrow="Klient"
         title={inspectClientState?.client.displayName ?? 'Souhrn klienta'}
         subtitle={
           inspectClientState

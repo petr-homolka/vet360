@@ -2425,6 +2425,17 @@ export const CatalogWorkspace: React.FC<{
       <SlideoutDrawer
         open={spcDrawerOpen}
         onClose={() => setSpcDrawerOpen(false)}
+        eyebrow={
+          currentWikiView?.kind === 'substance'
+            ? 'Léčivá látka'
+            : currentWikiView?.kind === 'wiki_list'
+              ? currentWikiView.listType === 'species'
+                ? 'Druh zvířete'
+                : currentWikiView.listType === 'holder'
+                  ? 'Držitel registrace'
+                  : 'Indikace / skupina'
+              : 'Léčivo'
+        }
         title={
           currentWikiView?.kind === 'substance'
             ? spcDrawerTitle

@@ -751,6 +751,7 @@ let drawerStackSeq = 0;
 
 export const SlideoutDrawer: React.FC<{
   open: boolean;
+  eyebrow?: string;
   title: string;
   subtitle?: string;
   onClose: () => void;
@@ -762,6 +763,7 @@ export const SlideoutDrawer: React.FC<{
   children: React.ReactNode;
 }> = ({
   open,
+  eyebrow,
   title,
   subtitle,
   onClose,
@@ -919,6 +921,21 @@ export const SlideoutDrawer: React.FC<{
         </div>
         <div className="vet-drawer-header">
           <div style={{ minWidth: 0 }}>
+            {eyebrow && (
+              <div
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                  color: 'var(--vet-iris)',
+                  lineHeight: 1.2,
+                  marginBottom: 2,
+                }}
+              >
+                {eyebrow}
+              </div>
+            )}
             <h2
               style={{
                 margin: 0,
