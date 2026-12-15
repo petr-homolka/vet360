@@ -12,6 +12,8 @@ import {
   type ApiClient,
 } from '@vet360/ui';
 
+export type PriceUpdatePolicy = 'protect_margin' | 'weighted_avg' | 'always_overwrite' | 'never';
+
 export interface ScannedInvoiceItem {
   tempId: string;
   selected: boolean;
@@ -21,6 +23,9 @@ export interface ScannedInvoiceItem {
   matchedCatalogName: string | null;
   previousPurchasePriceNet: number | null;
   previousUnitPriceNet: number | null;
+  existingStockQty?: number;
+  existingWeightedPurchaseNet?: number | null;
+  existingMaxPurchaseNet?: number | null;
   uskvblPreparationId: string | null;
   uskvblRegNo: string | null;
   activeSubstance: string | null;
@@ -75,7 +80,7 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
   const [supplierName, setSupplierName] = useState('');
   const [documentRef, setDocumentRef] = useState('');
   const [locationId, setLocationId] = useState('');
-  const [updateCatalogPrices, setUpdateCatalogPrices] = useState(true);
+  const [priceUpdatePolicy, setPriceUpdatePolicy] = useState<PriceUpdatePolicy>('protect_margin');
   const [createMissingCatalogItems, setCreateMissingCatalogItems] = useState(true);
 
   const [instantSale, setInstantSale] = useState(false);
@@ -178,13 +183,14 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
         ok: boolean;
         createdBatchesCount: number;
         updatedCatalogCount: number;
+        protectedCatalogCount?: number;
         createdCatalogCount: number;
         billingDocumentId: string | null;
       }>('/api/v1/m03/commit-scanned-intake', {
         locationId: locationId || locations[0]?.id || '',
         supplierName: supplierName.trim() || undefined,
         documentRef: documentRef.trim() || undefined,
-        updateCatalogPrices,
+        priceUpdatePolicy,
         createMissingCatalogItems,
         instantSaleClientId: instantSale ? instantSaleClientId : undefined,
         instantSalePaymentMethod: instantSale ? instantSalePayment : undefined,
@@ -192,8 +198,11 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
       });
 
       const parts = [`Naskladněno položek: ${res.createdBatchesCount}`];
-      if (res.updatedCatalogCount > 0) parts.push(`aktualizováno cen v ceníku: ${res.updatedCatalogCount}`);
-      if (res.createdCatalogCount > 0) parts.push(`založeno nových v ceníku: ${res.createdCatalogCount}`);
+      if (res.updatedCatalogCount > 0) parts.push(`aktualizováno cen: ${res.updatedCatalogCount}`);
+      if ((res.protectedCatalogCount ?? 0) > 0) {
+        parts.push(`ponecháno proti ztrátě: ${res.protectedCatalogCount}`);
+      }
+      if (res.createdCatalogCount > 0) parts.push(`nových v ceníku: ${res.createdCatalogCount}`);
       if (res.billingDocumentId) parts.push('vystaven doklad pro klienta');
 
       await onCommitted(parts.join(' · '));
@@ -227,11 +236,11 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
               </>
             ) : instantSale ? (
               <>
-                <Check size={15} /> Naskladnit a prodat ({selectedItems.length})
+                <Check size={15} /> Potvrdit příjem a prodej ({selectedItems.length})
               </>
             ) : (
               <>
-                <Check size={15} /> Naskladnit a aktualizovat ceny ({selectedItems.length})
+                <Check size={15} /> Potvrdit příjem ({selectedItems.length})
               </>
             )}
           </Button>
@@ -543,16 +552,33 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
               </div>
 
               {items.map((item) => {
+                const existQty = item.existingStockQty ?? 0;
+                const existMaxPurch = item.existingMaxPurchaseNet ?? item.previousPurchasePriceNet ?? 0;
+                const existAvgPurch = item.existingWeightedPurchaseNet ?? item.previousPurchasePriceNet ?? 0;
+                const prevSell = item.previousUnitPriceNet ?? 0;
                 const priceChanged =
                   item.previousPurchasePriceNet !== null &&
                   Math.abs(item.previousPurchasePriceNet - item.purchasePriceNet) > 0.01;
+                const isPriceDropWithStock =
+                  item.matchType === 'catalog' && existQty > 0 && item.unitPriceNet < prevSell;
+                const isLossRisk =
+                  item.matchType === 'catalog' &&
+                  existQty > 0 &&
+                  priceUpdatePolicy === 'always_overwrite' &&
+                  item.unitPriceNet < existMaxPurch;
+                const weightedAvgPurch =
+                  existQty > 0
+                    ? Math.round(((existQty * existAvgPurch + item.quantity * item.purchasePriceNet) / (existQty + item.quantity)) * 100) / 100
+                    : item.purchasePriceNet;
+                const weightedAvgSell =
+                  Math.round(weightedAvgPurch * (1 + item.marginPct / 100) * 100) / 100;
                 return (
                   <div
                     key={item.tempId}
                     style={{
                       padding: 14,
                       borderRadius: 12,
-                      border: `1px solid ${item.selected ? 'var(--vet-iris-border)' : 'var(--vet-border-subtle)'}`,
+                      border: `1px solid ${isLossRisk ? 'var(--vet-danger)' : item.selected ? 'var(--vet-iris-border)' : 'var(--vet-border-subtle)'}`,
                       background: item.selected ? 'var(--vet-surface)' : 'var(--vet-surface-subtle)',
                       opacity: item.selected ? 1 : 0.65,
                       display: 'flex',
@@ -569,7 +595,7 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
                         flexWrap: 'wrap',
                       }}
                     >
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', flexWrap: 'wrap' }}>
                         <input
                           type="checkbox"
                           checked={item.selected}
@@ -586,9 +612,14 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
                         {item.matchType === 'new' && (
                           <Badge tone="neutral">Nová položka</Badge>
                         )}
+                        {existQty > 0 && (
+                          <Badge tone="neutral">
+                            Skladem: {existQty} {item.unit} (nákup {existAvgPurch} Kč)
+                          </Badge>
+                        )}
                         {priceChanged && (
-                          <Badge tone="warning">
-                            Změna nákupu: {item.previousPurchasePriceNet} → {item.purchasePriceNet} Kč
+                          <Badge tone={item.purchasePriceNet > (item.previousPurchasePriceNet ?? 0) ? 'warning' : 'success'}>
+                            Nákup: {item.previousPurchasePriceNet} → {item.purchasePriceNet} Kč
                           </Badge>
                         )}
                       </label>
@@ -608,6 +639,52 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
                         <Trash2 size={15} />
                       </button>
                     </div>
+
+                    {isLossRisk && (
+                      <div
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          background: 'var(--vet-danger-soft)',
+                          color: 'var(--vet-danger)',
+                          fontSize: 13,
+                          fontWeight: 500,
+                        }}
+                      >
+                        Pozor: nová prodejní cena ({item.unitPriceNet} Kč) je nižší než nákupní cena
+                        starší šarže na skladě ({existMaxPurch} Kč) – hrozí prodej se ztrátou.
+                      </div>
+                    )}
+                    {isPriceDropWithStock && priceUpdatePolicy === 'protect_margin' && (
+                      <div
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          background: 'var(--vet-iris-soft)',
+                          color: 'var(--vet-iris)',
+                          fontSize: 13,
+                          fontWeight: 500,
+                        }}
+                      >
+                        Ochrana marže: prodejní cena v Ceníku zůstane {prevSell} Kč až do doprodání
+                        starší šarže ({existQty} {item.unit}). Nová šarže se přijme za {item.purchasePriceNet} Kč.
+                      </div>
+                    )}
+                    {item.matchType === 'catalog' && existQty > 0 && priceUpdatePolicy === 'weighted_avg' && (
+                      <div
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          background: 'var(--vet-iris-tint)',
+                          border: '1px solid var(--vet-iris-border)',
+                          color: 'var(--vet-text)',
+                          fontSize: 13,
+                        }}
+                      >
+                        Vážený průměr skladu: nákup <strong>{weightedAvgPurch} Kč</strong> → nová
+                        prodejní cena v Ceníku <strong>{weightedAvgSell} Kč</strong> bez DPH.
+                      </div>
+                    )}
 
                     <Input
                       value={item.name}
@@ -706,21 +783,36 @@ export const DocumentPhotoIntakeDrawer: React.FC<{
               })}
             </div>
 
-            {/* Pricing & Instant Sale options */}
+            {/* Pricing Policy & Instant Sale options */}
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 12,
-                paddingTop: 12,
+                gap: 14,
+                paddingTop: 14,
                 borderTop: '1px solid var(--vet-border-subtle)',
               }}
             >
-              <Switch
-                checked={updateCatalogPrices}
-                onChange={setUpdateCatalogPrices}
-                label="Aktualizovat aktuální nákupní a prodejní ceny u spárovaných položek v Ceníku"
-              />
+              <Field label="Jak zacházet s prodejními cenami v Ceníku při změně nákupní ceny">
+                <Select
+                  value={priceUpdatePolicy}
+                  onChange={(e) => setPriceUpdatePolicy(e.target.value as PriceUpdatePolicy)}
+                >
+                  <option value="protect_margin">
+                    Ochrana marže (doporučeno) – zdražení promítnout hned, při zlevnění držet vyšší cenu do doprodání starších šarží
+                  </option>
+                  <option value="weighted_avg">
+                    Vážený průměr skladu – přepočítat průměrnou nákupní a prodejní cenu ze starých i nových kusů
+                  </option>
+                  <option value="always_overwrite">
+                    Vždy přepsat novou cenou z dokladu (s upozorněním při riziku ztráty)
+                  </option>
+                  <option value="never">
+                    Neměnit Ceník – pouze naskladnit novou šarži za její nákupní cenu
+                  </option>
+                </Select>
+              </Field>
+
               <Switch
                 checked={createMissingCatalogItems}
                 onChange={setCreateMissingCatalogItems}

@@ -597,6 +597,14 @@ final class M03Controller
                  LIMIT 1'
             );
 
+            $stockStatsStmt = $pdo->prepare(
+                'SELECT COALESCE(SUM(stock_qty), 0) AS total_qty,
+                        COALESCE(SUM(stock_qty * COALESCE(purchase_price_net, 0)), 0) AS total_val,
+                        COALESCE(MAX(purchase_price_net), 0) AS max_purchase
+                 FROM medication_batches
+                 WHERE practice_id = ? AND catalog_item_id = ? AND is_active = 1 AND stock_qty > 0'
+            );
+
             $matchedItems = [];
             foreach ($extracted as $idx => $item) {
                 $rawName = trim((string)($item['name'] ?? ''));
@@ -633,6 +641,22 @@ final class M03Controller
                     $suggestedSell = $purchaseNet > 0
                         ? round($purchaseNet * (1.0 + $marginPct / 100.0), 2)
                         : (float)$foundCatalog['unit_price_net'];
+
+                    $existingQty = 0.0;
+                    $existingWeightedPurchase = null;
+                    $existingMaxPurchase = null;
+                    try {
+                        $stockStatsStmt->execute([$s['practiceId'], (string)$foundCatalog['id']]);
+                        $st = $stockStatsStmt->fetch();
+                        if ($st && (float)$st['total_qty'] > 0) {
+                            $existingQty = round((float)$st['total_qty'], 2);
+                            $existingWeightedPurchase = round(((float)$st['total_val']) / ((float)$st['total_qty']), 2);
+                            $existingMaxPurchase = round((float)$st['max_purchase'], 2);
+                        }
+                    } catch (\Throwable) {
+                        // ignore stats failure
+                    }
+
                     $matchedItems[] = [
                         'tempId' => 'scan_' . ($idx + 1),
                         'matchType' => 'catalog',
@@ -641,6 +665,9 @@ final class M03Controller
                         'matchedCatalogName' => (string)$foundCatalog['name'],
                         'previousPurchasePriceNet' => $foundCatalog['purchase_price_net'] !== null ? (float)$foundCatalog['purchase_price_net'] : null,
                         'previousUnitPriceNet' => (float)$foundCatalog['unit_price_net'],
+                        'existingStockQty' => $existingQty,
+                        'existingWeightedPurchaseNet' => $existingWeightedPurchase,
+                        'existingMaxPurchaseNet' => $existingMaxPurchase,
                         'uskvblPreparationId' => null,
                         'uskvblRegNo' => null,
                         'activeSubstance' => null,
@@ -747,7 +774,15 @@ final class M03Controller
             $locId = trim((string)($b['locationId'] ?? ''));
             $supplierName = trim((string)($b['supplierName'] ?? '')) ?: null;
             $documentRef = trim((string)($b['documentRef'] ?? '')) ?: null;
-            $updateCatalog = !isset($b['updateCatalogPrices']) || !empty($b['updateCatalogPrices']);
+            $rawPolicy = trim((string)($b['priceUpdatePolicy'] ?? ''));
+            $allowedPolicies = ['protect_margin', 'weighted_avg', 'always_overwrite', 'never'];
+            if (in_array($rawPolicy, $allowedPolicies, true)) {
+                $pricePolicy = $rawPolicy;
+            } else {
+                $pricePolicy = (!isset($b['updateCatalogPrices']) || !empty($b['updateCatalogPrices']))
+                    ? 'protect_margin'
+                    : 'never';
+            }
             $createCatalog = !isset($b['createMissingCatalogItems']) || !empty($b['createMissingCatalogItems']);
             $instantSaleClientId = trim((string)($b['instantSaleClientId'] ?? ''));
             $instantSalePayment = trim((string)($b['instantSalePaymentMethod'] ?? 'cash')) ?: 'cash';
@@ -776,9 +811,18 @@ final class M03Controller
             $now = Router::nowIso();
             $createdBatches = 0;
             $updatedCatalog = 0;
+            $protectedCatalog = 0;
             $createdCatalog = 0;
             $docItems = [];
             $billingDocumentId = null;
+
+            $curCatStmt = $pdo->prepare('SELECT unit_price_net, purchase_price_net FROM catalog_items WHERE id = ? AND practice_id = ?');
+            $stockStatsStmt = $pdo->prepare(
+                'SELECT COALESCE(SUM(stock_qty), 0) AS total_qty,
+                        COALESCE(SUM(stock_qty * COALESCE(purchase_price_net, 0)), 0) AS total_val
+                 FROM medication_batches
+                 WHERE practice_id = ? AND catalog_item_id = ? AND is_active = 1 AND stock_qty > 0'
+            );
 
             $pdo->beginTransaction();
             try {
@@ -805,26 +849,54 @@ final class M03Controller
                     $activeSub = trim((string)($it['activeSubstance'] ?? '')) ?: null;
                     $catalogItemId = trim((string)($it['matchedCatalogItemId'] ?? '')) ?: null;
 
-                    // 1. Update or Create catalog item with latest prices
-                    if ($catalogItemId !== null && $updateCatalog) {
-                        $pdo->prepare(
-                            'UPDATE catalog_items
-                             SET purchase_price_net = ?, unit_price_net = ?, vat_rate = ?,
-                                 pricing_mode = ?, margin_pct = ?, supplier_name = COALESCE(?, supplier_name),
-                                 updated_at = ?
-                             WHERE id = ? AND practice_id = ?'
-                        )->execute([
-                            $purchaseNet,
-                            $sellNet,
-                            $vatRate,
-                            'markup',
-                            $marginPct,
-                            $supplierName,
-                            $now,
-                            $catalogItemId,
-                            $s['practiceId'],
-                        ]);
-                        $updatedCatalog++;
+                    // 1. Update or Create catalog item with stock-aware price policy
+                    if ($catalogItemId !== null && $pricePolicy !== 'never') {
+                        $curCatStmt->execute([$catalogItemId, $s['practiceId']]);
+                        $curCat = $curCatStmt->fetch() ?: null;
+                        $curSell = $curCat ? (float)$curCat['unit_price_net'] : 0.0;
+                        $curPurch = ($curCat && $curCat['purchase_price_net'] !== null) ? (float)$curCat['purchase_price_net'] : 0.0;
+
+                        $stockStatsStmt->execute([$s['practiceId'], $catalogItemId]);
+                        $st = $stockStatsStmt->fetch();
+                        $existQty = $st ? (float)$st['total_qty'] : 0.0;
+                        $existVal = $st ? (float)$st['total_val'] : 0.0;
+
+                        $finalCatalogPurch = $purchaseNet;
+                        $finalCatalogSell = $sellNet;
+                        $shouldUpdate = true;
+
+                        if ($pricePolicy === 'protect_margin' && $existQty > 0 && $sellNet < $curSell) {
+                            // Keep higher selling price until older higher-cost batches are sold out
+                            $shouldUpdate = false;
+                            $protectedCatalog++;
+                        } elseif ($pricePolicy === 'weighted_avg' && $existQty > 0) {
+                            $avgPurch = round(($existVal + ($qty * $purchaseNet)) / ($existQty + $qty), 2);
+                            $finalCatalogPurch = $avgPurch;
+                            $finalCatalogSell = round($avgPurch * (1.0 + $marginPct / 100.0), 2);
+                        } elseif ($pricePolicy === 'protect_margin' && $purchaseNet < $curPurch && $existQty > 0) {
+                            $finalCatalogPurch = $curPurch;
+                        }
+
+                        if ($shouldUpdate) {
+                            $pdo->prepare(
+                                'UPDATE catalog_items
+                                 SET purchase_price_net = ?, unit_price_net = ?, vat_rate = ?,
+                                     pricing_mode = ?, margin_pct = ?, supplier_name = COALESCE(?, supplier_name),
+                                     updated_at = ?
+                                 WHERE id = ? AND practice_id = ?'
+                            )->execute([
+                                $finalCatalogPurch,
+                                $finalCatalogSell,
+                                $vatRate,
+                                'markup',
+                                $marginPct,
+                                $supplierName,
+                                $now,
+                                $catalogItemId,
+                                $s['practiceId'],
+                            ]);
+                            $updatedCatalog++;
+                        }
                     } elseif ($catalogItemId === null && $createCatalog) {
                         $catalogItemId = Router::id('cat');
                         $code = $uskvblReg ?: (strtoupper(substr($catType, 0, 3)) . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5)));
@@ -991,6 +1063,7 @@ final class M03Controller
                     'ok' => true,
                     'createdBatchesCount' => $createdBatches,
                     'updatedCatalogCount' => $updatedCatalog,
+                    'protectedCatalogCount' => $protectedCatalog,
                     'createdCatalogCount' => $createdCatalog,
                     'billingDocumentId' => $billingDocumentId,
                 ]);
