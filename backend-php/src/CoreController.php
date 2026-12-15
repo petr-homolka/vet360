@@ -282,7 +282,7 @@ final class CoreController
         $router->add('POST', '/api/v1/settings/gemini-key', static function (array $ctx): void {
             /** @var PDO $pdo */
             $pdo = $ctx['pdo'];
-            $s = Auth::requireAdmin($pdo);
+            $s = Auth::requireClinicalStaff($pdo);
             $key = trim((string)($ctx['body']['apiKey'] ?? ''));
 
             $sStmt = $pdo->prepare('SELECT settings_json FROM practice_settings WHERE practice_id = ?');
@@ -327,7 +327,7 @@ final class CoreController
         $router->add('POST', '/api/v1/settings/gemini-key/test', static function (array $ctx): void {
             /** @var PDO $pdo */
             $pdo = $ctx['pdo'];
-            $s = Auth::requireAdmin($pdo);
+            $s = Auth::requireClinicalStaff($pdo);
             $candidate = trim((string)($ctx['body']['apiKey'] ?? ''));
             if ($candidate === '') {
                 $candidate = Router::resolvePracticeGeminiKey($pdo, $s['practiceId']);

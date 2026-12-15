@@ -2571,7 +2571,7 @@ export const SettingsPage: React.FC<{
                         . Model <strong>Gemini 2.5 Flash</strong> nabízí štědrý bezplatný režim, který běžné veterinární praxi zpravidla plně postačí. Klíč se ukládá na server a do prohlížeče se již nikdy nezobrazí celý.
                       </div>
 
-                      {isAdmin && (
+                      {(isAdmin || user.role === 'vet_doctor') && (
                         <>
                           <Field label="Google Gemini API klíč">
                             <Input
