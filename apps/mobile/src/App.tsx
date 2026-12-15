@@ -11,6 +11,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
+import { DocumentPhotoIntakeDrawer } from '@vet360/module-m03';
 import type {
   CalendarEvent,
   CatalogItem,
@@ -89,6 +90,7 @@ export const App: React.FC = () => {
   const [billPrefill, setBillPrefill] = useState<QuickBillPrefill | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [photoIntakeOpen, setPhotoIntakeOpen] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [quickCreateMode, setQuickCreateMode] = useState<'patient' | 'client'>('patient');
   const [quickCreateChipCode, setQuickCreateChipCode] = useState<string | undefined>(undefined);
@@ -870,6 +872,7 @@ export const App: React.FC = () => {
             onClearExternalSearch={() => setExternalStockSearch(undefined)}
             onOpenAi={() => handleOpenCopilot(null)}
             onOpenScanner={() => setScannerOpen(true)}
+            onOpenPhotoIntake={() => setPhotoIntakeOpen(true)}
             onOpenBatch={handleOpenBatch}
             onDispenseBatch={handleDispenseBatch}
             onTransferBatch={handleTransferBatch}
@@ -983,6 +986,18 @@ export const App: React.FC = () => {
           </Button>
         </div>
       </SlideoutDrawer>
+
+      {/* Camera Invoice / Delivery Note Photo Intake */}
+      <DocumentPhotoIntakeDrawer
+        open={photoIntakeOpen}
+        onClose={() => setPhotoIntakeOpen(false)}
+        api={api}
+        locations={locations}
+        clients={clients}
+        onCommitted={async () => {
+          await loadAll();
+        }}
+      />
 
       {/* Camera QR & Barcode Scanner Sheet */}
       <ScannerSheet

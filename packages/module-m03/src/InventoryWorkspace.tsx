@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  Camera,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -21,6 +22,7 @@ import {
   roundMoney,
   type CatalogItem,
   type CatalogItemType,
+  type Client,
   type Location,
   type Patient,
   type UskvblSpcDetail,
@@ -46,6 +48,7 @@ import {
   type AutocompleteOption,
   type createApiClient,
 } from '@vet360/ui';
+import { DocumentPhotoIntakeDrawer } from './DocumentPhotoIntakeDrawer.js';
 import { getOpenedVialExpiry } from './rules.js';
 import type {
   InventoryCategory,
@@ -196,9 +199,11 @@ function readFileAsBase64(file: File): Promise<string> {
 export const InventoryWorkspace: React.FC<{
   api: ReturnType<typeof createApiClient>;
   patients: Patient[];
+  clients?: Client[];
   catalog?: CatalogItem[];
   onRefreshCore?: () => Promise<void>;
-}> = ({ api, patients, catalog = [], onRefreshCore }) => {
+}> = ({ api, patients, clients = [], catalog = [], onRefreshCore }) => {
+  const [photoIntakeOpen, setPhotoIntakeOpen] = useState(false);
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const [batches, setBatches] = useState<MedicationBatch[]>([]);
@@ -953,6 +958,9 @@ export const InventoryWorkspace: React.FC<{
         title="Sklad"
         actions={
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Button variant="secondary" onClick={() => setPhotoIntakeOpen(true)}>
+              <Camera size={16} /> Vyfotit doklad
+            </Button>
             <Button variant="secondary" onClick={openImportDrawer}>
               <Upload size={16} /> Import dodacího listu
             </Button>
@@ -2873,6 +2881,19 @@ export const InventoryWorkspace: React.FC<{
           </div>
         )}
       </SlideoutDrawer>
+
+      <DocumentPhotoIntakeDrawer
+        open={photoIntakeOpen}
+        onClose={() => setPhotoIntakeOpen(false)}
+        api={api}
+        locations={locations}
+        clients={clients}
+        onCommitted={async (summary) => {
+          setNotice(summary);
+          await loadInventory();
+          if (onRefreshCore) await onRefreshCore();
+        }}
+      />
     </div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   BookOpen,
+  Camera,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -25,6 +26,8 @@ import {
   type CatalogPriceHistoryEntry,
   type CatalogPriceKind,
   type CatalogPricingMode,
+  type Client,
+  type Location,
   type UskvblSpcDetail,
   type UskvblSubstanceProfile,
   type UskvblWikiPreparationSummary,
@@ -37,6 +40,7 @@ import {
   tokenizeTextWithSubstances,
   type SemanticSpcCategory,
 } from './uskvblWikiMeta';
+import { DocumentPhotoIntakeDrawer } from '@vet360/module-m03';
 import {
   AutocompleteInput,
   Badge,
@@ -143,8 +147,11 @@ function defaultVatForType(t: CatalogItemType): 0 | 12 | 21 {
 export const CatalogWorkspace: React.FC<{
   api: ReturnType<typeof createApiClient>;
   catalog: CatalogItem[];
+  clients?: Client[];
+  locations?: Location[];
   onRefreshCore: () => Promise<void>;
-}> = ({ api, catalog, onRefreshCore }) => {
+}> = ({ api, catalog, clients = [], locations = [], onRefreshCore }) => {
+  const [photoIntakeOpen, setPhotoIntakeOpen] = useState(false);
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const [activeTab, setActiveTab] = useState<CatalogSectionTab>('procedures');
   const [search, setSearch] = useState('');
@@ -916,6 +923,9 @@ export const CatalogWorkspace: React.FC<{
         title="Ceníky"
         actions={
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Button variant="secondary" onClick={() => setPhotoIntakeOpen(true)}>
+              <Camera size={16} /> Vyfotit doklad
+            </Button>
             <Button variant="secondary" onClick={openImportDrawer}>
               <Upload size={16} /> Import Excel / PDF
             </Button>
@@ -3355,6 +3365,18 @@ export const CatalogWorkspace: React.FC<{
           );
         })()}
       </SlideoutDrawer>
+
+      <DocumentPhotoIntakeDrawer
+        open={photoIntakeOpen}
+        onClose={() => setPhotoIntakeOpen(false)}
+        api={api}
+        locations={locations}
+        clients={clients}
+        onCommitted={async (summary) => {
+          setBannerNotice(summary);
+          await onRefreshCore();
+        }}
+      />
     </div>
   );
 };

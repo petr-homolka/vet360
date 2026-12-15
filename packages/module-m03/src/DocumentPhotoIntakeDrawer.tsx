@@ -1,0 +1,640 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Check, FileText, Loader2, Trash2, Upload } from 'lucide-react';
+import type { Client, Location } from '@vet360/shared-domain';
+import {
+  Badge,
+  Button,
+  Field,
+  Input,
+  Select,
+  SlideoutDrawer,
+  Switch,
+  type ApiClient,
+} from '@vet360/ui';
+
+export interface ScannedInvoiceItem {
+  tempId: string;
+  selected: boolean;
+  matchType: 'catalog' | 'uskvbl' | 'new';
+  name: string;
+  matchedCatalogItemId: string | null;
+  matchedCatalogName: string | null;
+  previousPurchasePriceNet: number | null;
+  previousUnitPriceNet: number | null;
+  uskvblPreparationId: string | null;
+  uskvblRegNo: string | null;
+  activeSubstance: string | null;
+  itemCategory: 'MEDICATION' | 'MATERIAL' | 'OTHER';
+  quantity: number;
+  unit: string;
+  batchNumber: string;
+  expirationDate: string;
+  purchasePriceNet: number;
+  marginPct: number;
+  unitPriceNet: number;
+  vatRate: number;
+}
+
+interface ScanResponse {
+  source: string;
+  warning?: string | null;
+  supplierName: string;
+  documentRef: string;
+  documentDate: string;
+  items: Array<Omit<ScannedInvoiceItem, 'selected'>>;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('Soubor se nepodařilo načíst.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export const DocumentPhotoIntakeDrawer: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  api: ApiClient;
+  locations: Location[];
+  clients?: Client[];
+  onCommitted: (summary: string) => Promise<void> | void;
+}> = ({ open, onClose, api, locations, clients = [], onCommitted }) => {
+  const cameraRef = useRef<HTMLInputElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string>('');
+  const [scanning, setScanning] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
+
+  const [supplierName, setSupplierName] = useState('');
+  const [documentRef, setDocumentRef] = useState('');
+  const [locationId, setLocationId] = useState('');
+  const [updateCatalogPrices, setUpdateCatalogPrices] = useState(true);
+  const [createMissingCatalogItems, setCreateMissingCatalogItems] = useState(true);
+
+  const [instantSale, setInstantSale] = useState(false);
+  const [instantSaleClientId, setInstantSaleClientId] = useState('');
+  const [instantSalePayment, setInstantSalePayment] = useState('cash');
+
+  const [items, setItems] = useState<ScannedInvoiceItem[]>([]);
+
+  useEffect(() => {
+    if (open) {
+      setError(null);
+      setWarning(null);
+      if (!locationId && locations[0]) {
+        setLocationId(locations[0].id);
+      }
+      if (!instantSaleClientId && clients[0]) {
+        setInstantSaleClientId(clients[0].id);
+      }
+    }
+  }, [open, locations, clients, locationId, instantSaleClientId]);
+
+  const resetAll = () => {
+    setPreviewUrl(null);
+    setFileName('');
+    setItems([]);
+    setSupplierName('');
+    setDocumentRef('');
+    setError(null);
+    setWarning(null);
+    setInstantSale(false);
+  };
+
+  const handleClose = () => {
+    resetAll();
+    onClose();
+  };
+
+  const handleFileChosen = async (file: File | undefined | null) => {
+    if (!file) return;
+    setError(null);
+    setWarning(null);
+    setScanning(true);
+    setFileName(file.name);
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setPreviewUrl(file.type.startsWith('image/') ? dataUrl : null);
+      const res = await api.post<ScanResponse>('/api/v1/m03/scan-document-photo', {
+        imageBase64: dataUrl,
+        mimeType: file.type || 'image/jpeg',
+        fileName: file.name,
+      });
+      setSupplierName(res.supplierName || '');
+      setDocumentRef(res.documentRef || '');
+      setWarning(res.warning ?? null);
+      setItems(
+        (res.items ?? []).map((it) => ({
+          ...it,
+          selected: true,
+        }))
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Rozbor vyfoceného dokladu selhal.');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const updateItem = (tempId: string, patch: Partial<ScannedInvoiceItem>) => {
+    setItems((prev) =>
+      prev.map((it) => {
+        if (it.tempId !== tempId) return it;
+        const next = { ...it, ...patch };
+        if ('purchasePriceNet' in patch || 'marginPct' in patch) {
+          next.unitPriceNet = Math.round(next.purchasePriceNet * (1 + next.marginPct / 100) * 100) / 100;
+        }
+        return next;
+      })
+    );
+  };
+
+  const removeItem = (tempId: string) => {
+    setItems((prev) => prev.filter((it) => it.tempId !== tempId));
+  };
+
+  const selectedItems = items.filter((it) => it.selected && it.name.trim() !== '');
+
+  const handleCommit = async () => {
+    if (selectedItems.length === 0) {
+      setError('Vyberte alespoň jednu položku k naskladnění.');
+      return;
+    }
+    if (instantSale && !instantSaleClientId) {
+      setError('Pro okamžitý prodej vyberte klienta.');
+      return;
+    }
+    setCommitting(true);
+    setError(null);
+    try {
+      const res = await api.post<{
+        ok: boolean;
+        createdBatchesCount: number;
+        updatedCatalogCount: number;
+        createdCatalogCount: number;
+        billingDocumentId: string | null;
+      }>('/api/v1/m03/commit-scanned-intake', {
+        locationId: locationId || locations[0]?.id || '',
+        supplierName: supplierName.trim() || undefined,
+        documentRef: documentRef.trim() || undefined,
+        updateCatalogPrices,
+        createMissingCatalogItems,
+        instantSaleClientId: instantSale ? instantSaleClientId : undefined,
+        instantSalePaymentMethod: instantSale ? instantSalePayment : undefined,
+        items: selectedItems,
+      });
+
+      const parts = [`Naskladněno položek: ${res.createdBatchesCount}`];
+      if (res.updatedCatalogCount > 0) parts.push(`aktualizováno cen v ceníku: ${res.updatedCatalogCount}`);
+      if (res.createdCatalogCount > 0) parts.push(`založeno nových v ceníku: ${res.createdCatalogCount}`);
+      if (res.billingDocumentId) parts.push('vystaven doklad pro klienta');
+
+      await onCommitted(parts.join(' · '));
+      handleClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Uložení položek selhalo.');
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  return (
+    <SlideoutDrawer
+      open={open}
+      onClose={handleClose}
+      title="Vyfotit fakturu / dodací list"
+      subtitle="Rychlé naskladnění, spárování s ÚSKVBL a aktualizace cen z fotky dokladu."
+      width={720}
+      footer={
+        <>
+          <Button variant="tertiary" onClick={handleClose}>
+            Zrušit
+          </Button>
+          <Button
+            onClick={() => void handleCommit()}
+            disabled={committing || scanning || selectedItems.length === 0}
+          >
+            {committing ? (
+              <>
+                <Loader2 size={15} className="vet-spin" /> Ukládám…
+              </>
+            ) : instantSale ? (
+              <>
+                <Check size={15} /> Naskladnit a prodat ({selectedItems.length})
+              </>
+            ) : (
+              <>
+                <Check size={15} /> Naskladnit a aktualizovat ceny ({selectedItems.length})
+              </>
+            )}
+          </Button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {/* Hidden inputs for direct mobile camera or file picker */}
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            void handleFileChosen(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,.pdf"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            void handleFileChosen(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+
+        {/* Capture / Upload Bar */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 14,
+            flexWrap: 'wrap',
+            padding: 16,
+            borderRadius: 14,
+            border: '1.5px dashed var(--vet-iris-border)',
+            background: 'var(--vet-iris-tint)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt="Náhled dokladu"
+                style={{
+                  width: 56,
+                  height: 56,
+                  objectFit: 'cover',
+                  borderRadius: 10,
+                  border: '1px solid var(--vet-border)',
+                  flexShrink: 0,
+                }}
+              />
+            ) : (
+              <span
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  background: '#ffffff',
+                  border: '1px solid var(--vet-iris-border)',
+                  color: 'var(--vet-iris)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {fileName ? <FileText size={20} /> : <Camera size={20} />}
+              </span>
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>
+                {scanning
+                  ? 'Rozpoznávám položky a ceny z dokladu…'
+                  : fileName || 'Vyfoťte fakturu, účtenku nebo dodací list'}
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+                Podporováno JPG, PNG, HEIC i PDF · automaticky spáruje Ceník a ÚSKVBL.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button
+              size="sm"
+              onClick={() => cameraRef.current?.click()}
+              disabled={scanning}
+            >
+              <Camera size={15} /> Vyfotit
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => fileRef.current?.click()}
+              disabled={scanning}
+            >
+              <Upload size={15} /> Nahrát soubor
+            </Button>
+          </div>
+        </div>
+
+        {error && (
+          <div
+            style={{
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: 'var(--vet-danger-soft)',
+              color: 'var(--vet-danger)',
+              fontSize: 14,
+              fontWeight: 500,
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {warning && (
+          <div
+            style={{
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: 'var(--vet-iris-soft)',
+              color: 'var(--vet-text)',
+              border: '1px solid var(--vet-iris-border)',
+              fontSize: 13.5,
+            }}
+          >
+            {warning}
+          </div>
+        )}
+
+        {items.length > 0 && (
+          <>
+            {/* Document metadata */}
+            <div className="vet-form-row">
+              <Field label="Dodavatel">
+                <Input
+                  value={supplierName}
+                  onChange={(e) => setSupplierName(e.target.value)}
+                  placeholder="Např. Cymedica, Samohýl…"
+                />
+              </Field>
+              <Field label="Číslo faktury / dodacího listu">
+                <Input
+                  value={documentRef}
+                  onChange={(e) => setDocumentRef(e.target.value)}
+                  placeholder="Např. DL-2026-0412"
+                />
+              </Field>
+            </div>
+
+            {locations.length > 0 && (
+              <Field label="Cílový sklad / provozovna">
+                <Select
+                  value={locationId}
+                  onChange={(e) => setLocationId(e.target.value)}
+                >
+                  {locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+
+            {/* Extracted & Matched Items */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>
+                Rozpoznané položky ({selectedItems.length} / {items.length})
+              </div>
+
+              {items.map((item) => {
+                const priceChanged =
+                  item.previousPurchasePriceNet !== null &&
+                  Math.abs(item.previousPurchasePriceNet - item.purchasePriceNet) > 0.01;
+                return (
+                  <div
+                    key={item.tempId}
+                    style={{
+                      padding: 14,
+                      borderRadius: 12,
+                      border: `1px solid ${item.selected ? 'var(--vet-iris-border)' : 'var(--vet-border-subtle)'}`,
+                      background: item.selected ? 'var(--vet-surface)' : 'var(--vet-surface-subtle)',
+                      opacity: item.selected ? 1 : 0.65,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={item.selected}
+                          onChange={(e) => updateItem(item.tempId, { selected: e.target.checked })}
+                        />
+                        {item.matchType === 'catalog' && (
+                          <Badge tone="info">Spárováno s ceníkem</Badge>
+                        )}
+                        {item.matchType === 'uskvbl' && (
+                          <Badge tone="success">
+                            ÚSKVBL{item.uskvblRegNo ? ` · ${item.uskvblRegNo}` : ''}
+                          </Badge>
+                        )}
+                        {item.matchType === 'new' && (
+                          <Badge tone="neutral">Nová položka</Badge>
+                        )}
+                        {priceChanged && (
+                          <Badge tone="warning">
+                            Změna nákupu: {item.previousPurchasePriceNet} → {item.purchasePriceNet} Kč
+                          </Badge>
+                        )}
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.tempId)}
+                        aria-label="Odebrat položku"
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--vet-text-muted)',
+                          cursor: 'pointer',
+                          padding: 4,
+                        }}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+
+                    <Input
+                      value={item.name}
+                      onChange={(e) => updateItem(item.tempId, { name: e.target.value })}
+                      placeholder="Název léčiva nebo materiálu"
+                    />
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+                      <Field label="Množství">
+                        <Input
+                          type="number"
+                          min={0.01}
+                          step="any"
+                          value={String(item.quantity)}
+                          onChange={(e) =>
+                            updateItem(item.tempId, { quantity: Math.max(0.01, Number(e.target.value) || 1) })
+                          }
+                        />
+                      </Field>
+                      <Field label="Jednotka">
+                        <Input
+                          value={item.unit}
+                          onChange={(e) => updateItem(item.tempId, { unit: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="Šarže">
+                        <Input
+                          value={item.batchNumber}
+                          onChange={(e) => updateItem(item.tempId, { batchNumber: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="Expirace">
+                        <Input
+                          type="date"
+                          value={item.expirationDate}
+                          onChange={(e) => updateItem(item.tempId, { expirationDate: e.target.value })}
+                        />
+                      </Field>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+                      <Field label="Nákup bez DPH (Kč)">
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={String(item.purchasePriceNet)}
+                          onChange={(e) =>
+                            updateItem(item.tempId, {
+                              purchasePriceNet: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                        />
+                      </Field>
+                      <Field label="Přirážka (%)">
+                        <Input
+                          type="number"
+                          min={0}
+                          step="1"
+                          value={String(item.marginPct)}
+                          onChange={(e) =>
+                            updateItem(item.tempId, {
+                              marginPct: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                        />
+                      </Field>
+                      <Field label="Prodej bez DPH (Kč)">
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={String(item.unitPriceNet)}
+                          onChange={(e) =>
+                            updateItem(item.tempId, {
+                              unitPriceNet: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                        />
+                      </Field>
+                      <Field label="DPH (%)">
+                        <Select
+                          value={String(item.vatRate)}
+                          onChange={(e) =>
+                            updateItem(item.tempId, { vatRate: Number(e.target.value) })
+                          }
+                        >
+                          <option value="12">12 % (léčiva)</option>
+                          <option value="21">21 % (základní)</option>
+                          <option value="0">0 %</option>
+                        </Select>
+                      </Field>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Pricing & Instant Sale options */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                paddingTop: 12,
+                borderTop: '1px solid var(--vet-border-subtle)',
+              }}
+            >
+              <Switch
+                checked={updateCatalogPrices}
+                onChange={setUpdateCatalogPrices}
+                label="Aktualizovat aktuální nákupní a prodejní ceny u spárovaných položek v Ceníku"
+              />
+              <Switch
+                checked={createMissingCatalogItems}
+                onChange={setCreateMissingCatalogItems}
+                label="Automaticky založit chybějící položky do Ceníku"
+              />
+
+              {clients.length > 0 && (
+                <>
+                  <Switch
+                    checked={instantSale}
+                    onChange={setInstantSale}
+                    label="Rovnou vydat / prodat klientovi (vystaví účtenku a sklad zůstane nulový)"
+                  />
+                  {instantSale && (
+                    <div className="vet-form-row">
+                      <Field label="Klient" required>
+                        <Select
+                          value={instantSaleClientId}
+                          onChange={(e) => setInstantSaleClientId(e.target.value)}
+                          searchable
+                        >
+                          <option value="">Vyberte klienta…</option>
+                          {clients.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.displayName}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label="Způsob úhrady">
+                        <Select
+                          value={instantSalePayment}
+                          onChange={(e) => setInstantSalePayment(e.target.value)}
+                        >
+                          <option value="cash">Hotovost</option>
+                          <option value="card">Platební karta</option>
+                          <option value="bank_transfer">Bankovní převod</option>
+                        </Select>
+                      </Field>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </SlideoutDrawer>
+  );
+};

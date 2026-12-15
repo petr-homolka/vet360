@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   BookOpen,
+  Camera,
   ExternalLink,
   FlaskConical,
   ScanLine,
@@ -37,6 +38,7 @@ export const StockTab: React.FC<{
   onClearExternalSearch?: () => void;
   onOpenAi: () => void;
   onOpenScanner: () => void;
+  onOpenPhotoIntake?: () => void;
   onOpenBatch: (batchId: string, openedAt: string, openedShelfLifeDays: number) => Promise<void>;
   onDispenseBatch: (input: {
     batchId: string;
@@ -65,6 +67,7 @@ export const StockTab: React.FC<{
   onClearExternalSearch,
   onOpenAi,
   onOpenScanner,
+  onOpenPhotoIntake,
   onOpenBatch,
   onDispenseBatch,
   onTransferBatch,
@@ -259,6 +262,18 @@ export const StockTab: React.FC<{
           >
             <Sparkles size={16} strokeWidth={2} color="#6358de" />
           </button>
+          {onOpenPhotoIntake && (
+            <button
+              type="button"
+              className="vet-app-icon-btn"
+              style={{ width: 38, height: 38 }}
+              aria-label="Vyfotit fakturu / dodací list"
+              title="Vyfotit fakturu / dodací list"
+              onClick={onOpenPhotoIntake}
+            >
+              <Camera size={17} strokeWidth={2} color="#6358de" />
+            </button>
+          )}
           <button
             type="button"
             className="vet-app-icon-btn"

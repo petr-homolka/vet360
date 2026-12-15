@@ -653,6 +653,7 @@ export const App: React.FC = () => {
         <InventoryWorkspace
           api={api}
           patients={patients}
+          clients={clients}
           catalog={catalog}
           onRefreshCore={loadData}
         />
@@ -1217,6 +1218,7 @@ export const App: React.FC = () => {
         <CatalogWorkspace
           api={api}
           catalog={catalog}
+          clients={clients}
           onRefreshCore={loadData}
         />
       )}

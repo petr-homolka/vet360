@@ -475,6 +475,583 @@ final class M03Controller
                 'suggestedTransfers' => $suggestedTransfers,
             ]);
         });
+
+        // Photo / PDF invoice & delivery-note AI extraction + 3-tier DB matching
+        $router->add('POST', '/api/v1/m03/scan-document-photo', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireClinicalStaff($pdo);
+            Router::requireModule($pdo, $s['practiceId'], 'M03');
+
+            $b = $ctx['body'];
+            $imageBase64 = trim((string)($b['imageBase64'] ?? ''));
+            $mimeType = trim((string)($b['mimeType'] ?? 'image/jpeg'));
+            $rawText = trim((string)($b['rawText'] ?? ''));
+
+            // Strip data URI prefix if present
+            if (preg_match('/^data:([^;]+);base64,(.+)$/s', $imageBase64, $dm) === 1) {
+                $mimeType = trim($dm[1]);
+                $imageBase64 = trim($dm[2]);
+            }
+
+            if ($imageBase64 === '' && $rawText === '') {
+                Router::json(400, ['error' => 'Nahrajte fotografii / PDF dokladu nebo vložte text.']);
+            }
+            if ($imageBase64 !== '' && strlen($imageBase64) > 14_000_000) {
+                Router::json(400, ['error' => 'Soubor je příliš velký (maximum je 10 MB).']);
+            }
+            $allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
+            if (!in_array(strtolower($mimeType), $allowedMimes, true)) {
+                $mimeType = 'image/jpeg';
+            }
+
+            $geminiKey = trim((string)Config::get('gemini_api_key', ''));
+            $source = 'demo-without-key';
+            $warning = null;
+            $supplierName = '';
+            $documentRef = '';
+            $documentDate = gmdate('Y-m-d');
+            $extracted = [];
+
+            if ($geminiKey !== '' && function_exists('curl_init') && $imageBase64 !== '') {
+                $res = self::callGeminiDocumentPhoto($imageBase64, $mimeType, $geminiKey);
+                if ($res !== null) {
+                    $source = 'gemini-vision';
+                    $supplierName = (string)($res['supplierName'] ?? '');
+                    $documentRef = (string)($res['documentRef'] ?? '');
+                    $documentDate = (string)($res['documentDate'] ?? gmdate('Y-m-d'));
+                    $extracted = is_array($res['items'] ?? null) ? $res['items'] : [];
+                } else {
+                    $warning = 'AI vytěžení fotky se nepodařilo dokončit – zkontrolujte prosím čitelnost dokladu nebo upravte položky ručně.';
+                }
+            }
+
+            if (count($extracted) === 0 && $rawText !== '') {
+                $source = 'text-parser';
+                foreach (preg_split('/\r?\n/', $rawText) ?: [] as $line) {
+                    $line = trim($line);
+                    if (strlen($line) < 3) continue;
+                    $qty = 1.0;
+                    $price = 0.0;
+                    if (preg_match('/(\d+(?:[.,]\d+)?)\s*(?:ks|ml|tbl|bal|g|l)\b/iu', $line, $qm) === 1) {
+                        $qty = (float)str_replace(',', '.', $qm[1]);
+                    }
+                    if (preg_match('/(\d+(?:[.,]\d+)?)\s*(?:kč|czk)/iu', $line, $pm) === 1) {
+                        $price = (float)str_replace(',', '.', $pm[1]);
+                    }
+                    $cleanName = trim((string)preg_replace('/\b\d+(?:[.,]\d+)?\s*(?:ks|ml|tbl|bal|g|l|kč|czk)\b/iu', '', $line));
+                    $extracted[] = [
+                        'name' => $cleanName !== '' ? $cleanName : $line,
+                        'quantity' => max(1.0, $qty),
+                        'unit' => 'ks',
+                        'batchNumber' => 'LOT-' . gmdate('ymd'),
+                        'expirationDate' => gmdate('Y-m-d', strtotime('+18 months')),
+                        'purchasePriceNet' => $price,
+                        'vatRate' => 12,
+                        'itemCategory' => 'MEDICATION',
+                    ];
+                }
+            }
+
+            if (count($extracted) === 0) {
+                $source = 'demo-without-key';
+                if ($warning === null) {
+                    $warning = 'Na serveru zatím není nastaven Gemini API klíč – zobrazuji vzorové vytěžení dokladu pro vyzkoušení párování, cen a naskladnění.';
+                }
+                $supplierName = $supplierName !== '' ? $supplierName : 'Cymedica spol. s r.o.';
+                $documentRef = $documentRef !== '' ? $documentRef : ('DL-' . gmdate('Ymd') . '-01');
+                $extracted = [
+                    [
+                        'name' => 'Metacam 5 mg/ml injekční roztok',
+                        'quantity' => 2,
+                        'unit' => 'bal',
+                        'batchNumber' => 'MC' . gmdate('ym') . '14',
+                        'expirationDate' => gmdate('Y-m-d', strtotime('+24 months')),
+                        'purchasePriceNet' => 485.0,
+                        'vatRate' => 12,
+                        'itemCategory' => 'MEDICATION',
+                    ],
+                    [
+                        'name' => 'Sterilní injekční stříkačka 5 ml (bal. 100 ks)',
+                        'quantity' => 1,
+                        'unit' => 'bal',
+                        'batchNumber' => 'MAT-' . gmdate('ym'),
+                        'expirationDate' => gmdate('Y-m-d', strtotime('+36 months')),
+                        'purchasePriceNet' => 165.0,
+                        'vatRate' => 21,
+                        'itemCategory' => 'MATERIAL',
+                    ],
+                ];
+            }
+
+            // Load practice catalog items for Tier-1 matching
+            $catStmt = $pdo->prepare('SELECT * FROM catalog_items WHERE practice_id = ? AND is_active = 1');
+            $catStmt->execute([$s['practiceId']]);
+            $catalogItems = $catStmt->fetchAll();
+
+            $uskvblStmt = $pdo->prepare(
+                'SELECT preparation_id, name, registration_number, substances_json
+                 FROM uskvbl_preparations
+                 WHERE LOWER(name) LIKE ?
+                 ORDER BY CHAR_LENGTH(name) ASC
+                 LIMIT 1'
+            );
+
+            $matchedItems = [];
+            foreach ($extracted as $idx => $item) {
+                $rawName = trim((string)($item['name'] ?? ''));
+                if ($rawName === '') continue;
+                $normName = mb_strtolower($rawName, 'UTF-8');
+                $firstWord = preg_split('/\s+/u', $normName)[0] ?? $normName;
+
+                $qty = max(0.01, (float)($item['quantity'] ?? 1));
+                $unit = trim((string)($item['unit'] ?? 'ks')) ?: 'ks';
+                $purchaseNet = max(0.0, round((float)($item['purchasePriceNet'] ?? 0), 2));
+                $batchNo = trim((string)($item['batchNumber'] ?? '')) ?: ('LOT-' . gmdate('ymd') . '-' . ($idx + 1));
+                $expDate = trim((string)($item['expirationDate'] ?? ''));
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $expDate) !== 1) {
+                    $expDate = gmdate('Y-m-d', strtotime('+18 months'));
+                }
+                $catGuess = strtoupper(trim((string)($item['itemCategory'] ?? 'MEDICATION')));
+                if (!in_array($catGuess, ['MEDICATION', 'MATERIAL', 'OTHER'], true)) {
+                    $catGuess = 'MEDICATION';
+                }
+
+                // Tier 1: Match existing practice catalog
+                $foundCatalog = null;
+                foreach ($catalogItems as $ci) {
+                    $ciName = mb_strtolower(trim((string)$ci['name']), 'UTF-8');
+                    if ($ciName === $normName || (mb_strlen($firstWord, 'UTF-8') >= 4 && str_contains($ciName, $firstWord))) {
+                        $foundCatalog = $ci;
+                        break;
+                    }
+                }
+
+                if ($foundCatalog !== null) {
+                    $marginPct = $foundCatalog['margin_pct'] !== null ? (float)$foundCatalog['margin_pct'] : 50.0;
+                    $vatRate = (int)($foundCatalog['vat_rate'] ?? ($catGuess === 'MEDICATION' ? 12 : 21));
+                    $suggestedSell = $purchaseNet > 0
+                        ? round($purchaseNet * (1.0 + $marginPct / 100.0), 2)
+                        : (float)$foundCatalog['unit_price_net'];
+                    $matchedItems[] = [
+                        'tempId' => 'scan_' . ($idx + 1),
+                        'matchType' => 'catalog',
+                        'name' => $rawName,
+                        'matchedCatalogItemId' => (string)$foundCatalog['id'],
+                        'matchedCatalogName' => (string)$foundCatalog['name'],
+                        'previousPurchasePriceNet' => $foundCatalog['purchase_price_net'] !== null ? (float)$foundCatalog['purchase_price_net'] : null,
+                        'previousUnitPriceNet' => (float)$foundCatalog['unit_price_net'],
+                        'uskvblPreparationId' => null,
+                        'uskvblRegNo' => null,
+                        'activeSubstance' => null,
+                        'itemCategory' => (string)($foundCatalog['item_type'] ?? $catGuess),
+                        'quantity' => $qty,
+                        'unit' => (string)($foundCatalog['unit'] ?: $unit),
+                        'batchNumber' => $batchNo,
+                        'expirationDate' => $expDate,
+                        'purchasePriceNet' => $purchaseNet,
+                        'marginPct' => $marginPct,
+                        'unitPriceNet' => $suggestedSell,
+                        'vatRate' => $vatRate,
+                    ];
+                    continue;
+                }
+
+                // Tier 2: Match ÚSKVBL registry (2,269 preparations)
+                $foundUskvbl = null;
+                if (mb_strlen($firstWord, 'UTF-8') >= 3) {
+                    try {
+                        $uskvblStmt->execute([$firstWord . '%']);
+                        $uRow = $uskvblStmt->fetch();
+                        if ($uRow) {
+                            $foundUskvbl = $uRow;
+                        }
+                    } catch (\Throwable) {
+                        // ignore if table unavailable
+                    }
+                }
+
+                if ($foundUskvbl !== null) {
+                    $subs = Router::parseJson((string)($foundUskvbl['substances_json'] ?? '[]'), []);
+                    $marginPct = 50.0;
+                    $suggestedSell = $purchaseNet > 0 ? round($purchaseNet * 1.5, 2) : 0.0;
+                    $matchedItems[] = [
+                        'tempId' => 'scan_' . ($idx + 1),
+                        'matchType' => 'uskvbl',
+                        'name' => (string)$foundUskvbl['name'],
+                        'matchedCatalogItemId' => null,
+                        'matchedCatalogName' => null,
+                        'previousPurchasePriceNet' => null,
+                        'previousUnitPriceNet' => null,
+                        'uskvblPreparationId' => (string)$foundUskvbl['preparation_id'],
+                        'uskvblRegNo' => (string)($foundUskvbl['registration_number'] ?? ''),
+                        'activeSubstance' => is_array($subs) && count($subs) > 0 ? implode(', ', array_slice($subs, 0, 3)) : null,
+                        'itemCategory' => 'MEDICATION',
+                        'quantity' => $qty,
+                        'unit' => $unit,
+                        'batchNumber' => $batchNo,
+                        'expirationDate' => $expDate,
+                        'purchasePriceNet' => $purchaseNet,
+                        'marginPct' => $marginPct,
+                        'unitPriceNet' => $suggestedSell,
+                        'vatRate' => 12,
+                    ];
+                    continue;
+                }
+
+                // Tier 3: New custom / material item
+                $vatRate = isset($item['vatRate']) ? (int)$item['vatRate'] : ($catGuess === 'MEDICATION' ? 12 : 21);
+                $marginPct = $catGuess === 'MEDICATION' ? 50.0 : 35.0;
+                $suggestedSell = $purchaseNet > 0 ? round($purchaseNet * (1.0 + $marginPct / 100.0), 2) : 0.0;
+                $matchedItems[] = [
+                    'tempId' => 'scan_' . ($idx + 1),
+                    'matchType' => 'new',
+                    'name' => $rawName,
+                    'matchedCatalogItemId' => null,
+                    'matchedCatalogName' => null,
+                    'previousPurchasePriceNet' => null,
+                    'previousUnitPriceNet' => null,
+                    'uskvblPreparationId' => null,
+                    'uskvblRegNo' => null,
+                    'activeSubstance' => null,
+                    'itemCategory' => $catGuess,
+                    'quantity' => $qty,
+                    'unit' => $unit,
+                    'batchNumber' => $batchNo,
+                    'expirationDate' => $expDate,
+                    'purchasePriceNet' => $purchaseNet,
+                    'marginPct' => $marginPct,
+                    'unitPriceNet' => $suggestedSell,
+                    'vatRate' => $vatRate,
+                ];
+            }
+
+            Router::json(200, [
+                'source' => $source,
+                'warning' => $warning,
+                'supplierName' => $supplierName,
+                'documentRef' => $documentRef,
+                'documentDate' => $documentDate,
+                'items' => $matchedItems,
+            ]);
+        });
+
+        // Commit scanned document items into Catalog + Stock Batches (+ optional instant sale document)
+        $router->add('POST', '/api/v1/m03/commit-scanned-intake', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireClinicalStaff($pdo);
+            Router::requireModule($pdo, $s['practiceId'], 'M03');
+
+            $b = $ctx['body'];
+            $locId = trim((string)($b['locationId'] ?? ''));
+            $supplierName = trim((string)($b['supplierName'] ?? '')) ?: null;
+            $documentRef = trim((string)($b['documentRef'] ?? '')) ?: null;
+            $updateCatalog = !isset($b['updateCatalogPrices']) || !empty($b['updateCatalogPrices']);
+            $createCatalog = !isset($b['createMissingCatalogItems']) || !empty($b['createMissingCatalogItems']);
+            $instantSaleClientId = trim((string)($b['instantSaleClientId'] ?? ''));
+            $instantSalePayment = trim((string)($b['instantSalePaymentMethod'] ?? 'cash')) ?: 'cash';
+            $items = is_array($b['items'] ?? null) ? $b['items'] : [];
+
+            if (count($items) === 0) {
+                Router::json(400, ['error' => 'Vyberte alespoň jednu položku k naskladnění.']);
+            }
+
+            // Fallback location if none selected
+            if ($locId === '') {
+                $lStmt = $pdo->prepare('SELECT id FROM locations WHERE practice_id = ? AND is_active = 1 ORDER BY created_at ASC LIMIT 1');
+                $lStmt->execute([$s['practiceId']]);
+                $locRow = $lStmt->fetch();
+                $locId = $locRow ? (string)$locRow['id'] : 'loc_default';
+            }
+
+            if ($instantSaleClientId !== '') {
+                $cCheck = $pdo->prepare('SELECT id FROM clients WHERE id = ? AND practice_id = ? AND is_active = 1');
+                $cCheck->execute([$instantSaleClientId, $s['practiceId']]);
+                if (!$cCheck->fetch()) {
+                    Router::json(404, ['error' => 'Zvolený klient pro okamžitý prodej nebyl nalezen.']);
+                }
+            }
+
+            $now = Router::nowIso();
+            $createdBatches = 0;
+            $updatedCatalog = 0;
+            $createdCatalog = 0;
+            $docItems = [];
+            $billingDocumentId = null;
+
+            $pdo->beginTransaction();
+            try {
+                foreach ($items as $idx => $it) {
+                    $name = trim((string)($it['name'] ?? ''));
+                    if ($name === '') continue;
+                    $qty = max(0.01, (float)($it['quantity'] ?? 1));
+                    $unit = trim((string)($it['unit'] ?? 'ks')) ?: 'ks';
+                    $purchaseNet = max(0.0, round((float)($it['purchasePriceNet'] ?? 0), 2));
+                    $marginPct = isset($it['marginPct']) ? (float)$it['marginPct'] : 50.0;
+                    $sellNet = max(0.0, round((float)($it['unitPriceNet'] ?? 0), 2));
+                    $vatRate = (int)($it['vatRate'] ?? 12);
+                    $catType = strtoupper(trim((string)($it['itemCategory'] ?? 'MEDICATION')));
+                    if (!in_array($catType, ['MEDICATION', 'MATERIAL', 'OTHER', 'PROCEDURE'], true)) {
+                        $catType = 'MEDICATION';
+                    }
+                    $batchNo = trim((string)($it['batchNumber'] ?? '')) ?: ('LOT-' . gmdate('ymd') . '-' . ($idx + 1));
+                    $expDate = trim((string)($it['expirationDate'] ?? ''));
+                    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $expDate) !== 1) {
+                        $expDate = gmdate('Y-m-d', strtotime('+18 months'));
+                    }
+                    $uskvblId = trim((string)($it['uskvblPreparationId'] ?? '')) ?: null;
+                    $uskvblReg = trim((string)($it['uskvblRegNo'] ?? '')) ?: null;
+                    $activeSub = trim((string)($it['activeSubstance'] ?? '')) ?: null;
+                    $catalogItemId = trim((string)($it['matchedCatalogItemId'] ?? '')) ?: null;
+
+                    // 1. Update or Create catalog item with latest prices
+                    if ($catalogItemId !== null && $updateCatalog) {
+                        $pdo->prepare(
+                            'UPDATE catalog_items
+                             SET purchase_price_net = ?, unit_price_net = ?, vat_rate = ?,
+                                 pricing_mode = ?, margin_pct = ?, supplier_name = COALESCE(?, supplier_name),
+                                 updated_at = ?
+                             WHERE id = ? AND practice_id = ?'
+                        )->execute([
+                            $purchaseNet,
+                            $sellNet,
+                            $vatRate,
+                            'markup',
+                            $marginPct,
+                            $supplierName,
+                            $now,
+                            $catalogItemId,
+                            $s['practiceId'],
+                        ]);
+                        $updatedCatalog++;
+                    } elseif ($catalogItemId === null && $createCatalog) {
+                        $catalogItemId = Router::id('cat');
+                        $code = $uskvblReg ?: (strtoupper(substr($catType, 0, 3)) . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5)));
+                        $pdo->prepare(
+                            'INSERT INTO catalog_items (
+                               id, practice_id, code, name, item_type, unit, unit_price_net, vat_rate,
+                               purchase_price_net, pricing_mode, margin_pct, supplier_name, notes,
+                               is_active, updated_at
+                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)'
+                        )->execute([
+                            $catalogItemId,
+                            $s['practiceId'],
+                            $code,
+                            $name,
+                            $catType,
+                            $unit,
+                            $sellNet,
+                            $vatRate,
+                            $purchaseNet,
+                            'markup',
+                            $marginPct,
+                            $supplierName,
+                            $documentRef ? ('Založeno z dokladu ' . $documentRef) : 'Založeno z vyfoceného dokladu',
+                            $now,
+                        ]);
+                        $createdCatalog++;
+                    }
+
+                    // 2. Receive batch into stock (and immediately dispense if instantSaleClientId is set)
+                    $batchId = Router::id('bat');
+                    $finalStockQty = $instantSaleClientId !== '' ? 0.0 : $qty;
+                    $pdo->prepare(
+                        'INSERT INTO medication_batches (
+                           id, practice_id, location_id, item_category, catalog_item_id, uskvbl_preparation_id,
+                           medication_name, active_substance, batch_number, expiration_date,
+                           stock_qty, min_stock_qty, unit, purchase_price_net,
+                           document_ref, notes, is_active, food_producing_allowed,
+                           default_withdrawal_days_meat, default_withdrawal_days_milk, default_withdrawal_days_eggs,
+                           target_species_json, supplier_name, is_controlled_substance, received_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1, 0, 0, 0, 0, ?, ?, 0, ?)'
+                    )->execute([
+                        $batchId,
+                        $s['practiceId'],
+                        $locId,
+                        $catType === 'PROCEDURE' ? 'OTHER' : $catType,
+                        $catalogItemId,
+                        $uskvblId,
+                        $name,
+                        $activeSub,
+                        $batchNo,
+                        $expDate,
+                        $finalStockQty,
+                        $unit,
+                        $purchaseNet,
+                        $documentRef,
+                        $instantSaleClientId !== '' ? 'Příjem z fotky dokladu + okamžitý prodej' : 'Příjem z fotky dokladu',
+                        '[]',
+                        $supplierName,
+                        $now,
+                    ]);
+                    $createdBatches++;
+
+                    $pdo->prepare(
+                        'INSERT INTO stock_movements (id, practice_id, batch_id, movement_type, to_location_id, quantity, actor_name, note, created_at)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    )->execute([
+                        Router::id('mov'),
+                        $s['practiceId'],
+                        $batchId,
+                        'receipt',
+                        $locId,
+                        $qty,
+                        $s['fullName'],
+                        $documentRef ? ('Příjem z dokladu ' . $documentRef) : 'Příjem z fotky dokladu',
+                        $now,
+                    ]);
+
+                    if ($instantSaleClientId !== '') {
+                        $pdo->prepare(
+                            'INSERT INTO stock_movements (id, practice_id, batch_id, movement_type, from_location_id, quantity, actor_name, note, created_at)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                        )->execute([
+                            Router::id('mov'),
+                            $s['practiceId'],
+                            $batchId,
+                            'dispense',
+                            $locId,
+                            $qty,
+                            $s['fullName'],
+                            'Okamžitý výdej / prodej z přijatého dokladu',
+                            $now,
+                        ]);
+                        $docItems[] = [
+                            'label' => $name,
+                            'quantity' => $qty,
+                            'unit' => $unit,
+                            'unitPriceNet' => $sellNet,
+                            'vatRate' => $vatRate,
+                        ];
+                    }
+                }
+
+                // 3. Optional instant sale billing document
+                if ($instantSaleClientId !== '' && count($docItems) > 0) {
+                    $pStmt = $pdo->prepare('SELECT is_vat_payer, iban FROM practices WHERE id = ?');
+                    $pStmt->execute([$s['practiceId']]);
+                    $practice = $pStmt->fetch() ?: ['is_vat_payer' => 1, 'iban' => 'CZ6508000000192000145399'];
+                    $isVat = ((int)$practice['is_vat_payer']) === 1;
+
+                    $totalNet = 0.0;
+                    $totalVat = 0.0;
+                    foreach ($docItems as $di) {
+                        $net = round((float)$di['quantity'] * (float)$di['unitPriceNet'], 2);
+                        $vr = $isVat ? (float)$di['vatRate'] : 0.0;
+                        $totalNet += $net;
+                        $totalVat += round($net * ($vr / 100.0), 2);
+                    }
+                    $totalNet = round($totalNet, 2);
+                    $totalVat = round($totalVat, 2);
+                    $totalGross = round($totalNet + $totalVat, 2);
+
+                    $billingDocumentId = Router::id('doc');
+                    $seq = random_int(10000, 99999);
+                    $docNumber = sprintf('UCT-%d-%05d', (int)gmdate('Y'), $seq);
+                    $vs = sprintf('%d%05d', (int)gmdate('Y'), $seq);
+                    $isContact = in_array($instantSalePayment, ['cash', 'card', 'terminal'], true) ? 1 : 0;
+                    $eetStatus = $isContact ? 'ok_sandbox' : 'skipped_non_contact';
+                    $eetId = $isContact ? ('FIK-' . strtoupper(bin2hex(random_bytes(8)))) : null;
+                    $iban = preg_replace('/\s+/', '', (string)($practice['iban'] ?: 'CZ6508000000192000145399'));
+                    $spayd = sprintf('SPD*1.0*ACC:%s*AM:%.2f*CC:CZK*X-VS:%s*MSG:%s', $iban, $totalGross, $vs, $docNumber);
+                    $paidAt = $instantSalePayment === 'bank_transfer' ? null : $now;
+
+                    $pdo->prepare(
+                        'INSERT INTO documents (
+                           id, practice_id, doc_type, doc_number, variable_symbol, client_id, patient_id, visit_id,
+                           items_json, total_net, total_vat, total_gross, payment_method, is_contact_payment,
+                           eet_status, eet_receipt_id, spayd_qr, due_date, paid_at, bank_match_status, issued_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    )->execute([
+                        $billingDocumentId,
+                        $s['practiceId'],
+                        'receipt',
+                        $docNumber,
+                        $vs,
+                        $instantSaleClientId,
+                        json_encode($docItems, JSON_UNESCAPED_UNICODE),
+                        $totalNet,
+                        $totalVat,
+                        $totalGross,
+                        $instantSalePayment,
+                        $isContact,
+                        $eetStatus,
+                        $eetId,
+                        $spayd,
+                        gmdate('Y-m-d', strtotime('+14 days')),
+                        $paidAt,
+                        $paidAt ? 'matched' : 'unmatched',
+                        $now,
+                    ]);
+                }
+
+                $pdo->commit();
+                Router::json(201, [
+                    'ok' => true,
+                    'createdBatchesCount' => $createdBatches,
+                    'updatedCatalogCount' => $updatedCatalog,
+                    'createdCatalogCount' => $createdCatalog,
+                    'billingDocumentId' => $billingDocumentId,
+                ]);
+            } catch (\Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                Router::json(500, ['error' => 'Naskladnění položek z dokladu selhalo: ' . $e->getMessage()]);
+            }
+        });
+    }
+
+    private static function callGeminiDocumentPhoto(string $base64, string $mimeType, string $apiKey): ?array
+    {
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . rawurlencode($apiKey);
+        $prompt = 'Jsi veterinární účetní a skladový asistent. Z přiložené fotografie nebo PDF faktury / účtenky / dodacího listu vytěž přesně všechna léčiva, veterinární materiál a položky. '
+            . 'Vrať POUZE čistý JSON objekt bez markdownu s klíči: '
+            . '{"supplierName": string, "documentRef": string, "documentDate": "YYYY-MM-DD", '
+            . '"items": [{"name": string, "quantity": number, "unit": "ks"|"ml"|"tbl"|"bal"|"g"|"l", '
+            . '"batchNumber": string, "expirationDate": "YYYY-MM-DD", "purchasePriceNet": number, '
+            . '"vatRate": 12|21|0, "itemCategory": "MEDICATION"|"MATERIAL"|"OTHER"}]}. '
+            . 'U nákupní ceny uváděj jednotkovou cenu bez DPH v CZK (pokud je na dokladu jen cena s DPH, přepočítej ji bez DPH). Pokud šarže nebo expirace na dokladu chybí, vrať prázdný řetězec.';
+
+        $payload = json_encode([
+            'contents' => [
+                [
+                    'role' => 'user',
+                    'parts' => [
+                        ['text' => $prompt],
+                        ['inline_data' => ['mime_type' => $mimeType, 'data' => $base64]],
+                    ],
+                ],
+            ],
+            'generationConfig' => [
+                'temperature' => 0.1,
+                'responseMimeType' => 'application/json',
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        $raw = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!is_string($raw) || $status < 200 || $status >= 300) {
+            return null;
+        }
+        $decoded = json_decode($raw, true);
+        $text = $decoded['candidates'][0]['content']['parts'][0]['text'] ?? null;
+        if (!is_string($text) || trim($text) === '') {
+            return null;
+        }
+        $text = trim(preg_replace('/^```(?:json)?\s*|\s*```$/m', '', $text) ?: $text);
+        $parsed = json_decode($text, true);
+        return is_array($parsed) ? $parsed : null;
     }
 
     private static function mapBatch(array $r): array
