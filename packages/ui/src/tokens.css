@@ -1538,6 +1538,14 @@ input[type='checkbox']:focus-visible {
   position: relative;
 }
 
+.vet-input::placeholder,
+.vet-textarea::placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: #a8aeb8;
+  opacity: 1;
+}
+
 .vet-rt-placeholder {
   position: absolute;
   top: 12px;
@@ -1545,7 +1553,7 @@ input[type='checkbox']:focus-visible {
   right: 14px;
   font-size: 14px;
   line-height: 1.55;
-  color: var(--vet-text-muted);
+  color: #a8aeb8;
   pointer-events: none;
 }
 
