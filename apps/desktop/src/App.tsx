@@ -103,9 +103,7 @@ const THEME_KEY = 'vet360_theme';
 
 export const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
-  const [theme, setTheme] = useState<VetTheme>(
-    () => (localStorage.getItem(THEME_KEY) as VetTheme | null) ?? 'brevo'
-  );
+  const [theme] = useState<VetTheme>('brevo');
   const [user, setUser] = useState<User | null>(null);
   const [practice, setPractice] = useState<Practice | null>(null);
   const [modules, setModules] = useState<PracticeModuleFlags>(DEFAULT_MODULE_FLAGS);
@@ -147,9 +145,9 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_KEY, theme);
-  }, [theme]);
+    document.documentElement.setAttribute('data-theme', 'brevo');
+    localStorage.setItem(THEME_KEY, 'brevo');
+  }, []);
 
   useEffect(() => {
     applyAppearancePreferences(loadAppearancePreferences());
@@ -394,7 +392,7 @@ export const App: React.FC = () => {
         setSelectedClient(null);
       }}
       theme={theme}
-      onThemeChange={setTheme}
+      onThemeChange={() => {}}
       online={online}
       pendingCount={pendingCount}
       onSync={handleSync}

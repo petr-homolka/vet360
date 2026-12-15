@@ -35,7 +35,6 @@ import { Button, Card, Field, Input } from './components.js';
 import {
   OfflineStatusBar,
   QrCodeSvg,
-  ThemeSwitcher,
   type VetTheme,
 } from './data-display.js';
 
@@ -329,7 +328,6 @@ export const SidebarLayout: React.FC<{
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <OfflineStatusBar online={online} pendingCount={pendingCount} onSync={onSync} />
-            <ThemeSwitcher theme={theme} onChange={onThemeChange} />
           </div>
         </header>
 
