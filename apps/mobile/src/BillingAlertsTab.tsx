@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Mail,
   Minus,
   Plus,
   QrCode,
@@ -24,6 +25,7 @@ import {
   Badge,
   Button,
   Field,
+  Input,
   QrCodeSvg,
   Select,
   SlideoutDrawer,
@@ -68,6 +70,7 @@ export const BillingAlertsTab: React.FC<{
   onStartVisit: (patientId: string, clientId?: string) => void;
   onJumpToStock: () => void;
   onOpenAi: () => void;
+  onSendDocumentEmail?: (docId: string, toEmail?: string) => Promise<{ ok: boolean; message?: string }>;
 }> = ({
   subTab,
   onSubTabChange,
@@ -85,6 +88,7 @@ export const BillingAlertsTab: React.FC<{
   onStartVisit,
   onJumpToStock,
   onOpenAi,
+  onSendDocumentEmail,
 }) => {
   const [clientId, setClientId] = useState(clients[0]?.id ?? '');
   const [patientId, setPatientId] = useState('');
@@ -142,8 +146,19 @@ export const BillingAlertsTab: React.FC<{
     [batches]
   );
 
+  const uniqueBatchAlertsCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const b of expiredOrExpiring) ids.add(b.id);
+    for (const b of openedBatches) ids.add(b.id);
+    return ids.size;
+  }, [expiredOrExpiring, openedBatches]);
+
   const totalAlerts =
-    expiredOrExpiring.length + overdueReviews.length + calendarAlerts.length;
+    uniqueBatchAlertsCount + overdueReviews.length + calendarAlerts.length;
+
+  const [emailToInput, setEmailToInput] = useState('');
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailFeedback, setEmailFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const handleAddCatalogItem = (catId: string) => {
     const c = catalogMap.get(catId);
@@ -310,13 +325,23 @@ export const BillingAlertsTab: React.FC<{
               </button>
             </div>
 
-            <div className="vet-mobile-pill-scroll">
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: 8,
+              }}
+            >
               {(['qr', 'cash', 'card', 'bank_transfer'] as const).map((pm) => (
                 <button
                   key={pm}
                   type="button"
                   className={`vet-mobile-chip ${paymentMethod === pm ? 'vet-mobile-chip-active' : ''}`}
-                  style={paymentMethod === pm ? undefined : { background: '#f4f5f7', boxShadow: 'none' }}
+                  style={{
+                    justifyContent: 'center',
+                    width: '100%',
+                    ...(paymentMethod === pm ? {} : { background: '#f4f5f7', boxShadow: 'none' }),
+                  }}
                   onClick={() => setPaymentMethod(pm)}
                 >
                   {PAYMENT_LABELS[pm]}
@@ -376,9 +401,9 @@ export const BillingAlertsTab: React.FC<{
                         onClick={() => adjustItemQty(idx, -1)}
                         aria-label="Snížit množství"
                         style={{
-                          width: 30,
-                          height: 30,
-                          borderRadius: 9,
+                          width: 40,
+                          height: 40,
+                          borderRadius: 10,
                           border: 'none',
                           background: '#ffffff',
                           display: 'inline-flex',
@@ -387,7 +412,7 @@ export const BillingAlertsTab: React.FC<{
                           cursor: 'pointer',
                         }}
                       >
-                        <Minus size={14} />
+                        <Minus size={15} />
                       </button>
                       <strong className="tabular-nums" style={{ minWidth: 26, textAlign: 'center', fontSize: 14 }}>
                         {item.quantity}
@@ -397,9 +422,9 @@ export const BillingAlertsTab: React.FC<{
                         onClick={() => adjustItemQty(idx, 1)}
                         aria-label="Zvýšit množství"
                         style={{
-                          width: 30,
-                          height: 30,
-                          borderRadius: 9,
+                          width: 40,
+                          height: 40,
+                          borderRadius: 10,
                           border: 'none',
                           background: '#ffffff',
                           display: 'inline-flex',
@@ -408,16 +433,16 @@ export const BillingAlertsTab: React.FC<{
                           cursor: 'pointer',
                         }}
                       >
-                        <Plus size={14} />
+                        <Plus size={15} />
                       </button>
                       <button
                         type="button"
                         onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
                         aria-label="Odstranit položku"
                         style={{
-                          width: 30,
-                          height: 30,
-                          borderRadius: 9,
+                          width: 40,
+                          height: 40,
+                          borderRadius: 10,
                           border: 'none',
                           background: 'transparent',
                           color: '#b51d37',
@@ -427,7 +452,7 @@ export const BillingAlertsTab: React.FC<{
                           cursor: 'pointer',
                         }}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   </div>
@@ -473,7 +498,22 @@ export const BillingAlertsTab: React.FC<{
                   <div
                     key={doc.id}
                     className="vet-app-list-row"
-                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10, cursor: 'default' }}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setActiveQrDoc(doc);
+                      setEmailToInput(owner?.email ?? '');
+                      setEmailFeedback(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setActiveQrDoc(doc);
+                        setEmailToInput(owner?.email ?? '');
+                        setEmailFeedback(null);
+                      }
+                    }}
+                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10, cursor: 'pointer' }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                       <div>
@@ -489,7 +529,7 @@ export const BillingAlertsTab: React.FC<{
                       </strong>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <Badge tone={isPaid ? 'success' : 'warning'}>
                           {isPaid ? 'Uhrazeno' : 'Čeká na úhradu'}
@@ -501,15 +541,20 @@ export const BillingAlertsTab: React.FC<{
                         type="button"
                         className="vet-mobile-chip"
                         style={{
-                          background: '#efeefc',
-                          color: '#4539c4',
+                          background: 'var(--vet-iris-soft)',
+                          color: 'var(--vet-iris)',
                           fontWeight: 600,
                           boxShadow: 'none',
                         }}
-                        onClick={() => setActiveQrDoc(doc)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveQrDoc(doc);
+                          setEmailToInput(owner?.email ?? '');
+                          setEmailFeedback(null);
+                        }}
                       >
                         <QrCode size={14} />
-                        QR platba
+                        Detail & QR
                       </button>
                     </div>
                   </div>
@@ -685,11 +730,12 @@ export const BillingAlertsTab: React.FC<{
         </div>
       )}
 
-      {/* Apple-Wallet-Style SPAYD QR Bottom Sheet */}
+      {/* Apple-Wallet-Style SPAYD QR & Document Detail Bottom Sheet */}
       <SlideoutDrawer
         open={Boolean(activeQrDoc)}
         onClose={() => setActiveQrDoc(null)}
-        title={activeQrDoc ? `QR platba · ${activeQrDoc.docNumber}` : 'QR platba'}
+        eyebrow="Doklad"
+        title={activeQrDoc ? activeQrDoc.docNumber : 'Doklad'}
         subtitle={activeQrClient?.displayName}
         width={430}
         footer={
@@ -699,27 +745,75 @@ export const BillingAlertsTab: React.FC<{
         }
       >
         {activeQrDoc && (
-          <div className="vet-mobile-spayd-card">
-            <span className="vet-badge vet-badge-info">Český bankovní SPAYD QR kód</span>
-            <div
-              style={{
-                background: '#ffffff',
-                padding: 14,
-                borderRadius: 20,
-                boxShadow: '0 4px 16px rgba(27,27,27,0.06)',
-              }}
-            >
-              <QrCodeSvg value={activeQrDoc.spaydQr} size={220} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="vet-mobile-spayd-card">
+              <span className="vet-badge vet-badge-info">Český bankovní SPAYD QR kód</span>
+              <div
+                style={{
+                  background: '#ffffff',
+                  padding: 14,
+                  borderRadius: 20,
+                  boxShadow: '0 4px 16px rgba(27,27,27,0.06)',
+                }}
+              >
+                <QrCodeSvg value={activeQrDoc.spaydQr} size={200} />
+              </div>
+              <div className="tabular-nums" style={{ fontSize: 28, fontWeight: 700, color: 'var(--vet-text)' }}>
+                {formatCzk(activeQrDoc.totalGross)}
+              </div>
+              <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
+                Variabilní symbol: <strong className="tabular-nums" style={{ color: 'var(--vet-text)' }}>{activeQrDoc.variableSymbol}</strong>
+                <br />
+                {PAYMENT_LABELS[activeQrDoc.paymentMethod] ?? activeQrDoc.paymentMethod} · {formatCzDate(activeQrDoc.issuedAt)}
+              </div>
             </div>
-            <div className="tabular-nums" style={{ fontSize: 30, fontWeight: 700, color: 'var(--vet-text)' }}>
-              {formatCzk(activeQrDoc.totalGross)}
-            </div>
-            <div style={{ fontSize: 14, color: 'var(--vet-text-muted)' }}>
-              Variabilní symbol: <strong className="tabular-nums" style={{ color: 'var(--vet-text)' }}>{activeQrDoc.variableSymbol}</strong>
-              <br />
-              Doklad: <strong style={{ color: 'var(--vet-text)' }}>{activeQrDoc.docNumber}</strong> ·{' '}
-              {PAYMENT_LABELS[activeQrDoc.paymentMethod] ?? activeQrDoc.paymentMethod}
-            </div>
+
+            {onSendDocumentEmail && (
+              <div className="vet-app-surface" style={{ gap: 10 }}>
+                <strong style={{ fontSize: 14.5 }}>Odeslat doklad klientovi e-mailem</strong>
+                <Input
+                  type="email"
+                  value={emailToInput}
+                  onChange={(e) => setEmailToInput(e.target.value)}
+                  placeholder="e-mail@klienta.cz"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={emailSending || !emailToInput.trim()}
+                  style={{ width: '100%', minHeight: 44, borderRadius: 14 }}
+                  onClick={async () => {
+                    setEmailSending(true);
+                    setEmailFeedback(null);
+                    try {
+                      const res = await onSendDocumentEmail(activeQrDoc.id, emailToInput.trim());
+                      setEmailFeedback({
+                        ok: true,
+                        text: res.message ?? `Doklad ${activeQrDoc.docNumber} byl odeslán na ${emailToInput.trim()}.`,
+                      });
+                    } catch (err) {
+                      setEmailFeedback({
+                        ok: false,
+                        text: err instanceof Error ? err.message : 'Odeslání e-mailem se nezdařilo.',
+                      });
+                    } finally {
+                      setEmailSending(false);
+                    }
+                  }}
+                >
+                  <Mail size={15} />
+                  {emailSending ? 'Odesílám…' : 'Odeslat e-mailem'}
+                </Button>
+                {emailFeedback && (
+                  <div
+                    className={`vet-badge ${emailFeedback.ok ? 'vet-badge-success' : 'vet-badge-danger'}`}
+                    style={{ borderRadius: 12, padding: '8px 12px', whiteSpace: 'normal', lineHeight: 1.4 }}
+                  >
+                    {emailFeedback.text}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </SlideoutDrawer>

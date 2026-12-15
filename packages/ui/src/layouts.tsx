@@ -776,7 +776,8 @@ export const LoginCard: React.FC<{
               style={{
                 background: 'none',
                 border: 'none',
-                padding: 4,
+                padding: '10px 16px',
+                minHeight: 44,
                 color: 'var(--vet-iris)',
                 fontWeight: 600,
                 fontSize: 15,

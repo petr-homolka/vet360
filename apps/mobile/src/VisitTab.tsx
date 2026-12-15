@@ -472,10 +472,10 @@ export const VisitTab: React.FC<{
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <form noValidate onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Native Large Title + One-Tap AI Arrival Dictation */}
-      <div className="vet-app-screen-header">
-        <h1 className="vet-app-large-title">Nová návštěva</h1>
+      <div className="vet-app-screen-header" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <h1 className="vet-app-large-title" style={{ fontSize: 24, lineHeight: 1.2 }}>Nová návštěva</h1>
 
         <button
           type="button"
@@ -843,12 +843,13 @@ export const VisitTab: React.FC<{
                   style={{
                     border: 'none',
                     background: 'transparent',
-                    color: '#6358de',
+                    color: 'var(--vet-iris)',
                     fontFamily: 'inherit',
-                    fontSize: 12.5,
+                    fontSize: 13.5,
                     fontWeight: 600,
                     cursor: 'pointer',
-                    padding: 0,
+                    padding: '8px 6px',
+                    minHeight: 40,
                   }}
                   onClick={() => setShowAllTemplates((v) => !v)}
                 >
@@ -950,10 +951,15 @@ export const VisitTab: React.FC<{
                         background: 'transparent',
                         color: '#b51d37',
                         cursor: 'pointer',
-                        padding: 4,
+                        width: 40,
+                        height: 40,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: 10,
                       }}
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={17} />
                     </button>
                   </div>
 
@@ -984,8 +990,9 @@ export const VisitTab: React.FC<{
                     <Field label={`Množství (${batch?.unit ?? 'ks'})`}>
                       <Input
                         type="number"
-                        step="0.5"
+                        step="any"
                         min="0.1"
+                        inputMode="decimal"
                         value={line.quantity}
                         onChange={(e) => updateMedLine(line.key, { quantity: e.target.value })}
                       />
@@ -1006,19 +1013,19 @@ export const VisitTab: React.FC<{
 
       {/* Photo Documentation Attachments for Visit */}
       <div className="vet-app-surface" style={{ gap: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Camera size={16} color="#6358de" />
+            <Camera size={16} color="var(--vet-iris)" />
             <strong style={{ fontSize: 15 }}>Fotodokumentace ({photoAttachments.length})</strong>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="vet-mobile-chip"
-              style={{ background: '#efeefc', color: '#4539c4', fontWeight: 600, boxShadow: 'none' }}
+              style={{ background: 'var(--vet-iris-soft)', color: 'var(--vet-iris)', fontWeight: 600, boxShadow: 'none' }}
               onClick={() => cameraInputRef.current?.click()}
             >
-              <Camera size={14} />
+              <Camera size={15} />
               Vyfotit
             </button>
             <button
@@ -1027,7 +1034,7 @@ export const VisitTab: React.FC<{
               style={{ background: '#f4f5f7', boxShadow: 'none' }}
               onClick={() => galleryInputRef.current?.click()}
             >
-              <ImagePlus size={14} />
+              <ImagePlus size={15} />
               Galerie
             </button>
           </div>

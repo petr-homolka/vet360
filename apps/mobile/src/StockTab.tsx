@@ -248,60 +248,61 @@ export const StockTab: React.FC<{
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Native Large Title + Compact View Switcher */}
-      <div className="vet-app-screen-header">
-        <h1 className="vet-app-large-title">Auto & sklad</h1>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="vet-app-screen-header">
+          <h1 className="vet-app-large-title" style={{ fontSize: 24, lineHeight: 1.2 }}>Auto & sklad</h1>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <button
-            type="button"
-            className="vet-app-icon-btn"
-            style={{ width: 38, height: 38 }}
-            aria-label="AI Terénní kopilot"
-            title="AI Terénní kopilot"
-            onClick={onOpenAi}
-          >
-            <Sparkles size={16} strokeWidth={2} color="#6358de" />
-          </button>
-          {onOpenPhotoIntake && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             <button
               type="button"
               className="vet-app-icon-btn"
-              style={{ width: 38, height: 38 }}
-              aria-label="Vyfotit fakturu / dodací list"
-              title="Vyfotit fakturu / dodací list"
-              onClick={onOpenPhotoIntake}
+              style={{ width: 44, height: 44 }}
+              aria-label="AI Terénní kopilot"
+              title="AI Terénní kopilot"
+              onClick={onOpenAi}
             >
-              <Camera size={17} strokeWidth={2} color="#6358de" />
+              <Sparkles size={18} strokeWidth={2} color="var(--vet-iris)" />
             </button>
-          )}
-          <button
-            type="button"
-            className="vet-app-icon-btn"
-            style={{ width: 38, height: 38 }}
-            aria-label="Naskenovat šarži"
-            title="Naskenovat šarži"
-            onClick={onOpenScanner}
-          >
-            <ScanLine size={17} strokeWidth={2} />
-          </button>
-          <div className="vet-app-segmented" style={{ flexShrink: 0 }}>
+            {onOpenPhotoIntake && (
+              <button
+                type="button"
+                className="vet-app-icon-btn"
+                style={{ width: 44, height: 44 }}
+                aria-label="Vyfotit fakturu / dodací list"
+                title="Vyfotit fakturu / dodací list"
+                onClick={onOpenPhotoIntake}
+              >
+                <Camera size={18} strokeWidth={2} color="var(--vet-iris)" />
+              </button>
+            )}
             <button
               type="button"
-              className={`vet-app-segmented-btn ${viewMode === 'normal' ? 'vet-app-segmented-btn-active' : ''}`}
-              style={{ minHeight: 30, padding: '4px 9px', fontSize: 12.5 }}
-              onClick={() => toggleViewMode('normal')}
+              className="vet-app-icon-btn"
+              style={{ width: 44, height: 44 }}
+              aria-label="Naskenovat šarži"
+              title="Naskenovat šarži"
+              onClick={onOpenScanner}
             >
-              Normální
-            </button>
-            <button
-              type="button"
-              className={`vet-app-segmented-btn ${viewMode === 'detailed' ? 'vet-app-segmented-btn-active' : ''}`}
-              style={{ minHeight: 30, padding: '4px 9px', fontSize: 12.5 }}
-              onClick={() => toggleViewMode('detailed')}
-            >
-              Podrobné
+              <ScanLine size={18} strokeWidth={2} />
             </button>
           </div>
+        </div>
+
+        <div className="vet-app-segmented" aria-label="Režim zobrazení">
+          <button
+            type="button"
+            className={`vet-app-segmented-btn ${viewMode === 'normal' ? 'vet-app-segmented-btn-active' : ''}`}
+            onClick={() => toggleViewMode('normal')}
+          >
+            Normální
+          </button>
+          <button
+            type="button"
+            className={`vet-app-segmented-btn ${viewMode === 'detailed' ? 'vet-app-segmented-btn-active' : ''}`}
+            onClick={() => toggleViewMode('detailed')}
+          >
+            Podrobné
+          </button>
         </div>
       </div>
 
@@ -657,8 +658,9 @@ export const StockTab: React.FC<{
           <Field label={`Množství (${dispenseBatch?.unit ?? 'ks'})`} required>
             <Input
               type="number"
-              step="0.5"
+              step="any"
               min="0.1"
+              inputMode="decimal"
               max={dispenseBatch?.stockQty}
               value={dispenseQty}
               onChange={(e) => setDispenseQty(e.target.value)}
@@ -710,8 +712,9 @@ export const StockTab: React.FC<{
           <Field label={`Množství (${transferBatch?.unit ?? 'ks'})`} required>
             <Input
               type="number"
-              step="0.5"
+              step="any"
               min="0.1"
+              inputMode="decimal"
               max={transferBatch?.stockQty}
               value={transferQty}
               onChange={(e) => setTransferQty(e.target.value)}
@@ -764,8 +767,9 @@ export const StockTab: React.FC<{
             <div style={{ display: 'flex', gap: 8 }}>
               <Input
                 type="number"
-                step="0.5"
+                step="any"
                 min="0.1"
+                inputMode="decimal"
                 max={writeOffBatch?.stockQty}
                 value={writeOffQty}
                 onChange={(e) => setWriteOffQty(e.target.value)}

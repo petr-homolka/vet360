@@ -381,11 +381,12 @@ export const QuickCreateSheet: React.FC<{
                   marginTop: 4,
                   border: 'none',
                   background: 'transparent',
-                  color: '#6358de',
-                  fontSize: 13,
+                  color: 'var(--vet-iris)',
+                  fontSize: 13.5,
                   fontWeight: 600,
                   cursor: 'pointer',
-                  padding: 0,
+                  padding: '10px 4px',
+                  minHeight: 44,
                   fontFamily: 'inherit',
                 }}
               >
@@ -394,7 +395,7 @@ export const QuickCreateSheet: React.FC<{
             </Field>
 
             <Field label="Kategorie zvířete" required>
-              <div className="vet-mobile-pill-scroll">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {CATEGORIES.map((cat) => (
                   <button
                     key={cat}
@@ -463,7 +464,7 @@ export const QuickCreateSheet: React.FC<{
             </Field>
 
             <Field label="Pohlaví">
-              <div className="vet-mobile-pill-scroll">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {SEX_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -525,7 +526,7 @@ export const QuickCreateSheet: React.FC<{
             style={{ gap: 14 }}
           >
             <Field label="Typ klienta">
-              <div className="vet-mobile-pill-scroll">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {CLIENT_TYPES.map((ct) => (
                   <button
                     key={ct.id}
