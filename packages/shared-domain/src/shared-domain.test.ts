@@ -13,6 +13,7 @@ import {
   getSpeciesByCategory,
   resolveActiveVatRate,
   resolvePriceAtDate,
+  toCzechVocative,
   type CatalogPriceHistoryEntry,
 } from './index.js';
 
@@ -102,6 +103,13 @@ describe('shared-domain core helpers', () => {
     expect(applyCzechTypography('Výjezd k pacientovi s horečkou v sobotu')).toBe(
       'Výjezd k\u00A0pacientovi s\u00A0horečkou v\u00A0sobotu'
     );
+    expect(toCzechVocative('Petr Homolka / Admin')).toBe('Petře');
+    expect(toCzechVocative('Lada Englerová')).toBe('Lado');
+    expect(toCzechVocative('MVDr. Jana Nováková')).toBe('Jano');
+    expect(toCzechVocative('Tomáš Dvořák')).toBe('Tomáši');
+    expect(toCzechVocative('Lucie Králová')).toBe('Lucie');
+    expect(toCzechVocative('Marek Svoboda')).toBe('Marku');
+    expect(toCzechVocative('Martin Novotný')).toBe('Martine');
     expect(
       buildCzechSpaydQr({
         iban: 'CZ65 0800 0000 1920 0014 5399',

@@ -455,7 +455,7 @@ export const Textarea: React.FC<TextareaProps> = ({
 
 export const PageHeader: React.FC<{
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   count?: number;
   actions?: React.ReactNode;
 }> = ({ title, subtitle, count, actions }) => (

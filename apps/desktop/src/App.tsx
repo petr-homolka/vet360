@@ -30,6 +30,7 @@ import {
   CATEGORY_LABELS,
   CATEGORY_SHORT_LABELS,
   getSpeciesByCategory,
+  toCzechVocative,
   type CalendarEvent,
   type CatalogItem,
   type Client,
@@ -436,10 +437,73 @@ export const App: React.FC = () => {
       {tab === 'dashboard' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
           <PageHeader
-            title={`Dobrý den, ${user.fullName}`}
-            subtitle={applyCzechTypography(
-              `Aktivní přehled praxe ${practice?.name ?? ''}. Dnešní kalendář, hlídání lhůt a rychlé akce.`
-            )}
+            title={`Dobrý den, ${toCzechVocative(user.fullName) || user.fullName}`}
+            subtitle={
+              <>
+                {applyCzechTypography('Aktivní přehled veterinární praxe. ')}
+                <button
+                  type="button"
+                  onClick={() => setTab(modules.M02 ? 'm02' : 'dashboard')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    font: 'inherit',
+                    color: 'var(--vet-iris)',
+                    fontWeight: 500,
+                    textDecoration: 'underline',
+                    textUnderlineOffset: 3,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Dnešní kalendář
+                </button>
+                {', '}
+                <button
+                  type="button"
+                  onClick={() => setTab(modules.M03 ? 'm03' : modules.M02 ? 'm02' : 'dashboard')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    font: 'inherit',
+                    color: 'var(--vet-iris)',
+                    fontWeight: 500,
+                    textDecoration: 'underline',
+                    textUnderlineOffset: 3,
+                    cursor: 'pointer',
+                  }}
+                >
+                  hlídání lhůt
+                </button>
+                {applyCzechTypography(' a ')}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (modules.M01) {
+                      setTab('m01');
+                      setOpenNewVisitNonce((n) => n + 1);
+                    } else {
+                      setClientDrawerOpen(true);
+                    }
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    font: 'inherit',
+                    color: 'var(--vet-iris)',
+                    fontWeight: 500,
+                    textDecoration: 'underline',
+                    textUnderlineOffset: 3,
+                    cursor: 'pointer',
+                  }}
+                >
+                  rychlé akce
+                </button>
+                {'.'}
+              </>
+            }
             actions={
               <>
                 {modules.M02 && (
