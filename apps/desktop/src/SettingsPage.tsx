@@ -1761,7 +1761,7 @@ export const SettingsPage: React.FC<{
                         modules[id] ? (
                           <Badge tone="success">Aktivní</Badge>
                         ) : (
-                          <Badge tone="neutral">Vypnuto</Badge>
+                          <Badge tone="danger">Vypnuto</Badge>
                         ),
                     },
                     {
