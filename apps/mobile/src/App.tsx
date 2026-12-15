@@ -427,7 +427,7 @@ export const App: React.FC = () => {
     const batchAlerts = batches.filter((b) => {
       if (b.stockQty <= 0) return false;
       const st = getBatchStatus(b, today);
-      return st.isExpired || st.isExpiringSoon || st.isOpenedExpired;
+      return st.isExpired || st.isExpiringSoon || st.isOpenedExpired || Boolean(b.openedAt);
     }).length;
     return batchAlerts + overdueReviews.length + calendarAlerts.length;
   }, [batches, calendarAlerts.length, overdueReviews.length, today]);
@@ -905,6 +905,11 @@ export const App: React.FC = () => {
             onStartVisit={(pId) => handleStartVisit(pId)}
             onJumpToStock={() => setTab('stock')}
             onOpenAi={() => handleOpenCopilot(null)}
+            onSendDocumentEmail={(docId, toEmail) =>
+              api.post<{ ok: boolean; message?: string }>(`/api/v1/m04/documents/${docId}/send-email`, {
+                toEmail,
+              })
+            }
           />
         )}
       </MobileShell>
@@ -913,19 +918,23 @@ export const App: React.FC = () => {
       <SlideoutDrawer
         open={accountOpen}
         onClose={() => setAccountOpen(false)}
+        eyebrow="Mobilní aplikace"
         title="Účet & synchronizace"
-        subtitle={practice?.name}
         width={430}
         footer={
           <Button
             variant="danger"
-            style={{ width: '100%', borderRadius: 16 }}
-            onClick={() => {
+            style={{ width: '100%', minHeight: 46, borderRadius: 16 }}
+            onClick={async () => {
               setAccountOpen(false);
+              try {
+                await api.post('/api/v1/auth/logout', {});
+              } catch {
+                // ignore logout network errors
+              }
               localStorage.removeItem(TOKEN_KEY);
               setToken(null);
               setUser(null);
-              void api.post('/api/v1/auth/logout', {}).catch(() => undefined);
               void clearVet360OfflineCache();
             }}
           >
@@ -989,6 +998,16 @@ export const App: React.FC = () => {
           >
             <RefreshCw size={16} />
             {syncing ? 'Synchronizuji…' : 'Aktualizovat data ze serveru'}
+          </Button>
+
+          <Button
+            variant="tertiary"
+            style={{ minHeight: 46, borderRadius: 16 }}
+            onClick={() => {
+              window.location.href = '/?view=desktop';
+            }}
+          >
+            Přepnout na plnou verzi (počítač)
           </Button>
         </div>
       </SlideoutDrawer>

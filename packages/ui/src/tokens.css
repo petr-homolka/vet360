@@ -4994,7 +4994,7 @@ textarea::placeholder {
 }
 
 .vet-app-segmented-btn {
-  min-height: 36px;
+  min-height: 42px;
   padding: 6px 10px;
   border: none;
   border-radius: 11px;
@@ -5160,8 +5160,8 @@ textarea::placeholder {
 }
 
 .vet-mobile-chip {
-  min-height: 36px;
-  padding: 6px 13px;
+  min-height: 44px;
+  padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: #ffffff;
@@ -5264,4 +5264,25 @@ textarea::placeholder {
 [data-contrast='high'] input::placeholder,
 [data-contrast='high'] textarea::placeholder {
   color: #5b5973;
+}
+
+/* ---------------- Mobile Ergonomic Touch Targets (M3 >= 44px) ---------------- */
+[data-vet-mobile='true'] .vet-drawer-close {
+  width: 44px;
+  height: 44px;
+}
+
+[data-vet-mobile='true'] .vet-app-icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+[data-vet-mobile='true'] .vet-icon-action-btn {
+  width: 40px;
+  height: 40px;
+}
+
+[data-vet-mobile='true'] .vet-btn,
+[data-vet-mobile='true'] .vet-btn-sm {
+  min-height: 44px;
 }

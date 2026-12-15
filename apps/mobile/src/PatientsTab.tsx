@@ -769,15 +769,16 @@ export const PatientsTab: React.FC<{
                     style={{
                       border: 'none',
                       background: 'transparent',
-                      color: '#6358de',
+                      color: 'var(--vet-iris)',
                       fontFamily: 'inherit',
-                      fontSize: 13,
+                      fontSize: 13.5,
                       fontWeight: 600,
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 2,
+                      gap: 4,
                       cursor: 'pointer',
-                      padding: 0,
+                      padding: '8px 4px',
+                      minHeight: 40,
                     }}
                     onClick={() => {
                       setHistorySection('all');
@@ -837,11 +838,22 @@ export const PatientsTab: React.FC<{
               <div className="vet-app-surface" style={{ gap: 8 }}>
                 <strong style={{ fontSize: 15 }}>Identifikátory</strong>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {selectedPatient.externalIds.map((ext, i) => (
-                    <Badge key={`${ext.type}-${i}`} tone="neutral">
-                      {ext.type}: {ext.value}
-                    </Badge>
-                  ))}
+                  {selectedPatient.externalIds.map((ext, i) => {
+                    const extLabels: Record<string, string> = {
+                      CHIP: 'Číslo čipu',
+                      EQUINE_UELN: 'UELN',
+                      PASSPORT: 'Pas',
+                      EAR_TAG: 'Ušní známka',
+                      TATTOO: 'Tetování',
+                      RING: 'Kroužek',
+                      CITES: 'CITES',
+                    };
+                    return (
+                      <Badge key={`${ext.type}-${i}`} tone="neutral">
+                        {extLabels[ext.type] ?? ext.type}: {ext.value}
+                      </Badge>
+                    );
+                  })}
                 </div>
               </div>
             )}
