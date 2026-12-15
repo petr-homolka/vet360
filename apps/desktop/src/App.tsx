@@ -77,6 +77,7 @@ import {
   Switch,
   Textarea,
   UnderlineTabs,
+  useActivityTracker,
   ViewModeSwitcher,
   type NavItem,
   type VetTheme,
@@ -121,6 +122,29 @@ export const App: React.FC = () => {
   const [modules, setModules] = useState<PracticeModuleFlags>(DEFAULT_MODULE_FLAGS);
 
   const [tab, setTab] = useState<string>('dashboard');
+  const DESKTOP_SECTION_LABELS: Record<string, string> = {
+    dashboard: 'Přehled dne',
+    clients: 'Klienti',
+    patients: 'Pacienti',
+    m01: 'Návštěvy',
+    m02: 'Kalendář',
+    'm02-routes': 'Plánování cesty',
+    m03: 'Sklad léčiv',
+    m04: 'Doklady & EET',
+    m05: 'Zásilkový výdej',
+    m06: 'SMS & připomínky',
+    m07: 'Klientský portál',
+    m08: 'Laboratoře',
+    m09: 'Registry ČR',
+    m10: 'Hospitalizace',
+    m11: 'AI asistent',
+    m12: 'Ekonomika',
+    m13: 'Tým a směny',
+    catalog: 'Ceníky',
+    lists: 'Seznamy ÚSKVBL',
+    help: 'Nápověda',
+    settings: 'Nastavení',
+  };
   const [openNewVisitNonce, setOpenNewVisitNonce] = useState(0);
   const [clients, setClients] = useState<Client[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -155,6 +179,13 @@ export const App: React.FC = () => {
       }),
     [token]
   );
+
+  useActivityTracker({
+    api,
+    enabled: Boolean(token && user),
+    appSurface: 'desktop',
+    section: DESKTOP_SECTION_LABELS[tab] ?? tab,
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', 'brevo');
