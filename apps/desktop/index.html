@@ -3,6 +3,36 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        try {
+          var path = window.location.pathname || '/';
+          if (/^\/(mobile|tablet|portal|api)(\/|$)/i.test(path)) return;
+          var params = new URLSearchParams(window.location.search || '');
+          if (params.get('view') === 'desktop') {
+            sessionStorage.setItem('vetivo_prefer_desktop', '1');
+            return;
+          }
+          if (params.get('view') === 'mobile') {
+            sessionStorage.removeItem('vetivo_prefer_desktop');
+            window.location.replace('/mobile/' + (window.location.search || '') + (window.location.hash || ''));
+            return;
+          }
+          if (sessionStorage.getItem('vetivo_prefer_desktop') === '1') return;
+          var ua = navigator.userAgent || '';
+          var isMobileUa =
+            /iPhone|iPod|Windows Phone|IEMobile|Opera Mini/i.test(ua) ||
+            (/Android/i.test(ua) && /Mobile/i.test(ua));
+          var isSmallTouch =
+            window.innerWidth <= 768 &&
+            window.matchMedia &&
+            window.matchMedia('(pointer: coarse)').matches;
+          if (isMobileUa || isSmallTouch) {
+            window.location.replace('/mobile/' + (window.location.search || '') + (window.location.hash || ''));
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
