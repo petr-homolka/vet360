@@ -49,6 +49,16 @@ final class CoreController
                 'INSERT INTO sessions (token, user_id, practice_id, device_label, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)'
             )->execute([$token, $user['id'], $user['practice_id'], (string)($b['deviceLabel'] ?? 'web'), $now, $expires]);
 
+            Router::writeAuditLog(
+                $pdo,
+                (string)$user['practice_id'],
+                ['userId' => (string)$user['id'], 'fullName' => (string)$user['full_name']],
+                'auth',
+                (string)$user['id'],
+                'LOGIN',
+                'Přihlášení do systému (' . (string)($b['deviceLabel'] ?? 'web') . ')'
+            );
+
             $pStmt = $pdo->prepare('SELECT * FROM practices WHERE id = ? LIMIT 1');
             $pStmt->execute([$user['practice_id']]);
             $practice = self::mapPractice($pStmt->fetch() ?: null);
@@ -184,6 +194,7 @@ final class CoreController
             /** @var PDO $pdo */
             $pdo = $ctx['pdo'];
             $s = Auth::requireAuth($pdo);
+            Router::writeAuditLog($pdo, $s['practiceId'], $s, 'auth', $s['userId'], 'LOGOUT', 'Odhlášení ze systému');
             $pdo->prepare('DELETE FROM sessions WHERE token = ?')->execute([$s['token']]);
             Router::json(200, ['ok' => true]);
         });
@@ -2254,6 +2265,359 @@ final class CoreController
                 ], $stmt->fetchAll()),
             ]);
         });
+
+        // User Activity Heartbeat (tracks active time & visited sections)
+        $router->add('POST', '/api/v1/activity/heartbeat', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAuth($pdo);
+            self::ensureActivityTables($pdo);
+
+            $b = is_array($ctx['body']) ? $ctx['body'] : [];
+            $sessionId = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string)($b['sessionId'] ?? '')));
+            if ($sessionId === '') {
+                $sessionId = 'act_' . substr(hash('sha256', (string)$s['token']), 0, 24);
+            }
+            $sessionId = substr($sessionId, 0, 64);
+
+            $surface = strtolower(trim((string)($b['appSurface'] ?? 'desktop')));
+            if (!in_array($surface, ['desktop', 'mobile', 'tablet', 'portal'], true)) {
+                $surface = 'desktop';
+            }
+            $section = mb_substr(trim((string)($b['section'] ?? 'Přehled')), 0, 120, 'UTF-8');
+            if ($section === '') {
+                $section = 'Přehled';
+            }
+            $delta = max(0, min(120, (int)($b['deltaSeconds'] ?? 0)));
+            $detail = isset($b['detail']) ? mb_substr(trim((string)$b['detail']), 0, 250, 'UTF-8') : '';
+            $deviceInfo = mb_substr(trim((string)($_SERVER['HTTP_USER_AGENT'] ?? '')), 0, 180, 'UTF-8');
+            $now = Router::nowIso();
+
+            $curStmt = $pdo->prepare('SELECT * FROM user_activity_sessions WHERE id = ? AND practice_id = ? LIMIT 1');
+            $curStmt->execute([$sessionId, $s['practiceId']]);
+            $cur = $curStmt->fetch();
+
+            if (!$cur) {
+                $sectionsMap = [$section => max(0, $delta)];
+                $pdo->prepare(
+                    'INSERT INTO user_activity_sessions (
+                        id, practice_id, user_id, user_name, user_email, app_surface, device_info,
+                        started_at, last_seen_at, active_seconds, last_section, sections_json, actions_count
+                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'
+                )->execute([
+                    $sessionId,
+                    $s['practiceId'],
+                    $s['userId'],
+                    $s['fullName'],
+                    $s['email'],
+                    $surface,
+                    $deviceInfo,
+                    $now,
+                    $now,
+                    $delta,
+                    $section,
+                    json_encode($sectionsMap, JSON_UNESCAPED_UNICODE),
+                ]);
+
+                $pdo->prepare(
+                    'INSERT INTO user_activity_events (
+                        id, practice_id, session_id, user_id, user_name, app_surface, event_type, section, detail, created_at
+                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                )->execute([
+                    Router::id('aev'),
+                    $s['practiceId'],
+                    $sessionId,
+                    $s['userId'],
+                    $s['fullName'],
+                    $surface,
+                    'section',
+                    $section,
+                    $detail !== '' ? $detail : "Otevřel sekci {$section}",
+                    $now,
+                ]);
+            } else {
+                $sectionsMap = Router::parseJson($cur['sections_json'] ?? '{}', []);
+                if (!is_array($sectionsMap)) {
+                    $sectionsMap = [];
+                }
+                $sectionsMap[$section] = (int)($sectionsMap[$section] ?? 0) + $delta;
+                $sectionChanged = ((string)($cur['last_section'] ?? '')) !== $section;
+                $nextActions = (int)$cur['actions_count'] + ($sectionChanged || $detail !== '' ? 1 : 0);
+
+                $pdo->prepare(
+                    'UPDATE user_activity_sessions
+                     SET last_seen_at = ?, active_seconds = active_seconds + ?, last_section = ?, sections_json = ?, actions_count = ?
+                     WHERE id = ? AND practice_id = ?'
+                )->execute([
+                    $now,
+                    $delta,
+                    $section,
+                    json_encode($sectionsMap, JSON_UNESCAPED_UNICODE),
+                    $nextActions,
+                    $sessionId,
+                    $s['practiceId'],
+                ]);
+
+                if ($sectionChanged || $detail !== '') {
+                    $pdo->prepare(
+                        'INSERT INTO user_activity_events (
+                            id, practice_id, session_id, user_id, user_name, app_surface, event_type, section, detail, created_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    )->execute([
+                        Router::id('aev'),
+                        $s['practiceId'],
+                        $sessionId,
+                        $s['userId'],
+                        $s['fullName'],
+                        $surface,
+                        $detail !== '' ? 'action' : 'section',
+                        $section,
+                        $detail !== '' ? $detail : "Přešel do sekce {$section}",
+                        $now,
+                    ]);
+                }
+            }
+
+            Router::json(200, ['ok' => true, 'sessionId' => $sessionId]);
+        });
+
+        // Admin Activity & Usage Telemetry Report (strictly admin-only)
+        $router->add('GET', '/api/v1/admin/activity-report', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            self::ensureActivityTables($pdo);
+
+            $days = max(1, min(365, (int)($ctx['query']['days'] ?? 30)));
+            $filterUserId = trim((string)($ctx['query']['userId'] ?? ''));
+            $sinceIso = gmdate('Y-m-d\TH:i:s.000\Z', time() - $days * 86400);
+            $onlineCutoff = time() - 180; // active within last 3 minutes
+
+            // Fetch all practice users so even users with 0 activity are visible ("jestli někdo v systému byl")
+            $uStmt = $pdo->prepare('SELECT id, full_name, email, role, is_active FROM users WHERE practice_id = ? ORDER BY full_name');
+            $uStmt->execute([$s['practiceId']]);
+            $allUsers = $uStmt->fetchAll();
+
+            // Fetch sessions in period
+            $sessSql = 'SELECT * FROM user_activity_sessions WHERE practice_id = ? AND last_seen_at >= ?';
+            $sessArgs = [$s['practiceId'], $sinceIso];
+            if ($filterUserId !== '') {
+                $sessSql .= ' AND user_id = ?';
+                $sessArgs[] = $filterUserId;
+            }
+            $sessSql .= ' ORDER BY last_seen_at DESC LIMIT 200';
+            $sessStmt = $pdo->prepare($sessSql);
+            $sessStmt->execute($sessArgs);
+            $sessRows = $sessStmt->fetchAll();
+
+            $perUserMap = [];
+            foreach ($allUsers as $u) {
+                $uid = (string)$u['id'];
+                if ($filterUserId !== '' && $uid !== $filterUserId) {
+                    continue;
+                }
+                $perUserMap[$uid] = [
+                    'userId' => $uid,
+                    'fullName' => (string)$u['full_name'],
+                    'email' => (string)$u['email'],
+                    'role' => (string)$u['role'],
+                    'isActive' => ((int)$u['is_active']) === 1,
+                    'sessionsCount' => 0,
+                    'totalActiveSeconds' => 0,
+                    'lastSeenAt' => null,
+                    'lastSection' => null,
+                    'isOnlineNow' => false,
+                    'surfaces' => [],
+                    'sectionTotals' => [],
+                ];
+            }
+
+            $sessionsOut = [];
+            $totalSeconds = 0;
+            foreach ($sessRows as $r) {
+                $uid = (string)$r['user_id'];
+                $secs = (int)$r['active_seconds'];
+                $totalSeconds += $secs;
+                $secMap = Router::parseJson($r['sections_json'] ?? '{}', []);
+                if (!is_array($secMap)) {
+                    $secMap = [];
+                }
+                $lastSeenTs = strtotime((string)$r['last_seen_at']) ?: 0;
+                $isOnline = $lastSeenTs >= $onlineCutoff;
+
+                if (!isset($perUserMap[$uid])) {
+                    $perUserMap[$uid] = [
+                        'userId' => $uid,
+                        'fullName' => (string)$r['user_name'],
+                        'email' => (string)$r['user_email'],
+                        'role' => 'vet_doctor',
+                        'isActive' => true,
+                        'sessionsCount' => 0,
+                        'totalActiveSeconds' => 0,
+                        'lastSeenAt' => null,
+                        'lastSection' => null,
+                        'isOnlineNow' => false,
+                        'surfaces' => [],
+                        'sectionTotals' => [],
+                    ];
+                }
+                $perUserMap[$uid]['sessionsCount']++;
+                $perUserMap[$uid]['totalActiveSeconds'] += $secs;
+                if ($perUserMap[$uid]['lastSeenAt'] === null || (string)$r['last_seen_at'] > (string)$perUserMap[$uid]['lastSeenAt']) {
+                    $perUserMap[$uid]['lastSeenAt'] = (string)$r['last_seen_at'];
+                    $perUserMap[$uid]['lastSection'] = $r['last_section'] ? (string)$r['last_section'] : null;
+                }
+                if ($isOnline) {
+                    $perUserMap[$uid]['isOnlineNow'] = true;
+                }
+                $surf = (string)$r['app_surface'];
+                if (!in_array($surf, $perUserMap[$uid]['surfaces'], true)) {
+                    $perUserMap[$uid]['surfaces'][] = $surf;
+                }
+                foreach ($secMap as $k => $v) {
+                    $perUserMap[$uid]['sectionTotals'][(string)$k] = (int)($perUserMap[$uid]['sectionTotals'][(string)$k] ?? 0) + (int)$v;
+                }
+
+                $sessionsOut[] = [
+                    'id' => (string)$r['id'],
+                    'userId' => $uid,
+                    'userName' => (string)$r['user_name'],
+                    'userEmail' => (string)$r['user_email'],
+                    'appSurface' => $surf,
+                    'startedAt' => (string)$r['started_at'],
+                    'lastSeenAt' => (string)$r['last_seen_at'],
+                    'activeSeconds' => $secs,
+                    'lastSection' => $r['last_section'] ? (string)$r['last_section'] : null,
+                    'sections' => $secMap,
+                    'actionsCount' => (int)$r['actions_count'],
+                    'isOnlineNow' => $isOnline,
+                ];
+            }
+
+            $perUserOut = [];
+            $activeUsersCount = 0;
+            $onlineNowCount = 0;
+            foreach ($perUserMap as $u) {
+                if ($u['sessionsCount'] > 0) {
+                    $activeUsersCount++;
+                }
+                if ($u['isOnlineNow']) {
+                    $onlineNowCount++;
+                }
+                arsort($u['sectionTotals']);
+                $topSections = array_slice(array_keys($u['sectionTotals']), 0, 4);
+                unset($u['sectionTotals']);
+                $u['topSections'] = $topSections;
+                $perUserOut[] = $u;
+            }
+
+            // Merge activity events + audit_logs into one rich chronological timeline
+            $evSql = 'SELECT * FROM user_activity_events WHERE practice_id = ? AND created_at >= ?';
+            $evArgs = [$s['practiceId'], $sinceIso];
+            if ($filterUserId !== '') {
+                $evSql .= ' AND user_id = ?';
+                $evArgs[] = $filterUserId;
+            }
+            $evSql .= ' ORDER BY created_at DESC LIMIT 120';
+            $evStmt = $pdo->prepare($evSql);
+            $evStmt->execute($evArgs);
+
+            $timeline = [];
+            foreach ($evStmt->fetchAll() as $e) {
+                $timeline[] = [
+                    'id' => (string)$e['id'],
+                    'source' => 'activity',
+                    'userId' => (string)$e['user_id'],
+                    'userName' => (string)$e['user_name'],
+                    'appSurface' => (string)$e['app_surface'],
+                    'kind' => (string)$e['section'],
+                    'summary' => (string)($e['detail'] ?: $e['section']),
+                    'createdAt' => (string)$e['created_at'],
+                ];
+            }
+
+            $audSql = 'SELECT * FROM audit_logs WHERE practice_id = ? AND created_at >= ?';
+            $audArgs = [$s['practiceId'], $sinceIso];
+            if ($filterUserId !== '') {
+                $audSql .= ' AND actor_user_id = ?';
+                $audArgs[] = $filterUserId;
+            }
+            $audSql .= ' ORDER BY created_at DESC LIMIT 120';
+            $audStmt = $pdo->prepare($audSql);
+            $audStmt->execute($audArgs);
+            foreach ($audStmt->fetchAll() as $a) {
+                $timeline[] = [
+                    'id' => 'aud_' . (string)$a['id'],
+                    'source' => 'audit',
+                    'userId' => (string)$a['actor_user_id'],
+                    'userName' => (string)$a['actor_name'],
+                    'appSurface' => 'system',
+                    'kind' => (string)$a['action'],
+                    'summary' => (string)$a['summary'],
+                    'createdAt' => (string)$a['created_at'],
+                ];
+            }
+
+            usort($timeline, static fn(array $a, array $b): int => strcmp($b['createdAt'], $a['createdAt']));
+            $timeline = array_slice($timeline, 0, 150);
+
+            Router::json(200, [
+                'days' => $days,
+                'summary' => [
+                    'totalSessions' => count($sessionsOut),
+                    'totalActiveSeconds' => $totalSeconds,
+                    'activeUsersCount' => $activeUsersCount,
+                    'onlineNowCount' => $onlineNowCount,
+                ],
+                'perUser' => $perUserOut,
+                'sessions' => $sessionsOut,
+                'timeline' => $timeline,
+            ]);
+        });
+    }
+
+    private static function ensureActivityTables(PDO $pdo): void
+    {
+        static $ready = false;
+        if ($ready) {
+            return;
+        }
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS user_activity_sessions (
+                id VARCHAR(64) PRIMARY KEY,
+                practice_id VARCHAR(64) NOT NULL,
+                user_id VARCHAR(64) NOT NULL,
+                user_name VARCHAR(190) NOT NULL,
+                user_email VARCHAR(190) NOT NULL,
+                app_surface VARCHAR(32) NOT NULL,
+                device_info VARCHAR(190) NULL,
+                started_at VARCHAR(40) NOT NULL,
+                last_seen_at VARCHAR(40) NOT NULL,
+                active_seconds INT NOT NULL DEFAULT 0,
+                last_section VARCHAR(120) NULL,
+                sections_json TEXT NULL,
+                actions_count INT NOT NULL DEFAULT 0,
+                INDEX idx_uas_practice_seen (practice_id, last_seen_at),
+                INDEX idx_uas_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS user_activity_events (
+                id VARCHAR(64) PRIMARY KEY,
+                practice_id VARCHAR(64) NOT NULL,
+                session_id VARCHAR(64) NOT NULL,
+                user_id VARCHAR(64) NOT NULL,
+                user_name VARCHAR(190) NOT NULL,
+                app_surface VARCHAR(32) NOT NULL,
+                event_type VARCHAR(32) NOT NULL,
+                section VARCHAR(120) NOT NULL,
+                detail VARCHAR(255) NULL,
+                created_at VARCHAR(40) NOT NULL,
+                INDEX idx_uae_practice_created (practice_id, created_at),
+                INDEX idx_uae_user (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+        $ready = true;
     }
 
     private static function optStr(mixed $v): ?string

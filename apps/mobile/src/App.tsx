@@ -44,6 +44,7 @@ import {
   LoginCard,
   MobileShell,
   SlideoutDrawer,
+  useActivityTracker,
 } from '@vet360/ui';
 import { AiCopilotSheet } from './AiCopilotSheet.js';
 import { BillingAlertsTab } from './BillingAlertsTab.js';
@@ -134,6 +135,21 @@ export const App: React.FC = () => {
       }),
     []
   );
+
+  const MOBILE_SECTION_LABELS: Record<MobileTabId, string> = {
+    today: 'Dnes (Mobil)',
+    patients: 'Pacienti (Mobil)',
+    visit: 'Návštěva (Mobil)',
+    stock: 'Auto & sklad (Mobil)',
+    billing: 'Pokladna & hlídání (Mobil)',
+  };
+
+  useActivityTracker({
+    api,
+    enabled: Boolean(token && user),
+    appSurface: 'mobile',
+    section: MOBILE_SECTION_LABELS[tab] ?? tab,
+  });
 
   // Enforce Brevo Design System & mobile bottom-sheet mode on mobile root
   useEffect(() => {

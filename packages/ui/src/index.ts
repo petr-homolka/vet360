@@ -11,4 +11,5 @@ export * from './SpeciesIcon.js';
 export * from './photoUtils.js';
 export * from './PatientPhotoGallery.js';
 export * from './appearance.js';
+export * from './useActivityTracker.js';
 export type { VetTheme } from './data-display.js';

@@ -45,6 +45,7 @@ import {
   type UiContrast,
   type UiDensity,
 } from '@vet360/ui';
+import { ActivityReportPanel } from './ActivityReportPanel.js';
 
 function formatDateTimeCz(iso: string): string {
   const d = new Date(iso);
@@ -192,7 +193,7 @@ export const SettingsPage: React.FC<{
   const [billingTab, setBillingTab] = useState<'bank' | 'vat'>('bank');
   const [workflowTab, setWorkflowTab] = useState<'stages' | 'fields' | 'consents'>('stages');
   const [smtpTab, setSmtpTab] = useState<'smtp' | 'keys' | 'uskvbl'>('smtp');
-  const [securityTab, setSecurityTab] = useState<'sessions' | 'audit' | 'backup'>('sessions');
+  const [securityTab, setSecurityTab] = useState<'activity' | 'sessions' | 'audit' | 'backup'>('activity');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -2884,16 +2885,21 @@ export const SettingsPage: React.FC<{
                 </div>
 
                 <UnderlineTabs
-                  activeId={securityTab}
-                  onChange={(id) => setSecurityTab(id as 'sessions' | 'audit' | 'backup')}
+                  activeId={isAdmin ? securityTab : securityTab === 'activity' ? 'sessions' : securityTab}
+                  onChange={(id) => setSecurityTab(id as 'activity' | 'sessions' | 'audit' | 'backup')}
                   tabs={[
+                    ...(isAdmin ? [{ id: 'activity', label: 'Aktivita uživatelů' }] : []),
                     { id: 'sessions', label: 'Aktivní relace', count: sessions.length },
                     { id: 'audit', label: 'Auditní log', count: auditLogs.length },
                     { id: 'backup', label: 'Záloha dat' },
                   ]}
                 />
 
-                {securityTab === 'sessions' && (
+                {isAdmin && securityTab === 'activity' && (
+                  <ActivityReportPanel api={api} users={teamUsers} />
+                )}
+
+                {(securityTab === 'sessions' || (!isAdmin && securityTab === 'activity')) && (
                   <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
                     <DataTable
                       rows={sessions}
