@@ -65,6 +65,8 @@ Při vytváření jakékoli nové obrazovky, modulu, formuláře, tabulky nebo k
 
 5. **Boční panely (`SlideoutDrawer`)**:
    - Vždy roztahovatelné myší za levou hranu (uloženo v `localStorage`), zavírané výhradně přes `ESC` / `×` / `Zrušit` / uložení (nikdy kliknutím mimo).
+   - Každý detailní nebo importní panel musí mít čistý horní štítek typu záznamu (`eyebrow`, např. `LÉČIVO`, `KLIENT`, `SKLAD A CENÍK`) a nesmí mít useknutý podtitulek.
+   - Importní a prázdné stavy používají vzdušnou vycentrovanou dropzónu (`border: 1.5px dashed var(--vet-iris-border)`, `background: var(--vet-iris-tint)`, ikona `52–60px` a jasné CTA tlačítko) místo namačkaných řádkových boxů.
    - Pole ve formulářích jsou zásadně pod sebou na plnou šířku (vedle sebe pouze úzce související páry jako `IČO + DIČ`, `PSČ + Město`, `Datum + Čas`, `Dávka + Jednotka`).
 
 6. **Hub stránky nastavení (`Klienti a kartotéka`, `Návštěvy a Kanban`)**:

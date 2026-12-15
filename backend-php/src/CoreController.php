@@ -1504,7 +1504,7 @@ final class CoreController
 
         $router->add('POST', '/api/v1/uskvbl/ai-consult', static function (array $ctx): void {
             $pdo = $ctx['pdo'];
-            Auth::requireStaff($pdo);
+            $s = Auth::requireStaff($pdo);
             $b = $ctx['body'];
             $question = trim((string)($b['question'] ?? ''));
             if ($question === '') {
@@ -1700,11 +1700,39 @@ final class CoreController
                 $summaryParts[] = 'V dotazu nebyl jednoznačně rozpoznán konkrétní klinický syndrom — zobrazuji nejrelevantnější registrované přípravky ÚSKVBL. Zkuste doplnit druh zvířete a hlavní příznak (např. kolika, zánět, infekce, kašel, paraziti).';
             }
 
+            $summaryText = implode(' ', $summaryParts);
+            $aiSource = 'uskvbl-local';
+            $geminiKey = Router::resolvePracticeGeminiKey($pdo, $s['practiceId']);
+            if ($geminiKey !== '') {
+                $drugListText = implode("\n", array_map(
+                    static fn(array $d): string => '- ' . $d['name'] . ' (' . implode(', ', array_slice($d['substances'], 0, 3)) . '; cílové druhy: ' . implode(', ', array_slice($d['targetSpecies'], 0, 4)) . ')',
+                    array_slice($recommended, 0, 8)
+                ));
+                $prompt = "Jsi zkušený český veterinární farmakologický asistent. Odpověz stručně, věcně a odborně česky (max 5 vět) na dotaz veterináře.\n"
+                    . "Dotaz: {$question}\n"
+                    . ($drugListText !== '' ? "Relevantní registrované přípravky ÚSKVBL v databázi:\n{$drugListText}\n" : '')
+                    . 'Vrať POUZE JSON objekt: {"summary": string, "warnings": string[]}. Upozorni na případné kontraindikace, druhová omezení nebo ochranné lhůty.';
+                $gem = Router::callGeminiJson($geminiKey, $prompt, 20);
+                if (is_array($gem) && !empty($gem['summary'])) {
+                    $aiSource = 'gemini-live';
+                    $summaryText = trim((string)$gem['summary']);
+                    if (is_array($gem['warnings'] ?? null)) {
+                        foreach ($gem['warnings'] as $w) {
+                            $wStr = trim((string)$w);
+                            if ($wStr !== '' && !in_array($wStr, $warnings, true)) {
+                                $warnings[] = $wStr;
+                            }
+                        }
+                    }
+                }
+            }
+
             Router::json(200, [
+                'source' => $aiSource,
                 'question' => $question,
                 'detectedSpecies' => $detectedSpecies !== '' ? $detectedSpecies : null,
                 'detectedThemes' => array_map(static fn(array $t): string => $t['label'], $matchedThemes),
-                'summary' => implode(' ', $summaryParts),
+                'summary' => $summaryText,
                 'warnings' => $warnings,
                 'recommendedPreparations' => $recommended,
                 'disclaimer' => 'Orientační podklad vyhledaný nad databází ÚSKVBL. Konečnou volbu léčiva, dávkování a ochranné lhůty vždy posuzuje veterinární lékař dle aktuálního SPC a klinického stavu pacienta.',

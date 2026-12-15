@@ -219,4 +219,76 @@ final class Router
         }
         return substr($k, 0, 6) . '••••••' . substr($k, -4);
     }
+
+    /**
+     * Calls Google Gemini 2.5 Flash expecting a JSON object response.
+     */
+    public static function callGeminiJson(string $apiKey, string $prompt, int $timeoutSec = 20): ?array
+    {
+        if ($apiKey === '' || !function_exists('curl_init')) {
+            return null;
+        }
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . rawurlencode($apiKey);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_TIMEOUT => $timeoutSec,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => json_encode([
+                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+                'generationConfig' => [
+                    'temperature' => 0.15,
+                    'responseMimeType' => 'application/json',
+                ],
+            ], JSON_UNESCAPED_UNICODE),
+            CURLOPT_SSL_VERIFYPEER => true,
+        ]);
+        $raw = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!is_string($raw) || $code < 200 || $code >= 300) {
+            return null;
+        }
+        $outer = json_decode($raw, true);
+        $text = $outer['candidates'][0]['content']['parts'][0]['text'] ?? null;
+        if (!is_string($text) || trim($text) === '') {
+            return null;
+        }
+        $text = trim(preg_replace('/^```(?:json)?\s*|\s*```$/m', '', $text) ?: $text);
+        $parsed = json_decode($text, true);
+        return is_array($parsed) ? $parsed : null;
+    }
+
+    /**
+     * Calls Google Gemini 2.5 Flash expecting plain Czech text.
+     */
+    public static function callGeminiText(string $apiKey, string $prompt, int $timeoutSec = 20): ?string
+    {
+        if ($apiKey === '' || !function_exists('curl_init')) {
+            return null;
+        }
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . rawurlencode($apiKey);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_TIMEOUT => $timeoutSec,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => json_encode([
+                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+                'generationConfig' => ['temperature' => 0.25],
+            ], JSON_UNESCAPED_UNICODE),
+            CURLOPT_SSL_VERIFYPEER => true,
+        ]);
+        $raw = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!is_string($raw) || $code < 200 || $code >= 300) {
+            return null;
+        }
+        $outer = json_decode($raw, true);
+        $text = $outer['candidates'][0]['content']['parts'][0]['text'] ?? null;
+        return is_string($text) && trim($text) !== '' ? trim($text) : null;
+    }
 }

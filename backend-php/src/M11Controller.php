@@ -66,7 +66,18 @@ final class M11Controller
             Router::requireModule($pdo, $s['practiceId'], 'M11');
             $text = trim((string)($ctx['body']['text'] ?? ''));
             $polished = preg_replace('/\s+/', ' ', $text) ?: $text;
-            Router::json(200, ['text' => $polished, 'polishedText' => $polished, 'source' => 'deterministic-fallback']);
+            $source = 'deterministic-fallback';
+
+            $geminiKey = Router::resolvePracticeGeminiKey($pdo, $s['practiceId']);
+            if ($geminiKey !== '' && $text !== '') {
+                $prompt = "Uprav následující veterinární klinický záznam do čisté, odborné češtiny bez překlepů, ale neměň žádná fakta, dávky ani hodnoty. Vrať pouze výsledný text bez úvodu:\n\n" . $text;
+                $res = Router::callGeminiText($geminiKey, $prompt, 15);
+                if ($res !== null) {
+                    $polished = $res;
+                    $source = 'gemini-live';
+                }
+            }
+            Router::json(200, ['text' => $polished, 'polishedText' => $polished, 'source' => $source]);
         });
 
         $router->add('POST', '/api/v1/m11/extract-dictation', static function (array $ctx): void {
@@ -81,6 +92,27 @@ final class M11Controller
             if (preg_match('/(?:šarž\w*|lot)\s*[:#]?\s*([A-Z0-9-]{3,20})/iu', $text, $m) === 1) {
                 $batch = $m[1];
             }
+
+            $geminiKey = Router::resolvePracticeGeminiKey($pdo, $s['practiceId']);
+            if ($geminiKey !== '') {
+                $prompt = "Z následujícího diktátu veterinárního lékaře strukturovaně vytěž SOAP záznam do JSON objektu s klíči:\n"
+                    . '{"anamnesis": string, "clinicalFindings": string, "diagnosisText": string, "therapySummary": string, "suggestedBatchNumber": string|null, "confidence": "high"|"medium"|"low"}\n'
+                    . "Nevymýšlej žádné údaje, které v diktátu nejsou. Diktát:\n" . $text;
+                $gem = Router::callGeminiJson($geminiKey, $prompt, 20);
+                if (is_array($gem)) {
+                    Router::json(200, [
+                        'source' => 'gemini-live',
+                        'anamnesis' => (string)($gem['anamnesis'] ?? ''),
+                        'clinicalFindings' => (string)($gem['clinicalFindings'] ?? ''),
+                        'diagnosisText' => (string)($gem['diagnosisText'] ?? ''),
+                        'therapySummary' => (string)($gem['therapySummary'] ?? ''),
+                        'suggestedBatchNumber' => $gem['suggestedBatchNumber'] ?? $batch,
+                        'confidence' => (string)($gem['confidence'] ?? 'high'),
+                        'needsReview' => true,
+                    ]);
+                }
+            }
+
             Router::json(200, [
                 'source' => 'deterministic-fallback',
                 'anamnesis' => $text,
@@ -120,11 +152,30 @@ final class M11Controller
             if ($msg === '') {
                 Router::json(400, ['error' => 'Zadejte dotaz pro klinického asistenta.']);
             }
+
+            $geminiKey = Router::resolvePracticeGeminiKey($pdo, $s['practiceId']);
+            if ($geminiKey !== '') {
+                $prompt = "Jsi odborný český veterinární asistent v terénu (Vetivo). Odpověz stručně, přehledně a prakticky česky. "
+                    . "Vrať POUZE JSON objekt: {\"reply\": string, \"intents\": string[], \"warnings\": string[], "
+                    . "\"visitDraft\": {\"anamnesis\": string, \"clinicalFindings\": string, \"diagnosisText\": string, \"therapySummary\": string}|null}.\n"
+                    . "Zpráva od veterináře:\n" . $msg;
+                $gem = Router::callGeminiJson($geminiKey, $prompt, 22);
+                if (is_array($gem) && !empty($gem['reply'])) {
+                    Router::json(200, [
+                        'source' => 'gemini-live',
+                        'reply' => (string)$gem['reply'],
+                        'intents' => is_array($gem['intents'] ?? null) ? $gem['intents'] : ['clinical_note'],
+                        'warnings' => is_array($gem['warnings'] ?? null) ? $gem['warnings'] : [],
+                        'visitDraft' => is_array($gem['visitDraft'] ?? null) ? $gem['visitDraft'] : null,
+                    ]);
+                }
+            }
+
             Router::json(200, [
                 'source' => 'deterministic-fallback',
-                'reply' => 'Požadavek byl zpracován v offline režimu: ' . $msg,
+                'reply' => 'Požadavek byl zpracován v lokálním režimu: ' . $msg,
                 'intents' => ['clinical_note'],
-                'warnings' => ['V produkčním režimu bez Gemini API klíče běží lokální deterministický asistent.'],
+                'warnings' => ['Pro plné AI odpovědi zadejte v Nastavení → AI asistent svůj vlastní Google Gemini API klíč.'],
             ]);
         });
     }

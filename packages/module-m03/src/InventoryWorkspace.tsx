@@ -2408,7 +2408,8 @@ export const InventoryWorkspace: React.FC<{
       {/* Drawer 4: Import dodacího listu do Skladu (Excel / CSV / PDF) */}
       <SlideoutDrawer
         open={importOpen}
-        title="Import dodacího listu na sklad (Excel / CSV / PDF)"
+        eyebrow="Sklad léčiv"
+        title="Import dodacího listu"
         width={680}
         onClose={() => setImportOpen(false)}
         footer={
@@ -2458,30 +2459,46 @@ export const InventoryWorkspace: React.FC<{
 
           <div
             style={{
-              padding: '14px 16px',
-              borderRadius: 12,
-              border: '1px dashed var(--vet-border)',
-              background: '#f9fff6',
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'space-between',
+              textAlign: 'center',
               gap: 12,
-              flexWrap: 'wrap',
+              padding: '28px 24px',
+              borderRadius: 16,
+              border: '1.5px dashed var(--vet-iris-border)',
+              background: 'var(--vet-iris-tint)',
             }}
           >
-            <div>
-              <div style={{ fontWeight: 600 }}>Nahrajte dodací list (.xlsx, .csv, .pdf)</div>
-              <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+            <span
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 16,
+                background: '#ffffff',
+                border: '1px solid var(--vet-iris-border)',
+                color: 'var(--vet-iris)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Upload size={22} />
+            </span>
+            <div style={{ maxWidth: 420 }}>
+              <div style={{ fontWeight: 600, fontSize: 16 }}>
+                Nahrajte dodací list (.xlsx, .csv, .pdf)
+              </div>
+              <div style={{ marginTop: 4, fontSize: 'var(--vet-font-size-sm)', color: 'var(--vet-text-muted)' }}>
                 Načteme položky, šarže, expirace i nákupní ceny přímo do skladu a volitelně do Ceníků.
               </div>
             </div>
             <Button
               type="button"
-              variant="secondary"
               disabled={importBusy}
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload size={14} /> Vybrat soubor
+              <Upload size={15} /> Vybrat soubor
             </Button>
           </div>
 

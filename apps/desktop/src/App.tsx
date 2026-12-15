@@ -1,11 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
+  BedDouble,
+  BellRing,
   BookOpen,
+  Building2,
   Calendar,
   FileSpreadsheet,
+  FlaskConical,
+  Globe,
   Home,
   Package,
+  PackageCheck,
   PawPrint,
   Plus,
   Receipt,
@@ -16,6 +23,7 @@ import {
   Stethoscope,
   Tag,
   Users,
+  UsersRound,
 } from 'lucide-react';
 import {
   applyCzechTypography,
@@ -73,6 +81,7 @@ import {
 } from '@vet360/ui';
 import { CatalogWorkspace } from './CatalogWorkspace.js';
 import { ListsWorkspace } from './ListsWorkspace.js';
+import { OptionalModuleWorkspace } from './OptionalModuleWorkspace.js';
 import { ClientCsvImportDrawer } from './ClientCsvImportDrawer.js';
 import { ClientFormDrawer } from './ClientFormDrawer.js';
 import { ClientProfilePage } from './ClientProfilePage.js';
@@ -290,8 +299,32 @@ export const App: React.FC = () => {
     ...(modules.M04
       ? [{ id: 'm04', label: 'Doklady & EET', icon: <Receipt size={19} strokeWidth={1.6} /> }]
       : []),
+    ...(modules.M05
+      ? [{ id: 'm05', label: 'Zásilkový výdej', icon: <PackageCheck size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M06
+      ? [{ id: 'm06', label: 'SMS & připomínky', icon: <BellRing size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M07
+      ? [{ id: 'm07', label: 'Klientský portál', icon: <Globe size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M08
+      ? [{ id: 'm08', label: 'Laboratoře', icon: <FlaskConical size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M09
+      ? [{ id: 'm09', label: 'Registry ČR', icon: <Building2 size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M10
+      ? [{ id: 'm10', label: 'Hospitalizace', icon: <BedDouble size={19} strokeWidth={1.6} /> }]
+      : []),
     ...(modules.M11
       ? [{ id: 'm11', label: 'AI asistent', icon: <Sparkles size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M12
+      ? [{ id: 'm12', label: 'Ekonomika', icon: <BarChart3 size={19} strokeWidth={1.6} /> }]
+      : []),
+    ...(modules.M13
+      ? [{ id: 'm13', label: 'Tým a směny', icon: <UsersRound size={19} strokeWidth={1.6} /> }]
       : []),
     { id: 'catalog', label: 'Ceníky', icon: <Tag size={19} strokeWidth={1.6} /> },
     { id: 'lists', label: 'Seznamy', icon: <BookOpen size={19} strokeWidth={1.6} /> },
@@ -672,6 +705,20 @@ export const App: React.FC = () => {
         />
       )}
       {tab === 'm11' && modules.M11 && <AiAssistantWorkspace api={api} patients={patients} />}
+      {(['m05', 'm06', 'm07', 'm08', 'm09', 'm10', 'm12', 'm13'] as const).map((tid) => {
+        const modKey = tid.toUpperCase() as 'M05' | 'M06' | 'M07' | 'M08' | 'M09' | 'M10' | 'M12' | 'M13';
+        if (tab !== tid || !modules[modKey]) return null;
+        return (
+          <OptionalModuleWorkspace
+            key={tid}
+            moduleId={modKey}
+            clients={clients}
+            patients={patients}
+            catalog={catalog}
+            onNavigate={setTab}
+          />
+        );
+      })}
 
       {tab === 'clients' && (
         selectedClient ? (

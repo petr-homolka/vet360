@@ -2161,9 +2161,9 @@ export const CatalogWorkspace: React.FC<{
       <SlideoutDrawer
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Import cen z Excelu nebo PDF dodacího listu"
-        subtitle="Nahráním souboru .xlsx, .csv, .pdf nebo vložením řádků z dodacího listu"
-        width={760}
+        eyebrow="Ceníky"
+        title="Import cen z Excelu nebo PDF"
+        width={740}
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 10 }}>
             <Button type="button" variant="tertiary" onClick={handleDownloadSampleTemplate}>
@@ -2210,21 +2210,36 @@ export const CatalogWorkspace: React.FC<{
           <div
             style={{
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'space-between',
+              textAlign: 'center',
               gap: 12,
-              flexWrap: 'wrap',
-              padding: 14,
-              borderRadius: 14,
-              border: '1.5px dashed var(--vet-border-strong)',
-              background: '#f8f9fb',
+              padding: '28px 24px',
+              borderRadius: 16,
+              border: '1.5px dashed var(--vet-iris-border)',
+              background: 'var(--vet-iris-tint)',
             }}
           >
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 15 }}>
-                Vybrat soubor (.xlsx, .csv, .tsv, .pdf)
+            <span
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 16,
+                background: '#ffffff',
+                border: '1px solid var(--vet-iris-border)',
+                color: 'var(--vet-iris)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <FileSpreadsheet size={24} />
+            </span>
+            <div style={{ maxWidth: 420 }}>
+              <div style={{ fontWeight: 600, fontSize: 16 }}>
+                Vyberte soubor (.xlsx, .csv, .tsv, .pdf)
               </div>
-              <div style={{ fontSize: 13, color: 'var(--vet-text-muted)' }}>
+              <div style={{ marginTop: 4, fontSize: 'var(--vet-font-size-sm)', color: 'var(--vet-text-muted)' }}>
                 Automaticky spáruje existující léky a uloží historické nákupní ceny s datem.
               </div>
             </div>
@@ -2237,7 +2252,6 @@ export const CatalogWorkspace: React.FC<{
             />
             <Button
               type="button"
-              variant="secondary"
               disabled={importBusy}
               onClick={() => fileInputRef.current?.click()}
             >

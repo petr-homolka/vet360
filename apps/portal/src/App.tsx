@@ -25,6 +25,7 @@ import {
 import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import { clearVet360OfflineCache } from '@vet360/offline-sync';
 import {
+  applyAppearancePreferences,
   AutocompleteInput,
   Badge,
   Button,
@@ -37,6 +38,7 @@ import {
   formatDateCz,
   formatVisitStatus,
   Input,
+  loadAppearancePreferences,
   LoginCard,
   PageHeader,
   PatientQrCard,
@@ -68,6 +70,11 @@ type PortalTab = 'overview' | 'patients' | 'reports' | 'appointments' | 'billing
 
 export const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', 'brevo');
+    applyAppearancePreferences(loadAppearancePreferences());
+  }, []);
   const [user, setUser] = useState<User | null>(null);
   const [practice, setPractice] = useState<Practice | null>(null);
   const [modules, setModules] = useState<PracticeModuleFlags>(DEFAULT_MODULE_FLAGS);

@@ -91,8 +91,8 @@ export const ClientCsvImportDrawer: React.FC<{
   return (
     <SlideoutDrawer
       open={open}
-      title="Import kartotéky z Excelu / CSV"
-      subtitle="Hromadné načtení klientů a zvířat s automatickým spárováním duplicit podle telefonu a e-mailu."
+      eyebrow="Kartotéka"
+      title="Import klientů a pacientů"
       width={680}
       onClose={onClose}
       footer={
@@ -109,7 +109,7 @@ export const ClientCsvImportDrawer: React.FC<{
         </>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <input
           ref={fileRef}
           type="file"
@@ -126,26 +126,57 @@ export const ClientCsvImportDrawer: React.FC<{
           }}
         />
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={14} /> Vybrat CSV / TSV soubor
-          </Button>
-          <Button
-            type="button"
-            variant="tertiary"
-            size="sm"
-            onClick={() => {
-              setCsvText(SAMPLE_CSV);
-              void handlePreview(SAMPLE_CSV);
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            gap: 12,
+            padding: '28px 24px',
+            borderRadius: 16,
+            border: '1.5px dashed var(--vet-iris-border)',
+            background: 'var(--vet-iris-tint)',
+          }}
+        >
+          <span
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 16,
+              background: '#ffffff',
+              border: '1px solid var(--vet-iris-border)',
+              color: 'var(--vet-iris)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
-            <FileSpreadsheet size={14} /> Vložit ukázku CSV
-          </Button>
+            <FileSpreadsheet size={24} />
+          </span>
+          <div style={{ maxWidth: 420 }}>
+            <div style={{ fontWeight: 600, fontSize: 16, color: 'var(--vet-text)' }}>
+              Nahrajte CSV nebo TSV export z původního systému
+            </div>
+            <div style={{ marginTop: 4, fontSize: 'var(--vet-font-size-sm)', color: 'var(--vet-text-muted)' }}>
+              Automaticky spáruje duplicity klientů podle telefonu a e-mailu.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 2 }}>
+            <Button type="button" onClick={() => fileRef.current?.click()}>
+              <Upload size={15} /> Vybrat soubor
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setCsvText(SAMPLE_CSV);
+                void handlePreview(SAMPLE_CSV);
+              }}
+            >
+              <FileSpreadsheet size={15} /> Načíst ukázku CSV
+            </Button>
+          </div>
         </div>
 
         <Field label="Obsah CSV (oddělovač ; nebo , nebo Tab)">

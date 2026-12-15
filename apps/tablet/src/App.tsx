@@ -17,6 +17,7 @@ import { DEFAULT_MODULE_FLAGS } from '@vet360/module-sdk';
 import { clearVet360OfflineCache, OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
 import {
   ApiError,
+  applyAppearancePreferences,
   Badge,
   Button,
   Card,
@@ -25,6 +26,7 @@ import {
   formatExternalIdType,
   formatPluralCz,
   formatVisitStatus,
+  loadAppearancePreferences,
   LoginCard,
   OfflineStatusBar,
   PatientPhotoGallery,
@@ -50,6 +52,11 @@ const CATEGORIES: PatientCategory[] = ['COMPANION', 'EQUINE', 'LIVESTOCK', 'EXOT
 
 export const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', 'brevo');
+    applyAppearancePreferences(loadAppearancePreferences());
+  }, []);
   const [user, setUser] = useState<User | null>(null);
   const [practice, setPractice] = useState<Practice | null>(null);
   const [modules, setModules] = useState<PracticeModuleFlags>(DEFAULT_MODULE_FLAGS);
