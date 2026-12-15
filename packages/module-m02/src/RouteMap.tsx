@@ -16,6 +16,7 @@ export const RouteMap: React.FC<{
   onRemoveWaypoint: (index: number) => void;
   onAddClientStop: (clientId: string) => void;
   onRemoveClientStop: (clientId: string) => void;
+  onAddMapStop?: (pt: { lat: number; lng: number }) => void;
   focusedStop?: { id: string; lat: number; lng: number; nonce: number } | null;
   fullHeight?: boolean;
 }> = ({
@@ -31,6 +32,7 @@ export const RouteMap: React.FC<{
   onRemoveWaypoint,
   onAddClientStop,
   onRemoveClientStop,
+  onAddMapStop,
   focusedStop,
   fullHeight = false,
 }) => {
@@ -68,6 +70,28 @@ export const RouteMap: React.FC<{
     const group = L.layerGroup().addTo(map);
     mapRef.current = map;
     layerRef.current = group;
+
+    // Google Maps style: right-click anywhere on the map to add a stop at that exact spot
+    if (onAddMapStop) {
+      map.on('contextmenu', (e: Leaflet.LeafletMouseEvent) => {
+        const { lat, lng } = e.latlng;
+        const wrap = document.createElement('div');
+        wrap.style.fontFamily = 'Inter, sans-serif';
+        wrap.style.minWidth = '175px';
+        wrap.innerHTML = `<div style="font-size:12px;color:#696969;margin-bottom:6px;">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '+ Přidat zastávku sem';
+        btn.style.cssText =
+          'width:100%;padding:7px 10px;border-radius:8px;border:none;background:#6358de;color:#fff;font-weight:600;font-size:13px;cursor:pointer;';
+        btn.onclick = () => {
+          map.closePopup();
+          onAddMapStop({ lat, lng });
+        };
+        wrap.appendChild(btn);
+        L.popup().setLatLng(e.latlng).setContent(wrap).openOn(map);
+      });
+    }
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && containerRef.current) {

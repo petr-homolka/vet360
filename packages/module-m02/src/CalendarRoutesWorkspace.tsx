@@ -63,6 +63,11 @@ import {
 } from '@vet360/ui';
 import { RouteMap } from './RouteMap.js';
 import { RouteStopTable, type ScheduledRouteStopRow } from './RouteStopTable.js';
+import {
+  buildGoogleMapsMultiStopUrl,
+  reverseGeocodeCzech,
+  searchCzechAddresses,
+} from './routing.js';
 import type {
   BusinessHours,
   OptimizedRouteStop,
@@ -1287,8 +1292,8 @@ export const CalendarRoutesWorkspace: React.FC<{
       setRsError('Vyberte klienta / stáj pro zastávku v trase.');
       return;
     }
-    if (rsKind === 'private' && !rsReason.trim()) {
-      setRsError('Vyplňte název soukromé zastávky.');
+    if (rsKind === 'private' && !rsAddress.trim()) {
+      setRsError('Zadejte adresu nebo místo zastávky.');
       return;
     }
 
@@ -1306,6 +1311,20 @@ export const CalendarRoutesWorkspace: React.FC<{
         .map((pid) => patientMap.get(pid)?.name)
         .filter((x): x is string => Boolean(x));
 
+      let parsedLat = rsLat.trim() ? Number(rsLat) : undefined;
+      let parsedLng = rsLng.trim() ? Number(rsLng) : undefined;
+      let resolvedAddress = rsAddress.trim();
+
+      // Auto-geocode typed address via Nominatim when coordinates weren't picked from dropdown
+      if (rsKind === 'private' && (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) && resolvedAddress) {
+        const hits = await searchCzechAddresses(resolvedAddress);
+        if (hits[0]) {
+          parsedLat = hits[0].lat;
+          parsedLng = hits[0].lng;
+          resolvedAddress = hits[0].shortLabel;
+        }
+      }
+
       const title =
         rsKind === 'client'
           ? rsReason.trim() ||
@@ -1314,10 +1333,9 @@ export const CalendarRoutesWorkspace: React.FC<{
                 ? selectedPatNames.join(', ')
                 : selectedCli?.displayName ?? 'Klient'
             }`
-          : rsReason.trim();
-
-      const parsedLat = rsLat.trim() ? Number(rsLat) : undefined;
-      const parsedLng = rsLng.trim() ? Number(rsLng) : undefined;
+          : rsReason.trim()
+            ? `${resolvedAddress} (${rsReason.trim()})`
+            : resolvedAddress;
 
       await api.post('/api/v1/m02/events', {
         layer: rsKind === 'private' ? 'personal' : 'vet_work',
@@ -1333,7 +1351,7 @@ export const CalendarRoutesWorkspace: React.FC<{
         includeInRoute: true,
         address:
           rsKind === 'private'
-            ? rsAddress.trim() || 'Benešov'
+            ? resolvedAddress || 'Benešov'
             : selectedCli?.fieldAddress?.city || selectedCli?.billingAddress.city || undefined,
         gpsLat:
           rsKind === 'private'
@@ -1385,6 +1403,57 @@ export const CalendarRoutesWorkspace: React.FC<{
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [routeTableDrawerOpen, setRouteTableDrawerOpen] = useState(false);
+  const [quickAddrQuery, setQuickAddrQuery] = useState('');
+  const [addingQuickAddr, setAddingQuickAddr] = useState(false);
+
+  const loadAddressAutocomplete = useCallback(async (q: string) => {
+    const results = await searchCzechAddresses(q);
+    return results.map((r) => ({
+      value: r.shortLabel,
+      label: r.shortLabel,
+      subtitle: r.label !== r.shortLabel ? r.label : undefined,
+      meta: { lat: r.lat, lng: r.lng, fullLabel: r.label },
+    }));
+  }, []);
+
+  const handleQuickAddAddressStop = useCallback(
+    async (addressLabel: string, lat: number, lng: number) => {
+      setAddingQuickAddr(true);
+      try {
+        const ymd = routeDateFilter || todayYmd;
+        await api.post('/api/v1/m02/events', {
+          layer: 'personal',
+          eventKind: 'private',
+          title: addressLabel,
+          startAt: `${ymd}T${departureTime || '08:00'}:00`,
+          endAt: `${ymd}T${departureTime || '08:00'}:00`,
+          allDay: false,
+          priority: 'normal',
+          isPrivate: true,
+          includeInRoute: true,
+          address: addressLabel,
+          gpsLat: lat,
+          gpsLng: lng,
+        });
+        setRouteIncludePrivate(true);
+        setQuickAddrQuery('');
+        await onRefreshCore();
+        void computeRoute();
+      } finally {
+        setAddingQuickAddr(false);
+      }
+    },
+    [api, computeRoute, departureTime, onRefreshCore, routeDateFilter, todayYmd]
+  );
+
+  const handleAddMapPointStop = useCallback(
+    async (pt: { lat: number; lng: number }) => {
+      const label = await reverseGeocodeCzech(pt.lat, pt.lng);
+      await handleQuickAddAddressStop(label, pt.lat, pt.lng);
+    },
+    [handleQuickAddAddressStop]
+  );
+
   const isFullBleed = mode === 'calendar' || mode === 'routes';
 
   return (
@@ -2187,9 +2256,32 @@ export const CalendarRoutesWorkspace: React.FC<{
           >
             {sidebarOpen && (
               <aside className="vet-route-sidebar" aria-label="Nastavení trasy výjezdů">
-                <Button onClick={openRouteStopDrawer} style={{ width: '100%' }}>
-                  <Plus size={16} /> Naplánovat zastávku
-                </Button>
+                {/* Google Maps style instant address search */}
+                <div className="vet-route-sidebar-section" style={{ gap: 8 }}>
+                  <div className="vet-route-sidebar-label">Přidat zastávku podle adresy</div>
+                  <AutocompleteInput
+                    value={quickAddrQuery}
+                    onChange={setQuickAddrQuery}
+                    loadOptions={loadAddressAutocomplete}
+                    placeholder={
+                      addingQuickAddr ? 'Přidávám do trasy…' : 'Zadejte adresu nebo město…'
+                    }
+                    onSelect={(opt) => {
+                      const meta = opt.meta as { lat?: number; lng?: number } | undefined;
+                      if (meta?.lat != null && meta?.lng != null) {
+                        void handleQuickAddAddressStop(opt.label, meta.lat, meta.lng);
+                      }
+                    }}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={openRouteStopDrawer}
+                    style={{ width: '100%' }}
+                  >
+                    <Plus size={15} /> Naplánovat výjezd / zastávku
+                  </Button>
+                </div>
 
                 <div className="vet-route-sidebar-section">
                   <div className="vet-route-sidebar-label">Parametry trasy</div>
@@ -2453,10 +2545,11 @@ export const CalendarRoutesWorkspace: React.FC<{
                       {routeSchedule.rows.map((row) => {
                         const isFocused = focusedStopState?.stop.id === row.stop.id;
                         return (
-                          <button
+                          <div
                             key={row.stop.id}
-                            type="button"
                             className={`vet-route-stop-card ${isFocused ? 'vet-route-stop-card-active' : ''}`}
+                            role="button"
+                            tabIndex={0}
                             onClick={() => {
                               setCopiedField(null);
                               setFocusedStopState({
@@ -2465,6 +2558,18 @@ export const CalendarRoutesWorkspace: React.FC<{
                                 lng: row.stop.lng,
                                 nonce: Date.now(),
                               });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setCopiedField(null);
+                                setFocusedStopState({
+                                  stop: row.stop,
+                                  lat: row.stop.lat,
+                                  lng: row.stop.lng,
+                                  nonce: Date.now(),
+                                });
+                              }
                             }}
                           >
                             <span
@@ -2506,9 +2611,63 @@ export const CalendarRoutesWorkspace: React.FC<{
                                 {row.stop.travelMinutesFromPrev} min)
                               </div>
                             </div>
-                          </button>
+                            <button
+                              type="button"
+                              aria-label={`Odebrat zastávku ${row.stop.label}`}
+                              title="Odebrat z trasy"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                if (row.stop.clientId) {
+                                  const cid = row.stop.clientId;
+                                  setExtraClientIds((prev) => prev.filter((id) => id !== cid));
+                                  setExcludedClientIds((prev) =>
+                                    prev.includes(cid) ? prev : [...prev, cid]
+                                  );
+                                  setCustomStopOrder((prev) =>
+                                    prev ? prev.filter((id) => id !== cid) : null
+                                  );
+                                } else {
+                                  const evId = row.stop.id.replace(/^ev_/, '');
+                                  try {
+                                    await api.delete(`/api/v1/m02/events/${evId}`);
+                                    await onRefreshCore();
+                                  } catch {
+                                    // ignore
+                                  }
+                                }
+                              }}
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 6,
+                                border: 'none',
+                                background: 'transparent',
+                                color: 'var(--vet-text-muted)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
                         );
                       })}
+                      <a
+                        href={buildGoogleMapsMultiStopUrl(
+                          { lat: 49.7815, lng: 14.6869 },
+                          routeSchedule.rows.map((r) => ({ lat: r.stop.lat, lng: r.stop.lng })),
+                          true
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="vet-btn vet-btn-primary vet-btn-sm"
+                        style={{ width: '100%', textDecoration: 'none', marginTop: 4 }}
+                      >
+                        <Navigation size={14} /> Navigovat trasu v Google Maps
+                      </a>
                     </div>
                   )}
                 </div>
@@ -2535,6 +2694,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                 clients={clients}
                 patients={patients}
                 waypoints={waypoints}
+                onAddMapStop={(pt) => void handleAddMapPointStop(pt)}
                 focusedStop={
                   focusedStopState
                     ? {
@@ -4315,7 +4475,7 @@ export const CalendarRoutesWorkspace: React.FC<{
             {(
               [
                 ['client', 'Výjezd ke klientovi'],
-                ['private', 'Soukromá zastávka'],
+                ['private', 'Zastávka'],
               ] as const
             ).map(([k, label]) => {
               const active = rsKind === k;
@@ -4447,38 +4607,34 @@ export const CalendarRoutesWorkspace: React.FC<{
             </>
           ) : (
             <>
-              <Field label="Název zastávky" required>
+              <Field label="Adresa nebo místo" required>
+                <AutocompleteInput
+                  value={rsAddress}
+                  onChange={(val) => {
+                    setRsAddress(val);
+                    setRsLat('');
+                    setRsLng('');
+                  }}
+                  loadOptions={loadAddressAutocomplete}
+                  placeholder="Začněte psát ulici, obec nebo PSČ (např. Vlašim)…"
+                  onSelect={(opt) => {
+                    setRsAddress(opt.label);
+                    const meta = opt.meta as { lat?: number; lng?: number } | undefined;
+                    if (meta?.lat != null && meta?.lng != null) {
+                      setRsLat(String(meta.lat));
+                      setRsLng(String(meta.lng));
+                    }
+                  }}
+                />
+              </Field>
+
+              <Field label="Poznámka (volitelné)">
                 <Input
                   value={rsReason}
                   onChange={(e) => setRsReason(e.target.value)}
-                  placeholder="Např. Vyzvednutí balíku, servis vozu…"
+                  placeholder="Např. vyzvednutí vakcín, servis…"
                 />
               </Field>
-
-              <Field label="Adresa / Město" required>
-                <Input
-                  value={rsAddress}
-                  onChange={(e) => setRsAddress(e.target.value)}
-                  placeholder="Např. Benešov – Táborská"
-                />
-              </Field>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <Field label="GPS šířka (volitelné)">
-                  <Input
-                    value={rsLat}
-                    onChange={(e) => setRsLat(e.target.value)}
-                    placeholder="49.7815"
-                  />
-                </Field>
-                <Field label="GPS délka (volitelné)">
-                  <Input
-                    value={rsLng}
-                    onChange={(e) => setRsLng(e.target.value)}
-                    placeholder="14.6869"
-                  />
-                </Field>
-              </div>
             </>
           )}
 

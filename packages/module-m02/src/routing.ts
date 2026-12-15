@@ -390,3 +390,94 @@ export function parseIcsCalendar(icsText: string): ParsedIcsEvent[] {
   }
   return events;
 }
+
+export interface GeocodedAddress {
+  label: string;
+  shortLabel: string;
+  lat: number;
+  lng: number;
+}
+
+function formatCzechAddress(item: {
+  display_name?: string;
+  address?: Record<string, string>;
+}): { label: string; shortLabel: string } {
+  const a = item.address ?? {};
+  const road = a.road || a.pedestrian || a.footway || a.suburb || a.hamlet || '';
+  const house = a.house_number ? ` ${a.house_number}` : '';
+  const city = a.city || a.town || a.village || a.municipality || '';
+  const postcode = a.postcode || '';
+  const streetPart = `${road}${house}`.trim();
+  const cityPart = [postcode, city].filter(Boolean).join(' ').trim();
+  const shortLabel =
+    [streetPart, city].filter(Boolean).join(', ') ||
+    (item.display_name ?? '').split(',').slice(0, 2).join(',').trim();
+  const label =
+    [streetPart, cityPart].filter(Boolean).join(', ') ||
+    (item.display_name ?? shortLabel);
+  return { label, shortLabel: shortLabel || label };
+}
+
+/** Live Czech/Slovak address autocomplete via OpenStreetMap Nominatim */
+export async function searchCzechAddresses(query: string): Promise<GeocodedAddress[]> {
+  const q = query.trim();
+  if (q.length < 2 || typeof fetch === 'undefined') return [];
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=cz,sk&limit=7&accept-language=cs&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return [];
+    const data = (await res.json()) as Array<{
+      lat: string;
+      lon: string;
+      display_name?: string;
+      address?: Record<string, string>;
+    }>;
+    return (data ?? [])
+      .map((item) => {
+        const lat = Number(item.lat);
+        const lng = Number(item.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const { label, shortLabel } = formatCzechAddress(item);
+        return { label, shortLabel, lat, lng };
+      })
+      .filter((x): x is GeocodedAddress => x !== null);
+  } catch {
+    return [];
+  }
+}
+
+/** Reverse geocode coordinates into a Czech street/city label */
+export async function reverseGeocodeCzech(lat: number, lng: number): Promise<string> {
+  if (typeof fetch === 'undefined') return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&accept-language=cs&lat=${lat}&lon=${lng}`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    const item = (await res.json()) as {
+      display_name?: string;
+      address?: Record<string, string>;
+    };
+    return formatCzechAddress(item).shortLabel || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  } catch {
+    return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  }
+}
+
+/** Build a Google Maps multi-stop turn-by-turn navigation URL */
+export function buildGoogleMapsMultiStopUrl(
+  origin: { lat: number; lng: number },
+  stops: Array<{ lat: number; lng: number }>,
+  returnToOrigin = true
+): string {
+  if (stops.length === 0) {
+    return `https://www.google.com/maps/search/?api=1&query=${origin.lat},${origin.lng}`;
+  }
+  const originStr = `${origin.lat},${origin.lng}`;
+  const destination = returnToOrigin ? originStr : `${stops[stops.length - 1].lat},${stops[stops.length - 1].lng}`;
+  const midStops = returnToOrigin ? stops : stops.slice(0, -1);
+  const waypointsParam =
+    midStops.length > 0
+      ? `&waypoints=${encodeURIComponent(midStops.map((s) => `${s.lat},${s.lng}`).join('|'))}`
+      : '';
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originStr)}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
+}
