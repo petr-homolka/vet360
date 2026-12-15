@@ -14,8 +14,8 @@ export const VetivoLogoMark: React.FC<{ size?: number }> = ({ size = 34 }) => (
   >
     <defs>
       <linearGradient id="vetivo-mark-bg" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#776cf2" />
-        <stop offset="100%" stopColor="#4f43cc" />
+        <stop offset="0%" style={{ stopColor: 'var(--vet-iris-grad-top, #776cf2)' }} />
+        <stop offset="100%" style={{ stopColor: 'var(--vet-iris-hover, #4f43cc)' }} />
       </linearGradient>
     </defs>
     <rect width="40" height="40" rx="11" fill="url(#vetivo-mark-bg)" />
@@ -26,7 +26,7 @@ export const VetivoLogoMark: React.FC<{ size?: number }> = ({ size = 34 }) => (
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <circle cx="20" cy="12.5" r="2.7" fill="#E4E1FA" />
+    <circle cx="20" cy="12.5" r="2.7" style={{ fill: 'var(--vet-iris-soft, #E4E1FA)' }} />
   </svg>
 );
 import type { Patient } from '@vet360/shared-domain';

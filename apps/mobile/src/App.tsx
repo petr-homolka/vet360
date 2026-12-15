@@ -35,10 +35,12 @@ import {
 } from '@vet360/offline-sync';
 import {
   ApiError,
+  applyAppearancePreferences,
   Badge,
   Button,
   createApiClient,
   DictationProvider,
+  loadAppearancePreferences,
   LoginCard,
   MobileShell,
   SlideoutDrawer,
@@ -77,6 +79,10 @@ const CACHE_KEY = 'vet360:mobile:cache';
 
 export const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+
+  useEffect(() => {
+    applyAppearancePreferences(loadAppearancePreferences());
+  }, []);
   const [user, setUser] = useState<User | null>(null);
   const [practice, setPractice] = useState<Practice | null>(null);
   const [modules, setModules] = useState<PracticeModuleFlags>(DEFAULT_MODULE_FLAGS);

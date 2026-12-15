@@ -23,18 +23,26 @@ import {
   type User,
 } from '@vet360/shared-domain';
 import {
+  ACCENT_PRESETS,
   Badge,
   Button,
   Card,
+  computeContrastRatio,
   createApiClient,
   DataTable,
+  DEFAULT_APPEARANCE,
   Field,
   Input,
+  loadAppearancePreferences,
+  saveAppearancePreferences,
   Select,
   SlideoutDrawer,
   Switch,
   Textarea,
   UnderlineTabs,
+  type UiAppearancePreferences,
+  type UiContrast,
+  type UiDensity,
 } from '@vet360/ui';
 
 function formatDateTimeCz(iso: string): string {
@@ -151,7 +159,18 @@ export const SettingsPage: React.FC<{
 }) => {
   const [section, setSection] = useState<SettingsSection>('profile');
   const [profileTab, setProfileTab] = useState<'info' | 'password' | 'legal'>('info');
-  const [prefTab, setPrefTab] = useState<'locale' | 'notifications'>('locale');
+  const [prefTab, setPrefTab] = useState<'appearance' | 'locale' | 'notifications'>('appearance');
+  const [appearance, setAppearance] = useState<UiAppearancePreferences>(() =>
+    loadAppearancePreferences()
+  );
+
+  const updateAppearance = (patch: Partial<UiAppearancePreferences>) => {
+    setAppearance((prev) => {
+      const next = { ...prev, ...patch };
+      saveAppearancePreferences(next);
+      return next;
+    });
+  };
   const [billingTab, setBillingTab] = useState<'bank' | 'vat'>('bank');
   const [workflowTab, setWorkflowTab] = useState<'stages' | 'fields' | 'consents'>('stages');
   const [smtpTab, setSmtpTab] = useState<'smtp' | 'keys' | 'uskvbl'>('smtp');
@@ -742,7 +761,7 @@ export const SettingsPage: React.FC<{
       group: 'Můj účet',
       items: [
         { id: 'profile', label: 'Můj profil' },
-        { id: 'preferences', label: 'Předvolby a notifikace' },
+        { id: 'preferences', label: 'Vzhled a předvolby' },
       ],
     },
     {
@@ -1122,26 +1141,368 @@ export const SettingsPage: React.FC<{
               </div>
             )}
 
-            {/* 2. PŘEDVOLBY A NOTIFIKACE */}
+            {/* 2. VZHLED, PŘEDVOLBY A NOTIFIKACE */}
             {section === 'preferences' && (
               <div>
                 <div className="vet-brevo-page-header" style={{ marginBottom: 16 }}>
                   <div>
-                    <h1 className="vet-brevo-page-h1">Předvolby a notifikace</h1>
+                    <h1 className="vet-brevo-page-h1">Vzhled a předvolby</h1>
                     <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
-                      Jazyk rozhraní, formát data a času a přehled upozornění v systému.
+                      Přizpůsobení barev, velikosti písma, vzdušnosti, kontrastu, jazyka a notifikací.
                     </p>
                   </div>
                 </div>
 
                 <UnderlineTabs
                   activeId={prefTab}
-                  onChange={(id) => setPrefTab(id as 'locale' | 'notifications')}
+                  onChange={(id) => setPrefTab(id as 'appearance' | 'locale' | 'notifications')}
                   tabs={[
+                    { id: 'appearance', label: 'Vzhled a přístupnost' },
                     { id: 'locale', label: 'Jazyk a formáty' },
                     { id: 'notifications', label: 'Notifikace a upozornění' },
                   ]}
                 />
+
+                {prefTab === 'appearance' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 24, marginTop: 24, maxWidth: 760 }}>
+                    {/* 1. Základní barva */}
+                    <Card
+                      title="Základní barva rozhraní"
+                      subtitle="Ovlivňuje tlačítka, aktivní položky menu, záložky, přepínače i zvýraznění fokusů."
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                          {ACCENT_PRESETS.map((preset) => {
+                            const active =
+                              appearance.accentHex.toLowerCase() === preset.hex.toLowerCase();
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => updateAppearance({ accentHex: preset.hex })}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  padding: '7px 13px',
+                                  borderRadius: 12,
+                                  border: active
+                                    ? `2px solid ${preset.hex}`
+                                    : '1px solid var(--vet-border)',
+                                  background: active ? 'var(--vet-iris-soft)' : 'var(--vet-surface)',
+                                  color: 'var(--vet-text)',
+                                  fontFamily: 'inherit',
+                                  fontSize: 'var(--vet-font-size-sm)',
+                                  fontWeight: active ? 600 : 500,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    width: 16,
+                                    height: 16,
+                                    borderRadius: 999,
+                                    background: preset.hex,
+                                    border: '1px solid rgba(0,0,0,0.12)',
+                                    flexShrink: 0,
+                                  }}
+                                />
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+
+                          <label
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              padding: '6px 12px',
+                              borderRadius: 12,
+                              border: '1px solid var(--vet-border)',
+                              background: 'var(--vet-surface)',
+                              fontSize: 'var(--vet-font-size-sm)',
+                              fontWeight: 500,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <input
+                              type="color"
+                              value={appearance.accentHex}
+                              onChange={(e) => updateAppearance({ accentHex: e.target.value })}
+                              style={{
+                                width: 22,
+                                height: 22,
+                                border: 'none',
+                                padding: 0,
+                                background: 'transparent',
+                                cursor: 'pointer',
+                              }}
+                            />
+                            <span>Vlastní ({appearance.accentHex.toUpperCase()})</span>
+                          </label>
+                        </div>
+
+                        {(() => {
+                          const ratioWhite = computeContrastRatio(appearance.accentHex, '#ffffff');
+                          const ratioDark = computeContrastRatio(appearance.accentHex, '#11111a');
+                          const best = Math.max(ratioWhite, ratioDark);
+                          return (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                              <Badge tone={best >= 4.5 ? 'success' : 'warning'}>
+                                Kontrast textu na tlačítkách: {best}:1 ({best >= 7 ? 'WCAG AAA' : best >= 4.5 ? 'WCAG AA' : 'nižší kontrast'})
+                              </Badge>
+                              <span style={{ fontSize: 'var(--vet-font-size-sm)', color: 'var(--vet-text-muted)' }}>
+                                Barva textu na tlačítkách se automaticky přizpůsobí podle jasu zvolené barvy.
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </Card>
+
+                    {/* 2. Velikost písma */}
+                    <Card
+                      title="Velikost písma"
+                      subtitle="Jednotně škáluje text ve všech formulářích, tabulkách, panelech i tlačítkách (85 % – 115 %)."
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={appearance.fontScalePct <= 85}
+                            onClick={() =>
+                              updateAppearance({
+                                fontScalePct: Math.max(85, appearance.fontScalePct - 5),
+                              })
+                            }
+                          >
+                            A− (−5 %)
+                          </Button>
+                          <div
+                            className="tabular-nums"
+                            style={{
+                              minWidth: 72,
+                              textAlign: 'center',
+                              fontWeight: 700,
+                              fontSize: 18,
+                              color: 'var(--vet-iris)',
+                            }}
+                          >
+                            {appearance.fontScalePct} %
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={appearance.fontScalePct >= 115}
+                            onClick={() =>
+                              updateAppearance({
+                                fontScalePct: Math.min(115, appearance.fontScalePct + 5),
+                              })
+                            }
+                          >
+                            A+ (+5 %)
+                          </Button>
+
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 8 }}>
+                            {[85, 90, 95, 100, 105, 110, 115].map((pct) => {
+                              const active = appearance.fontScalePct === pct;
+                              return (
+                                <button
+                                  key={pct}
+                                  type="button"
+                                  onClick={() => updateAppearance({ fontScalePct: pct })}
+                                  style={{
+                                    padding: '5px 10px',
+                                    borderRadius: 8,
+                                    border: active
+                                      ? '1.5px solid var(--vet-iris)'
+                                      : '1px solid var(--vet-border)',
+                                    background: active ? 'var(--vet-iris-soft)' : 'var(--vet-surface)',
+                                    color: active ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
+                                    fontFamily: 'inherit',
+                                    fontSize: 13,
+                                    fontWeight: active ? 600 : 500,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {pct} %
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </Card>
+
+                    {/* 3. Vzdušnost (Hustota) */}
+                    <Card
+                      title="Vzdušnost rozhraní (hustota)"
+                      subtitle="Určuje výšku řádků tabulek, polí formulářů a rozestupy karet."
+                    >
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+                        {(
+                          [
+                            {
+                              id: 'compact',
+                              title: 'Kompaktní',
+                              desc: 'Více řádků na obrazovce, úsporné okraje (42 px).',
+                            },
+                            {
+                              id: 'balanced',
+                              title: 'Vyvážená',
+                              desc: 'Zlatý střed pro každodenní práci (48 px).',
+                            },
+                            {
+                              id: 'airy',
+                              title: 'Vzdušná',
+                              desc: 'Velkorysé rozestupy a snadné klikání (56 px).',
+                            },
+                          ] as Array<{ id: UiDensity; title: string; desc: string }>
+                        ).map((opt) => {
+                          const active = appearance.density === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => updateAppearance({ density: opt.id })}
+                              style={{
+                                padding: 14,
+                                borderRadius: 12,
+                                border: active
+                                  ? '2px solid var(--vet-iris)'
+                                  : '1px solid var(--vet-border)',
+                                background: active ? 'var(--vet-iris-soft)' : 'var(--vet-surface)',
+                                textAlign: 'left',
+                                fontFamily: 'inherit',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  fontWeight: 600,
+                                  color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
+                                }}
+                              >
+                                {opt.title}
+                              </div>
+                              <div
+                                style={{
+                                  marginTop: 4,
+                                  fontSize: 'var(--vet-font-size-sm)',
+                                  color: 'var(--vet-text-muted)',
+                                }}
+                              >
+                                {opt.desc}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </Card>
+
+                    {/* 4. Kontrast (WCAG 2.2) */}
+                    <Card
+                      title="Kontrast a čitelnost (WCAG 2.2)"
+                      subtitle="Zvyšuje výraznost ohraničení, tmavost písma a fokusových rámečků – vhodné i na přímé slunce v terénu."
+                    >
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+                        {(
+                          [
+                            {
+                              id: 'normal',
+                              title: 'Standardní kontrast',
+                              desc: 'Jemné okraje a klidný moderní vzhled do interiéru.',
+                            },
+                            {
+                              id: 'high',
+                              title: 'Vysoký kontrast',
+                              desc: 'Silnější rámečky polí, tmavší text a výrazné zaostření prvků.',
+                            },
+                          ] as Array<{ id: UiContrast; title: string; desc: string }>
+                        ).map((opt) => {
+                          const active = appearance.contrast === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => updateAppearance({ contrast: opt.id })}
+                              style={{
+                                padding: 14,
+                                borderRadius: 12,
+                                border: active
+                                  ? '2px solid var(--vet-iris)'
+                                  : '1px solid var(--vet-border)',
+                                background: active ? 'var(--vet-iris-soft)' : 'var(--vet-surface)',
+                                textAlign: 'left',
+                                fontFamily: 'inherit',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  fontWeight: 600,
+                                  color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
+                                }}
+                              >
+                                {opt.title}
+                              </div>
+                              <div
+                                style={{
+                                  marginTop: 4,
+                                  fontSize: 'var(--vet-font-size-sm)',
+                                  color: 'var(--vet-text-muted)',
+                                }}
+                              >
+                                {opt.desc}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </Card>
+
+                    {/* 5. Živý náhled + Reset */}
+                    <Card
+                      title="Živý náhled formuláře"
+                      subtitle="Změny se ukládají automaticky a projevují se okamžitě v celé aplikaci."
+                      actions={
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            saveAppearancePreferences({ ...DEFAULT_APPEARANCE });
+                            setAppearance({ ...DEFAULT_APPEARANCE });
+                            showSuccess('Výchozí vzhled Vetivo byl obnoven.');
+                          }}
+                        >
+                          Obnovit výchozí vzhled
+                        </Button>
+                      }
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div className="vet-form-row">
+                          <Field label="Ukázkové textové pole">
+                            <Input value="Rex – vyšetření ucha" readOnly />
+                          </Field>
+                          <Field label="Stav záznamu">
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', height: 'var(--vet-control-height)' }}>
+                              <Badge tone="info">Aktivní</Badge>
+                              <Badge tone="success">Vyřízeno</Badge>
+                            </div>
+                          </Field>
+                        </div>
+                        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <Button size="sm">Primární akce</Button>
+                          <Button size="sm" variant="secondary">Sekundární tlačítko</Button>
+                          <Button size="sm" variant="tertiary">Zrušit</Button>
+                          <Switch checked onChange={() => {}} label="Aktivní přepínač" />
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                )}
 
                 {prefTab === 'locale' && (
                   <div className="vet-brevo-narrow-stack" style={{ marginTop: 24 }}>

@@ -6,9 +6,11 @@
   --vet-font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --vet-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --vet-font-size-base: 16px;
-  --vet-row-height: 56px;
-  --vet-control-height: 40px;
+  --vet-font-size-base: 14.75px;
+  --vet-font-size-sm: 13px;
+  --vet-font-size-xs: 12px;
+  --vet-row-height: 48px;
+  --vet-control-height: 38px;
   --vet-radius-sm: 8px;
   --vet-radius-md: 10px;
   --vet-radius-lg: 12px;
@@ -49,6 +51,10 @@
   --vet-iris-soft: #efeefc;
   --vet-iris-tint: #f7f6fe;
   --vet-iris-border: #d8d4fb;
+  --vet-iris-grad-top: #6e63e8;
+  --vet-iris-rgb: 99, 88, 222;
+  --vet-btn-sec-hover-bg: #e6e3fb;
+  --vet-btn-sec-hover-border: #c8c1f6;
 
   /* Cream Tip/Banner & Semantic Palette */
   --vet-cream: #fffdf6;
@@ -110,6 +116,10 @@
   --vet-iris-soft: #efeefc;
   --vet-iris-tint: #f7f6fe;
   --vet-iris-border: #d8d4fb;
+  --vet-iris-grad-top: #6e63e8;
+  --vet-iris-rgb: 99, 88, 222;
+  --vet-btn-sec-hover-bg: #e6e3fb;
+  --vet-btn-sec-hover-border: #c8c1f6;
 }
 
 * {
@@ -194,17 +204,17 @@ h3,
 }
 
 .vet-btn-primary {
-  background: linear-gradient(180deg, #6e63e8 0%, #584cd6 100%);
+  background: linear-gradient(180deg, var(--vet-iris-grad-top, #6e63e8) 0%, var(--vet-iris, #584cd6) 100%);
   color: var(--vet-accent-text);
-  box-shadow: 0 2px 6px rgba(99, 88, 222, 0.24);
+  box-shadow: 0 2px 6px rgba(var(--vet-iris-rgb, 99, 88, 222), 0.24);
 }
 .vet-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #6054de 0%, #4c40c9 100%);
-  box-shadow: 0 4px 10px rgba(99, 88, 222, 0.3);
+  background: linear-gradient(180deg, var(--vet-iris, #6054de) 0%, var(--vet-iris-hover, #4c40c9) 100%);
+  box-shadow: 0 4px 10px rgba(var(--vet-iris-rgb, 99, 88, 222), 0.3);
 }
 .vet-btn-primary:active:not(:disabled) {
   background: var(--vet-accent-active);
-  box-shadow: 0 1px 3px rgba(99, 88, 222, 0.22);
+  box-shadow: 0 1px 3px rgba(var(--vet-iris-rgb, 99, 88, 222), 0.22);
 }
 
 .vet-btn-secondary {
@@ -214,15 +224,15 @@ h3,
   box-shadow: 0 1px 2px rgba(48, 41, 118, 0.06);
 }
 .vet-btn-secondary:hover:not(:disabled) {
-  background: #e6e3fb;
-  border-color: #c8c1f6;
-  color: #4b3fc9;
-  box-shadow: 0 2px 6px rgba(99, 88, 222, 0.12);
+  background: var(--vet-btn-sec-hover-bg, #e6e3fb);
+  border-color: var(--vet-btn-sec-hover-border, #c8c1f6);
+  color: var(--vet-iris-hover, #4b3fc9);
+  box-shadow: 0 2px 6px rgba(var(--vet-iris-rgb, 99, 88, 222), 0.12);
 }
 .vet-btn-secondary:active:not(:disabled) {
-  background: #dad5f9;
-  border-color: #b7aef2;
-  color: #3f34b5;
+  background: var(--vet-sidebar-active, #dad5f9);
+  border-color: var(--vet-iris, #6358de);
+  color: var(--vet-iris-hover, #3f34b5);
   box-shadow: none;
 }
 
@@ -816,14 +826,14 @@ h3,
 }
 
 .vet-autocomplete-title {
-  font-size: 14px;
+  font-size: var(--vet-font-size-base);
   font-weight: 500;
   color: var(--vet-text);
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .vet-autocomplete-sub {
-  font-size: 12.5px;
+  font-size: var(--vet-font-size-sm);
   color: var(--vet-text-muted);
   margin-top: 2px;
   line-height: 1.3;
@@ -909,7 +919,7 @@ h3,
   gap: 10px;
   cursor: pointer;
   user-select: none;
-  font-size: 14px;
+  font-size: var(--vet-font-size-base);
   color: var(--vet-text);
   background: transparent;
   border: none;
@@ -1177,18 +1187,18 @@ input[type='checkbox']:focus-visible {
 .vet-table tbody tr:hover td,
 .vet-table tbody tr:hover td.vet-table-sticky-0,
 .vet-table tbody tr:hover td.vet-table-sticky-1 {
-  background: #efeefc;
+  background: var(--vet-iris-soft);
 }
 
 [data-theme='stripe'] .vet-table tbody tr:hover td,
 [data-theme='stripe'] .vet-table tbody tr:hover td.vet-table-sticky-0,
 [data-theme='stripe'] .vet-table tbody tr:hover td.vet-table-sticky-1 {
-  background: #eceafe;
+  background: var(--vet-iris-soft);
 }
 
 .vet-table tbody tr.vet-row-selected td,
 .vet-table tbody tr.vet-row-selected:hover td {
-  background: #e2dffb;
+  background: var(--vet-sidebar-active);
 }
 
 .vet-route-stop-row {
@@ -1482,9 +1492,9 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-tab-btn-active {
-  color: #6358de;
+  color: var(--vet-iris);
   font-weight: 600;
-  border-bottom-color: #6358de;
+  border-bottom-color: var(--vet-iris);
 }
 
 .vet-tab-add-btn {
@@ -1626,8 +1636,8 @@ textarea::placeholder {
 
 .vet-rt-editor {
   padding: 12px 14px;
-  font-size: 14.5px;
-  line-height: 1.6;
+  font-size: var(--vet-font-size-base);
+  line-height: 1.55;
   color: var(--vet-text);
   outline: none;
   overflow-wrap: anywhere;
@@ -1925,7 +1935,7 @@ textarea::placeholder {
 .vet-drawer-header {
   height: 68px;
   min-height: 68px;
-  background: linear-gradient(90deg, #f4f2fe 0%, #eeecfc 100%);
+  background: linear-gradient(90deg, var(--vet-iris-tint) 0%, var(--vet-iris-soft) 100%);
   border-bottom: 1px solid var(--vet-iris-border);
   padding: 0 24px;
   display: flex;
@@ -5196,4 +5206,62 @@ textarea::placeholder {
   align-items: center;
   text-align: center;
   gap: 12px;
+}
+
+/* ---------------- User Appearance Density & WCAG 2.2 High Contrast ---------------- */
+[data-density='compact'] .vet-table th {
+  height: 46px;
+  padding: 0 16px;
+}
+[data-density='compact'] .vet-table td {
+  padding: 8px 16px;
+}
+[data-density='compact'] .vet-drawer-body {
+  padding: 16px 20px;
+  gap: 14px;
+}
+[data-density='compact'] .vet-stat-card {
+  padding: 14px 18px;
+}
+
+[data-density='balanced'] .vet-table th {
+  height: 54px;
+  padding: 0 20px;
+}
+[data-density='balanced'] .vet-table td {
+  padding: 12px 20px;
+}
+
+[data-contrast='high'] {
+  --vet-text: #0a0a14;
+  --vet-text-muted: #2d2c42;
+  --vet-text-subtle: #3d3c54;
+  --vet-border: #767494;
+  --vet-border-subtle: #a3a1bd;
+  --vet-border-strong: #4c4a66;
+}
+
+[data-contrast='high'] .vet-input,
+[data-contrast='high'] .vet-textarea,
+[data-contrast='high'] .vet-select-trigger,
+[data-contrast='high'] .vet-card,
+[data-contrast='high'] .vet-stat-card,
+[data-contrast='high'] .vet-btn-secondary {
+  border-width: 1.5px;
+  border-color: var(--vet-border);
+}
+
+[data-contrast='high'] .vet-input:focus,
+[data-contrast='high'] .vet-textarea:focus,
+[data-contrast='high'] .vet-select-trigger:focus,
+[data-contrast='high'] button:focus-visible {
+  outline: 3px solid var(--vet-iris);
+  outline-offset: 2px;
+}
+
+[data-contrast='high'] .vet-input::placeholder,
+[data-contrast='high'] .vet-textarea::placeholder,
+[data-contrast='high'] input::placeholder,
+[data-contrast='high'] textarea::placeholder {
+  color: #5b5973;
 }

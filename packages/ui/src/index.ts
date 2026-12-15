@@ -10,4 +10,5 @@ export * from './ProfileBlockBoard.js';
 export * from './SpeciesIcon.js';
 export * from './photoUtils.js';
 export * from './PatientPhotoGallery.js';
+export * from './appearance.js';
 export type { VetTheme } from './data-display.js';

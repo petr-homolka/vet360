@@ -43,6 +43,7 @@ import { BillingWorkspace } from '@vet360/module-m04';
 import { AiAssistantWorkspace } from '@vet360/module-m11';
 import { clearVet360OfflineCache, OutboxQueue, useOnlineStatus } from '@vet360/offline-sync';
 import {
+  applyAppearancePreferences,
   AutocompleteInput,
   Badge,
   Button,
@@ -56,6 +57,7 @@ import {
   formatPluralCz,
   formatPriority,
   Input,
+  loadAppearancePreferences,
   LoginCard,
   PageHeader,
   Select,
@@ -148,6 +150,10 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    applyAppearancePreferences(loadAppearancePreferences());
+  }, []);
 
   const loadData = useCallback(async () => {
     if (!token) return;
