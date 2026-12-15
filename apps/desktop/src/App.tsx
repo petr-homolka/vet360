@@ -86,7 +86,7 @@ const MODULE_DESCRIPTIONS: Record<ModuleId, { name: string; desc: string }> = {
   M07: { name: 'Klientský portál pro majitele', desc: 'Samostatný web pro majitele pacientů' },
   M08: { name: 'Laboratorní integrace', desc: 'Žádanky a výsledky z laboratoří' },
   M09: { name: 'Registry ČR (CEP, ÚEHz, CITES)', desc: 'Konektory a exporty pro státní registry' },
-  M10: { name: 'Hospitalizace (budoucí ordinace)', desc: 'Boxy/klece a hodinový medikační plán' },
+  M10: { name: 'Hospitalizace', desc: 'Boxy/klece a hodinový medikační plán' },
   M11: {
     name: 'AI asistent a hlasové diktování',
     desc: 'Volitelný rozšiřující modul: hlasový zápis návštěvy, GPS kontext pacienta, kalendář a klinické souhrny.',
