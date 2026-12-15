@@ -33,6 +33,7 @@ import {
   Select,
   SlideoutDrawer,
   Switch,
+  Textarea,
   UnderlineTabs,
 } from '@vet360/ui';
 
@@ -226,7 +227,65 @@ export const SettingsPage: React.FC<{
   const [newAttrType, setNewAttrType] = useState<'text' | 'number' | 'date' | 'boolean'>('text');
 
   const [newStageLabel, setNewStageLabel] = useState('');
-  const [newConsentName, setNewConsentName] = useState('');
+  const [consentDrawerOpen, setConsentDrawerOpen] = useState(false);
+  const [editingConsentId, setEditingConsentId] = useState<string | null>(null);
+  const [consentName, setConsentName] = useState('');
+  const [consentRequired, setConsentRequired] = useState(false);
+  const [consentVersion, setConsentVersion] = useState('1.0');
+  const [consentRetentionYears, setConsentRetentionYears] = useState('5');
+  const [consentText, setConsentText] = useState('');
+
+  const openConsentDrawer = (
+    existing?: PracticeSettings['consentGroups'][number]
+  ) => {
+    if (existing) {
+      const defaultMatch = DEFAULT_PRACTICE_SETTINGS.consentGroups.find(
+        (d) => d.id === existing.id
+      );
+      setEditingConsentId(existing.id);
+      setConsentName(existing.name);
+      setConsentRequired(Boolean(existing.required));
+      setConsentVersion(existing.version ?? defaultMatch?.version ?? '1.0');
+      setConsentRetentionYears(
+        String(existing.retentionYears ?? defaultMatch?.retentionYears ?? 5)
+      );
+      setConsentText(existing.text ?? defaultMatch?.text ?? '');
+    } else {
+      setEditingConsentId(null);
+      setConsentName('');
+      setConsentRequired(false);
+      setConsentVersion('1.0');
+      setConsentRetentionYears('5');
+      setConsentText('');
+    }
+    setConsentDrawerOpen(true);
+  };
+
+  const handleSaveConsent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!consentName.trim()) {
+      setErrorMsg('Zadejte název souhlasu.');
+      return;
+    }
+    const yearsNum = Math.max(0, Math.min(50, Number(consentRetentionYears) || 5));
+    const entry = {
+      id: editingConsentId ?? `gdpr_${Date.now()}`,
+      name: consentName.trim(),
+      required: consentRequired,
+      version: consentVersion.trim() || '1.0',
+      retentionYears: yearsNum,
+      text: consentText.trim(),
+      updatedAt: new Date().toISOString(),
+    };
+    const next = editingConsentId
+      ? settings.consentGroups.map((g) => (g.id === editingConsentId ? entry : g))
+      : [...settings.consentGroups, entry];
+    await handleSavePreferences(
+      { consentGroups: next },
+      editingConsentId ? 'GDPR souhlas byl aktualizován.' : 'Nový GDPR souhlas byl přidán.'
+    );
+    setConsentDrawerOpen(false);
+  };
 
   const showSuccess = (msg: string) => {
     setErrorMsg(null);
@@ -2424,73 +2483,104 @@ export const SettingsPage: React.FC<{
                 )}
 
                 {workflowTab === 'consents' && (
-                  <div style={{ marginTop: 24, maxWidth: 720 }}>
+                  <div style={{ marginTop: 24, maxWidth: 820 }}>
                     <Card
                       title="Skupiny souhlasů majitelů (GDPR)"
-                      subtitle="Souhlasy pro ošetření, zasílání připomínek a přístup do klientského portálu."
+                      subtitle="Upravujte názvy, povinnost, dobu uchování i plné právní znění souhlasů pro majitele."
+                      actions={
+                        isAdmin ? (
+                          <Button size="sm" onClick={() => openConsentDrawer()}>
+                            <Plus size={15} /> Nový souhlas
+                          </Button>
+                        ) : undefined
+                      }
                     >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {settings.consentGroups.map((g) => (
-                          <div
-                            key={g.id}
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              padding: '10px 14px',
-                              border: '1px solid var(--vet-border-subtle)',
-                              borderRadius: 10,
-                            }}
-                          >
-                            <div>
-                              <div style={{ fontWeight: 600 }}>{g.name}</div>
-                              <div style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
-                                {g.required ? 'Povinný souhlas' : 'Volitelný souhlas'}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        {settings.consentGroups.map((g) => {
+                          const defaultMatch = DEFAULT_PRACTICE_SETTINGS.consentGroups.find(
+                            (d) => d.id === g.id
+                          );
+                          const effectiveText = g.text ?? defaultMatch?.text ?? '';
+                          const effectiveVersion = g.version ?? defaultMatch?.version ?? '1.0';
+                          const effectiveYears = g.retentionYears ?? defaultMatch?.retentionYears ?? 5;
+                          return (
+                            <div
+                              key={g.id}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'flex-start',
+                                gap: 16,
+                                padding: '14px 16px',
+                                border: '1px solid var(--vet-border-subtle)',
+                                borderRadius: 12,
+                                background: 'var(--vet-surface)',
+                              }}
+                            >
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    flexWrap: 'wrap',
+                                  }}
+                                >
+                                  <strong style={{ fontSize: 15.5 }}>{g.name}</strong>
+                                  <Badge tone={g.required ? 'info' : 'neutral'}>
+                                    {g.required ? 'Povinný' : 'Volitelný'}
+                                  </Badge>
+                                  <span style={{ fontSize: 12.5, color: 'var(--vet-text-muted)' }}>
+                                    Verze {effectiveVersion} · Uchování {effectiveYears}{' '}
+                                    {effectiveYears === 1 ? 'rok' : effectiveYears < 5 ? 'roky' : 'let'}
+                                  </span>
+                                </div>
+                                {effectiveText && (
+                                  <div
+                                    style={{
+                                      marginTop: 6,
+                                      fontSize: 13.5,
+                                      lineHeight: 1.5,
+                                      color: 'var(--vet-text-muted)',
+                                    }}
+                                  >
+                                    {applyCzechTypography(effectiveText)}
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => openConsentDrawer(g)}
+                                >
+                                  <Pencil size={14} /> Upravit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() =>
+                                    handleSavePreferences(
+                                      {
+                                        consentGroups: settings.consentGroups.filter(
+                                          (x) => x.id !== g.id
+                                        ),
+                                      },
+                                      'Skupina souhlasů byla odstraněna.'
+                                    )
+                                  }
+                                >
+                                  <Trash2 size={14} /> Odebrat
+                                </Button>
                               </div>
                             </div>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() =>
-                                handleSavePreferences(
-                                  {
-                                    consentGroups: settings.consentGroups.filter((x) => x.id !== g.id),
-                                  },
-                                  'Skupina souhlasů byla odstraněna.'
-                                )
-                              }
-                            >
-                              <Trash2 size={14} /> Odebrat
-                            </Button>
+                          );
+                        })}
+                        {settings.consentGroups.length === 0 && (
+                          <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', padding: '8px 0' }}>
+                            Zatím nejsou nastaveny žádné GDPR souhlasy. Klikněte na „Nový souhlas“.
                           </div>
-                        ))}
-                        <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-                          <Input
-                            value={newConsentName}
-                            onChange={(e) => setNewConsentName(e.target.value)}
-                            placeholder="Název nové skupiny souhlasu…"
-                          />
-                          <Button
-                            onClick={async () => {
-                              if (!newConsentName.trim()) return;
-                              const next = [
-                                ...settings.consentGroups,
-                                {
-                                  id: `gdpr_${Date.now()}`,
-                                  name: newConsentName.trim(),
-                                  required: false,
-                                },
-                              ];
-                              setNewConsentName('');
-                              await handleSavePreferences(
-                                { consentGroups: next },
-                                'Skupina souhlasů byla přidána.'
-                              );
-                            }}
-                          >
-                            <Plus size={16} /> Přidat
-                          </Button>
-                        </div>
+                        )}
                       </div>
                     </Card>
                   </div>
@@ -2500,6 +2590,74 @@ export const SettingsPage: React.FC<{
           </>
         )}
       </div>
+
+      {/* Drawer: Upravit / Nový GDPR souhlas */}
+      <SlideoutDrawer
+        open={consentDrawerOpen}
+        title={editingConsentId ? 'Upravit GDPR souhlas' : 'Nový GDPR souhlas'}
+        subtitle="Nastavte název, povinnost, verzi a přesné právní znění souhlasu."
+        onClose={() => setConsentDrawerOpen(false)}
+        width={560}
+        footer={
+          <>
+            <Button variant="tertiary" onClick={() => setConsentDrawerOpen(false)}>
+              Zrušit
+            </Button>
+            <Button type="submit" form="vet-gdpr-consent-form" disabled={saving}>
+              {editingConsentId ? 'Uložit změny' : 'Přidat souhlas'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="vet-gdpr-consent-form"
+          onSubmit={handleSaveConsent}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          <Field label="Název souhlasu" required>
+            <Input
+              value={consentName}
+              onChange={(e) => setConsentName(e.target.value)}
+              placeholder="Např. Souhlas se zpracováním údajů pro veterinární péči"
+              required
+            />
+          </Field>
+
+          <Switch
+            checked={consentRequired}
+            onChange={setConsentRequired}
+            label="Povinný souhlas (vyžadován před ošetřením / evidencí)"
+          />
+
+          <div className="vet-form-row">
+            <Field label="Verze textu">
+              <Input
+                value={consentVersion}
+                onChange={(e) => setConsentVersion(e.target.value)}
+                placeholder="1.0"
+              />
+            </Field>
+            <Field label="Doba uchování (roky)">
+              <Input
+                type="number"
+                min={0}
+                max={50}
+                value={consentRetentionYears}
+                onChange={(e) => setConsentRetentionYears(e.target.value)}
+              />
+            </Field>
+          </div>
+
+          <Field label="Plné znění souhlasu pro majitele">
+            <Textarea
+              value={consentText}
+              onChange={(e) => setConsentText(e.target.value)}
+              rows={7}
+              placeholder="Zadejte plné právní znění souhlasu, které se zobrazí majiteli při podpisu nebo v klientském portálu…"
+            />
+          </Field>
+        </form>
+      </SlideoutDrawer>
 
       {/* Drawer: Vygenerovat API klíč */}
       <SlideoutDrawer

@@ -91,7 +91,15 @@ export interface PracticeSettings {
     label: string;
     type: 'text' | 'number' | 'date' | 'boolean';
   }>;
-  consentGroups: Array<{ id: string; name: string; required: boolean }>;
+  consentGroups: Array<{
+    id: string;
+    name: string;
+    required: boolean;
+    text?: string;
+    retentionYears?: number;
+    version?: string;
+    updatedAt?: string;
+  }>;
   invoiceDueDays: number;
 }
 
@@ -246,9 +254,30 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
     { id: 'attr_stable_zone', entity: 'client', label: 'Výjezdní zóna', type: 'text' },
   ],
   consentGroups: [
-    { id: 'gdpr_care', name: 'Souhlas se zpracováním údajů pro veterinární péči', required: true },
-    { id: 'gdpr_vaccine', name: 'E-mailové a SMS upomínky vakcinací', required: false },
-    { id: 'gdpr_portal', name: 'Zpřístupnění zpráv v portálu majitele', required: false },
+    {
+      id: 'gdpr_care',
+      name: 'Souhlas se zpracováním údajů pro veterinární péči',
+      required: true,
+      version: '1.0',
+      retentionYears: 5,
+      text: 'Beru na vědomí, že veterinární praxe zpracovává mé kontaktní a fakturační údaje a zdravotní dokumentaci mých zvířat za účelem poskytování veterinární péče a plnění zákonných povinností dle zákona č. 166/1999 Sb. (veterinární zákon) a nařízení GDPR (EU) 2016/679.',
+    },
+    {
+      id: 'gdpr_vaccine',
+      name: 'E-mailové a SMS upomínky vakcinací',
+      required: false,
+      version: '1.0',
+      retentionYears: 3,
+      text: 'Souhlasím se zasíláním e-mailových a SMS připomínek blížících se termínů očkování, odčervení, preventivních kontrol a domluvených výjezdů. Tento souhlas mohu kdykoli odvolat.',
+    },
+    {
+      id: 'gdpr_portal',
+      name: 'Zpřístupnění zpráv v portálu majitele',
+      required: false,
+      version: '1.0',
+      retentionYears: 5,
+      text: 'Souhlasím se zpřístupněním lékařských zpráv, výsledků vyšetření, očkovacího kalendáře a dokladů k mým zvířatům v zabezpečeném Klientském portálu Vetivo.',
+    },
   ],
   invoiceDueDays: 14,
 };
