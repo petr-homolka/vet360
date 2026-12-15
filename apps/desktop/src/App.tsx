@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   Sparkles,
   Stethoscope,
+  Tag,
   Users,
 } from 'lucide-react';
 import {
@@ -288,7 +289,7 @@ export const App: React.FC = () => {
     ...(modules.M11
       ? [{ id: 'm11', label: 'AI asistent', icon: <Sparkles size={19} strokeWidth={1.6} /> }]
       : []),
-    { id: 'catalog', label: 'Ceníky', icon: <Receipt size={19} strokeWidth={1.6} /> },
+    { id: 'catalog', label: 'Ceníky', icon: <Tag size={19} strokeWidth={1.6} /> },
     { id: 'lists', label: 'Seznamy', icon: <BookOpen size={19} strokeWidth={1.6} /> },
     {
       id: 'settings',
