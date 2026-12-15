@@ -571,15 +571,7 @@ export const BillingWorkspace: React.FC<{
           </div>
 
           <div className="vet-form-row">
-            <Field
-              label="Klient"
-              required
-              hint={
-                clients.length === 0
-                  ? 'V kartotéce zatím není žádný klient — přidejte ho tlačítkem „+ Přidat klienta“.'
-                  : undefined
-              }
-            >
+            <Field label="Klient" required>
               <Select
                 searchable
                 searchPlaceholder="Hledat klienta…"
