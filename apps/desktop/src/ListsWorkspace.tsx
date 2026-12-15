@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ExternalLink,
@@ -1299,7 +1299,7 @@ export const ListsWorkspace: React.FC<{
                         fontSize: 13,
                         fontWeight: spcCategoryFilter === 'all' ? 600 : 500,
                         border: spcCategoryFilter === 'all' ? '1px solid #6358de' : '1px solid var(--vet-border)',
-                        background: spcCategoryFilter === 'all' ? '#efeefc' : '#ffffff',
+                        background: spcCategoryFilter === 'all' ? 'var(--vet-iris-soft)' : '#ffffff',
                         color: spcCategoryFilter === 'all' ? '#4c41c6' : 'var(--vet-text)',
                         cursor: 'pointer',
                       }}
@@ -1322,7 +1322,7 @@ export const ListsWorkspace: React.FC<{
                               fontSize: 13,
                               fontWeight: active ? 600 : 500,
                               border: active ? '1px solid #6358de' : '1px solid var(--vet-border)',
-                              background: active ? '#efeefc' : '#ffffff',
+                              background: active ? 'var(--vet-iris-soft)' : '#ffffff',
                               color: active ? '#4c41c6' : 'var(--vet-text)',
                               cursor: 'pointer',
                             }}

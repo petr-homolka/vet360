@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -149,10 +149,10 @@ const BrevoMenuSelect: React.FC<BrevoMenuSelectProps> = ({
           border:
             variant === 'stepper-center'
               ? 'none'
-              : `1px solid ${open ? '#6358de' : 'var(--vet-border)'}`,
+              : `1px solid ${open ? 'var(--vet-iris)' : 'var(--vet-border)'}`,
           borderRadius: variant === 'stepper-center' ? 0 : 10,
           background: open ? '#f6f5ff' : variant === 'stepper-center' ? 'transparent' : 'var(--vet-surface)',
-          color: open ? '#6358de' : 'var(--vet-text)',
+          color: open ? 'var(--vet-iris)' : 'var(--vet-text)',
           fontFamily: 'inherit',
           fontSize: 14,
           fontWeight: 600,
@@ -168,7 +168,7 @@ const BrevoMenuSelect: React.FC<BrevoMenuSelectProps> = ({
           strokeWidth={2}
           style={{
             flexShrink: 0,
-            color: open ? '#6358de' : 'var(--vet-text-muted)',
+            color: open ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
             transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
             transition: 'transform 160ms ease',
           }}
@@ -221,8 +221,8 @@ const BrevoMenuSelect: React.FC<BrevoMenuSelectProps> = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 10,
-                  background: active ? '#efeefc' : hovered ? '#f5f5f5' : 'transparent',
-                  color: active ? '#6358de' : 'var(--vet-text)',
+                  background: active ? 'var(--vet-iris-soft)' : hovered ? '#f5f5f5' : 'transparent',
+                  color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
                   fontFamily: 'inherit',
                   fontSize: 14,
                   fontWeight: active ? 600 : 500,
@@ -531,7 +531,7 @@ export const RouteStopTable: React.FC<RouteStopTableProps> = ({
                       alignItems: 'center',
                       gap: 4,
                       cursor: isDragging ? 'grabbing' : 'grab',
-                      color: isDragging ? '#6358de' : '#9ca3af',
+                      color: isDragging ? 'var(--vet-iris)' : '#9ca3af',
                     }}
                   >
                     <GripVertical size={16} />

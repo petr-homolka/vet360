@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Star, Trash2, X } from 'lucide-react';
 import type { Client, ClientContactPerson, ClientType } from '@vet360/shared-domain';
 import {
@@ -500,7 +500,7 @@ export const ClientFormDrawer: React.FC<{
               </Button>
             </div>
             {aresNotice && (
-              <div style={{ fontSize: 13.5, color: '#6358de', marginTop: -8 }}>{aresNotice}</div>
+              <div style={{ fontSize: 13.5, color: 'var(--vet-iris)', marginTop: -8 }}>{aresNotice}</div>
             )}
           </>
         )}
@@ -700,7 +700,7 @@ export const ClientFormDrawer: React.FC<{
                   </Button>
                 </div>
                 {aresNotice && (
-                  <div style={{ fontSize: 13.5, color: '#6358de', marginTop: -8 }}>{aresNotice}</div>
+                  <div style={{ fontSize: 13.5, color: 'var(--vet-iris)', marginTop: -8 }}>{aresNotice}</div>
                 )}
               </>
             )}
@@ -812,16 +812,16 @@ export const ClientFormDrawer: React.FC<{
                           gap: 5,
                           padding: '5px 10px',
                           borderRadius: 999,
-                          border: `1px solid ${cp.isPrimary ? '#6358de' : 'var(--vet-border)'}`,
-                          background: cp.isPrimary ? '#efeefc' : '#ffffff',
-                          color: cp.isPrimary ? '#6358de' : 'var(--vet-text-muted)',
+                          border: `1px solid ${cp.isPrimary ? 'var(--vet-iris)' : 'var(--vet-border)'}`,
+                          background: cp.isPrimary ? 'var(--vet-iris-soft)' : '#ffffff',
+                          color: cp.isPrimary ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
                           fontFamily: 'inherit',
                           fontSize: 13,
                           fontWeight: 600,
                           cursor: 'pointer',
                         }}
                       >
-                        <Star size={13} fill={cp.isPrimary ? '#6358de' : 'none'} />
+                        <Star size={13} fill={cp.isPrimary ? 'var(--vet-iris)' : 'none'} />
                         Hlavní kontakt
                       </button>
                       <button
@@ -965,9 +965,9 @@ export const ClientFormDrawer: React.FC<{
                         style={{
                           padding: '5px 11px',
                           borderRadius: 999,
-                          border: `1px solid ${active ? '#6358de' : 'var(--vet-border)'}`,
-                          background: active ? '#efeefc' : '#ffffff',
-                          color: active ? '#6358de' : 'var(--vet-text)',
+                          border: `1px solid ${active ? 'var(--vet-iris)' : 'var(--vet-border)'}`,
+                          background: active ? 'var(--vet-iris-soft)' : '#ffffff',
+                          color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
                           fontFamily: 'inherit',
                           fontSize: 13.5,
                           fontWeight: active ? 600 : 500,
@@ -990,8 +990,8 @@ export const ClientFormDrawer: React.FC<{
                           padding: '5px 10px',
                           borderRadius: 999,
                           border: '1px solid #6358de',
-                          background: '#efeefc',
-                          color: '#6358de',
+                          background: 'var(--vet-iris-soft)',
+                          color: 'var(--vet-iris)',
                           fontSize: 13.5,
                           fontWeight: 600,
                         }}

@@ -1,4 +1,4 @@
-/* Vet360 Design System — Exact Brevo UI/UX Tokens + Stripe compact mode */
+﻿/* Vet360 Design System — Exact Brevo UI/UX Tokens + Stripe compact mode */
 
 :root,
 [data-theme='brevo'] {
@@ -1206,11 +1206,11 @@ input[type='checkbox']:focus-visible {
 }
 
 .vet-route-stop-row:hover {
-  background: #efeefc !important;
+  background: var(--vet-iris-soft) !important;
 }
 
 [data-theme='stripe'] .vet-route-stop-row:hover {
-  background: #eceafe !important;
+  background: var(--vet-iris-soft) !important;
 }
 
 .vet-table-check-col {
@@ -2670,22 +2670,22 @@ textarea::placeholder {
 }
 
 .vet-brevo-settings-item:hover {
-  background: #efeefc;
+  background: var(--vet-iris-soft);
 }
 
 .vet-brevo-settings-item:active {
-  background: #dbd9f7;
+  background: var(--vet-iris-border);
 }
 
 .vet-brevo-settings-item-active {
-  background: #efeefc;
-  color: #6358de;
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
   font-weight: 600;
 }
 
 .vet-brevo-settings-item-active:hover {
-  background: #dbd9f7;
-  color: #6358de;
+  background: var(--vet-iris-border);
+  color: var(--vet-iris);
 }
 
 .vet-brevo-settings-content {
@@ -2822,7 +2822,7 @@ textarea::placeholder {
 }
 
 .vet-brevo-info-banner {
-  background: #efeefc;
+  background: var(--vet-iris-soft);
   border-radius: 12px;
   padding: 22px 24px;
   display: flex;
@@ -2835,7 +2835,7 @@ textarea::placeholder {
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: #6358de;
+  background: var(--vet-iris);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -2864,7 +2864,7 @@ textarea::placeholder {
 
 .vet-brevo-radio-label input[type='radio'],
 .vet-brevo-checkbox-row input[type='checkbox'] {
-  accent-color: #6358de;
+  accent-color: var(--vet-iris);
   width: 16px;
   height: 16px;
   cursor: pointer;
@@ -2927,8 +2927,8 @@ textarea::placeholder {
 }
 
 .vet-brevo-locale-tile-active {
-  border-color: #6358de;
-  background: #efeefc;
+  border-color: var(--vet-iris);
+  background: var(--vet-iris-soft);
 }
 
 .vet-brevo-kv-grid {
@@ -3289,13 +3289,13 @@ textarea::placeholder {
 }
 
 .vet-gcal-mini-day-selected {
-  background: #efeefc;
-  color: #6358de;
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
   font-weight: 600;
 }
 
 .vet-gcal-mini-day-today {
-  background: #6358de;
+  background: var(--vet-iris);
   color: #ffffff;
   font-weight: 600;
 }
@@ -3347,8 +3347,8 @@ textarea::placeholder {
 }
 
 .vet-gcal-layer-menu-btn:hover {
-  background: #efeefc;
-  color: #6358de;
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
 }
 
 .vet-gcal-layer-dot {
@@ -3417,7 +3417,7 @@ textarea::placeholder {
 
 .vet-gcal-view-btn-active {
   background: var(--vet-surface);
-  color: #6358de;
+  color: var(--vet-iris);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(28, 28, 28, 0.08);
 }
@@ -3453,7 +3453,7 @@ textarea::placeholder {
 }
 
 .vet-gcal-day-num-today {
-  background: #6358de;
+  background: var(--vet-iris);
   color: #ffffff;
 }
 
@@ -3516,7 +3516,7 @@ textarea::placeholder {
     rgba(99, 88, 222, 0.03) 4px,
     rgba(99, 88, 222, 0.03) 8px
   );
-  border-left: 3px dashed #6358de;
+  border-left: 3px dashed var(--vet-iris);
   border-radius: 6px 6px 0 0;
   padding: 1px 6px;
   font-size: 11px;
@@ -3779,7 +3779,7 @@ textarea::placeholder {
   margin: 0;
   z-index: 80;
   pointer-events: none;
-  border-color: #6358de;
+  border-color: var(--vet-iris);
   box-shadow: 0 22px 48px rgba(27, 27, 27, 0.16), 0 0 0 2px rgba(99, 88, 222, 0.35);
   will-change: transform;
   opacity: 0.98;
@@ -3831,7 +3831,7 @@ textarea::placeholder {
 
 .vet-bento-drag-handle:hover .vet-bento-drag-grip,
 .vet-bento-floating-overlay .vet-bento-drag-grip {
-  color: #6358de;
+  color: var(--vet-iris);
 }
 
 .vet-bento-card-title-wrap {
@@ -3857,8 +3857,8 @@ textarea::placeholder {
   height: 20px;
   padding: 0 7px;
   border-radius: 999px;
-  background: #efeefc;
-  color: #6358de;
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -3902,8 +3902,8 @@ textarea::placeholder {
 }
 
 .vet-bento-size-btn-active {
-  background: #efeefc;
-  color: #6358de;
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
   font-weight: 600;
 }
 
@@ -3989,8 +3989,8 @@ textarea::placeholder {
 }
 
 .vet-bento-picker-item-active {
-  background: #efeefc;
-  border-color: #dbd9f7;
+  background: var(--vet-iris-soft);
+  border-color: var(--vet-iris-border);
 }
 
 .vet-bento-kpi-value {
@@ -4027,7 +4027,7 @@ textarea::placeholder {
 }
 
 .vet-catalog-row:hover {
-  background: #efeefc;
+  background: var(--vet-iris-soft);
 }
 
 .vet-catalog-row-top {
@@ -4177,9 +4177,9 @@ textarea::placeholder {
   gap: 6px;
   padding: 4px 10px;
   border-radius: 8px;
-  border: 1px solid #dbd9f7;
-  background: #efeefc;
-  color: #6358de;
+  border: 1px solid var(--vet-iris-border);
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
   font-size: 12.5px;
   line-height: 18px;
   font-weight: 600;
@@ -4190,7 +4190,7 @@ textarea::placeholder {
 }
 
 .vet-catalog-spc-link:hover {
-  background: #e2dffb;
+  background: var(--vet-sidebar-active);
 }
 
 .vet-spc-section-card {
@@ -4308,7 +4308,7 @@ textarea::placeholder {
   background: transparent;
   border: none;
   padding: 0;
-  color: #6358de;
+  color: var(--vet-iris);
   font-size: 12.5px;
   line-height: 18px;
   font-weight: 500;
@@ -4447,9 +4447,9 @@ textarea::placeholder {
 }
 
 .vet-loc-pill-van {
-  background: #efeefc;
-  border: 1.5px solid #6358de;
-  color: #4539c4;
+  background: var(--vet-iris-soft);
+  border: 1.5px solid var(--vet-iris);
+  color: var(--vet-iris-hover);
 }
 
 .vet-loc-pill-warehouse {
@@ -4634,7 +4634,7 @@ textarea::placeholder {
   border-radius: 10px;
   background: #ffffff;
   border: 1px solid #e7e9ee;
-  color: #4539c4;
+  color: var(--vet-iris-hover);
 }
 
 [data-vet-mobile='true'] .vet-textarea-actions .vet-icon-action-btn-ai {
@@ -4822,9 +4822,9 @@ textarea::placeholder {
 }
 
 .vet-mobile-dock-btn-active {
-  color: #6358de;
+  color: var(--vet-iris);
   font-weight: 600;
-  background: #efeefc;
+  background: var(--vet-iris-soft);
 }
 
 .vet-mobile-dock-icon {
@@ -4853,7 +4853,7 @@ textarea::placeholder {
 }
 
 .vet-mobile-dock-btn-active .vet-mobile-dock-badge {
-  background: #6358de;
+  background: var(--vet-iris);
 }
 
 .vet-mobile-dock-label {
@@ -4882,7 +4882,7 @@ textarea::placeholder {
 }
 
 .vet-mobile-dock-primary-active .vet-mobile-dock-primary-pill {
-  background: linear-gradient(135deg, #6358de 0%, #4539c4 100%);
+  background: linear-gradient(135deg, var(--vet-iris) 0%, var(--vet-iris-hover) 100%);
   box-shadow: 0 6px 16px rgba(99, 88, 222, 0.34);
 }
 
@@ -4892,7 +4892,7 @@ textarea::placeholder {
 }
 
 .vet-mobile-dock-primary-active .vet-mobile-dock-label {
-  color: #6358de;
+  color: var(--vet-iris);
 }
 
 .vet-app-screen-header {
@@ -5112,8 +5112,8 @@ textarea::placeholder {
 }
 
 .vet-app-quick-tile-active .vet-app-quick-icon {
-  background: #efeefc;
-  color: #6358de;
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
 }
 
 .vet-app-quick-tile:active .vet-app-quick-icon {

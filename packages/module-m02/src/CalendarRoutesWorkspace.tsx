@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   CalendarOff,
@@ -88,7 +88,7 @@ const QUICK_CZ_PRESETS = [
 ];
 
 const CALENDAR_COLOR_PALETTE = [
-  { color: '#6358de', bg: '#efeefc' },
+  { color: 'var(--vet-iris)', bg: 'var(--vet-iris-soft)' },
   { color: '#0b996f', bg: '#effaf7' },
   { color: '#d97706', bg: '#fef3c7' },
   { color: '#2563eb', bg: '#eff6ff' },
@@ -334,8 +334,8 @@ export const CalendarRoutesWorkspace: React.FC<{
 
   const [calSettingsTarget, setCalSettingsTarget] = useState<CustomCalendarDef | null>(null);
   const [editCalName, setEditCalName] = useState('');
-  const [editCalColor, setEditCalColor] = useState('#6358de');
-  const [editCalBg, setEditCalBg] = useState('#efeefc');
+  const [editCalColor, setEditCalColor] = useState('var(--vet-iris)');
+  const [editCalBg, setEditCalBg] = useState('var(--vet-iris-soft)');
   const [editCalHidden, setEditCalHidden] = useState(false);
 
   const [animalShareTarget, setAnimalShareTarget] = useState<Patient | null>(null);
@@ -537,7 +537,7 @@ export const CalendarRoutesWorkspace: React.FC<{
   const getCalStyle = (layerId: string) => {
     const def = calendarDefMap.get(layerId);
     if (def) return { color: def.color, bg: def.bg, name: def.name };
-    return { color: '#6358de', bg: '#efeefc', name: formatCalendarLayer(layerId) };
+    return { color: 'var(--vet-iris)', bg: 'var(--vet-iris-soft)', name: formatCalendarLayer(layerId) };
   };
 
   const openCreateDrawer = (prefill?: {
@@ -925,7 +925,7 @@ export const CalendarRoutesWorkspace: React.FC<{
             const isToday = ymd === todayYmd;
             return (
               <div key={ymd} className="vet-gcal-day-head">
-                <div style={{ fontSize: 12, color: isToday ? '#6358de' : 'var(--vet-text-muted)', fontWeight: 600 }}>
+                <div style={{ fontSize: 12, color: isToday ? 'var(--vet-iris)' : 'var(--vet-text-muted)', fontWeight: 600 }}>
                   {DOW_SHORT[dowIdx]}
                 </div>
                 <div className={`vet-gcal-day-num ${isToday ? 'vet-gcal-day-num-today' : ''}`}>
@@ -1788,7 +1788,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                         style={{
                           border: 'none',
                           background: 'transparent',
-                          color: '#6358de',
+                          color: 'var(--vet-iris)',
                           cursor: 'pointer',
                           padding: '0 4px',
                           fontSize: 12,
@@ -2043,7 +2043,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                           style={{
                             border: 'none',
                             background: 'transparent',
-                            color: '#6358de',
+                            color: 'var(--vet-iris)',
                             fontSize: 12,
                             fontWeight: 600,
                             textAlign: 'left',
@@ -2746,7 +2746,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                   >
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <Navigation size={16} color="#6358de" />
+                        <Navigation size={16} color="var(--vet-iris)" />
                         <strong style={{ fontSize: 15, color: 'var(--vet-text)' }}>
                           {fs.order}. {fs.label}
                         </strong>
@@ -2896,8 +2896,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                                 padding: '6px 12px',
                                 borderRadius: 8,
                                 border: 'none',
-                                background: active ? '#efeefc' : 'transparent',
-                                color: active ? '#6358de' : 'var(--vet-text)',
+                                background: active ? 'var(--vet-iris-soft)' : 'transparent',
+                                color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
                                 fontFamily: 'inherit',
                                 fontSize: 13.5,
                                 fontWeight: active ? 600 : 500,
@@ -2939,8 +2939,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                                 padding: '6px 12px',
                                 borderRadius: 8,
                                 border: 'none',
-                                background: active ? '#efeefc' : 'transparent',
-                                color: active ? '#6358de' : 'var(--vet-text)',
+                                background: active ? 'var(--vet-iris-soft)' : 'transparent',
+                                color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
                                 fontFamily: 'inherit',
                                 fontSize: 13.5,
                                 fontWeight: active ? 600 : 500,
@@ -3131,9 +3131,9 @@ export const CalendarRoutesWorkspace: React.FC<{
                       style={{
                         padding: '7px 14px',
                         borderRadius: 12,
-                        border: `1.5px solid ${active ? '#6358de' : 'var(--vet-border)'}`,
-                        background: active ? '#efeefc' : 'var(--vet-surface)',
-                        color: active ? '#6358de' : 'var(--vet-text)',
+                        border: `1.5px solid ${active ? 'var(--vet-iris)' : 'var(--vet-border)'}`,
+                        background: active ? 'var(--vet-iris-soft)' : 'var(--vet-surface)',
+                        color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
                         fontFamily: 'inherit',
                         fontSize: 13.5,
                         fontWeight: active ? 600 : 500,
@@ -3171,7 +3171,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                     padding: '12px 16px',
                     borderRadius: 14,
                     border: '1.5px solid #dbd9f7',
-                    background: '#f7f6fe',
+                    background: 'var(--vet-iris-tint)',
                     display: 'flex',
                     alignItems: 'flex-start',
                     justifyContent: 'space-between',
@@ -3181,7 +3181,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                 >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <Navigation size={16} color="#6358de" />
+                      <Navigation size={16} color="var(--vet-iris)" />
                       <strong style={{ fontSize: 15.5, color: '#1b1b1b' }}>
                         {fs.order}. {fs.label}
                       </strong>
@@ -3370,8 +3370,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                               padding: '6px 12px',
                               borderRadius: 8,
                               border: 'none',
-                              background: active ? '#efeefc' : 'transparent',
-                              color: active ? '#6358de' : 'var(--vet-text)',
+                              background: active ? 'var(--vet-iris-soft)' : 'transparent',
+                              color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
                               fontFamily: 'inherit',
                               fontSize: 14,
                               fontWeight: active ? 600 : 500,
@@ -3413,8 +3413,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                               padding: '6px 12px',
                               borderRadius: 8,
                               border: 'none',
-                              background: active ? '#efeefc' : 'transparent',
-                              color: active ? '#6358de' : 'var(--vet-text)',
+                              background: active ? 'var(--vet-iris-soft)' : 'transparent',
+                              color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
                               fontFamily: 'inherit',
                               fontSize: 14,
                               fontWeight: active ? 600 : 500,
@@ -4126,9 +4126,9 @@ export const CalendarRoutesWorkspace: React.FC<{
                       gap: 6,
                       padding: '8px 14px',
                       borderRadius: 12,
-                      border: `1.5px solid ${active ? '#6358de' : 'var(--vet-border)'}`,
-                      background: active ? '#efeefc' : 'var(--vet-surface)',
-                      color: active ? '#6358de' : 'var(--vet-text)',
+                      border: `1.5px solid ${active ? 'var(--vet-iris)' : 'var(--vet-border)'}`,
+                      background: active ? 'var(--vet-iris-soft)' : 'var(--vet-surface)',
+                      color: active ? 'var(--vet-iris)' : 'var(--vet-text)',
                       fontWeight: active ? 600 : 500,
                       fontFamily: 'inherit',
                       fontSize: 14,
@@ -4492,7 +4492,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                     borderRadius: 9,
                     border: 'none',
                     background: active ? '#ffffff' : 'transparent',
-                    color: active ? '#6358de' : 'var(--vet-text-muted)',
+                    color: active ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
                     fontFamily: 'inherit',
                     fontSize: 14.5,
                     fontWeight: active ? 600 : 500,
@@ -4556,8 +4556,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                               gap: 10,
                               padding: '9px 12px',
                               borderRadius: 10,
-                              border: `1px solid ${checked ? '#6358de' : 'var(--vet-border)'}`,
-                              background: checked ? '#efeefc' : '#ffffff',
+                              border: `1px solid ${checked ? 'var(--vet-iris)' : 'var(--vet-border)'}`,
+                              background: checked ? 'var(--vet-iris-soft)' : '#ffffff',
                               textAlign: 'left',
                               fontFamily: 'inherit',
                               cursor: 'pointer',
@@ -4580,7 +4580,7 @@ export const CalendarRoutesWorkspace: React.FC<{
                                 height: 20,
                                 borderRadius: 6,
                                 border: checked ? '1px solid #6358de' : '1px solid #d1d5db',
-                                background: checked ? '#6358de' : '#ffffff',
+                                background: checked ? 'var(--vet-iris)' : '#ffffff',
                                 color: '#ffffff',
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -4866,8 +4866,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                                     style={{
                                       padding: '2px 8px',
                                       borderRadius: 999,
-                                      background: '#efeefc',
-                                      color: '#6358de',
+                                      background: 'var(--vet-iris-soft)',
+                                      color: 'var(--vet-iris)',
                                       fontSize: 12,
                                       fontWeight: 600,
                                       textDecoration: 'none',
@@ -4916,8 +4916,8 @@ export const CalendarRoutesWorkspace: React.FC<{
                           style={{
                             padding: '10px 12px',
                             borderRadius: 10,
-                            border: `1px solid ${inStop ? '#dbd9f7' : 'var(--vet-border)'}`,
-                            background: inStop ? '#f7f6fe' : '#ffffff',
+                            border: `1px solid ${inStop ? 'var(--vet-iris-border)' : 'var(--vet-border)'}`,
+                            background: inStop ? 'var(--vet-iris-tint)' : '#ffffff',
                             display: 'flex',
                             flexDirection: 'column',
                             gap: 4,

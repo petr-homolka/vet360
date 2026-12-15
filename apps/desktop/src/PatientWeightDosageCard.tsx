@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Calculator, Plus, Scale, Trash2 } from 'lucide-react';
 import {
   calculateVetDosage,
@@ -154,7 +154,7 @@ export const PatientWeightDosageCard: React.FC<{
               const span = max - min || 1;
               const x = weights.length === 1 ? 130 : 10 + (idx / (weights.length - 1)) * 240;
               const y = 54 - ((w.weightKg - min) / span) * 44;
-              return <circle key={w.id} cx={x} cy={y} r="3.5" fill="#6358de" />;
+              return <circle key={w.id} cx={x} cy={y} r="3.5" fill="var(--vet-iris)" />;
             })}
           </svg>
         )}
@@ -256,7 +256,7 @@ export const PatientWeightDosageCard: React.FC<{
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600 }}>
-          <Calculator size={15} color="#6358de" /> Kalkulačka dávky (mg/kg → ml / tbl)
+          <Calculator size={15} color="var(--vet-iris)" /> Kalkulačka dávky (mg/kg → ml / tbl)
         </div>
 
         <Field label="Přípravek">

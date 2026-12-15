@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -1178,7 +1178,7 @@ export const CatalogWorkspace: React.FC<{
                           </span>
                         </div>
                         {i.pricingMode === 'markup_pct' && i.marginPct !== undefined && (
-                          <div className="vet-catalog-field-sub" style={{ color: '#6358de' }}>
+                          <div className="vet-catalog-field-sub" style={{ color: 'var(--vet-iris)' }}>
                             Přirážka +{i.marginPct} %
                           </div>
                         )}
@@ -1342,7 +1342,7 @@ export const CatalogWorkspace: React.FC<{
                             padding: '2px 8px',
                             borderRadius: 999,
                             border: '1px solid #dbd9f7',
-                            background: '#efeefc',
+                            background: 'var(--vet-iris-soft)',
                             color: '#4c41c6',
                             fontSize: 12.5,
                             fontWeight: 500,
@@ -1582,7 +1582,7 @@ export const CatalogWorkspace: React.FC<{
                           padding: '2px 8px',
                           borderRadius: 999,
                           border: '1px solid #dbd9f7',
-                          background: '#efeefc',
+                          background: 'var(--vet-iris-soft)',
                           color: '#4c41c6',
                           fontSize: 12.5,
                           cursor: 'pointer',
@@ -1817,7 +1817,7 @@ export const CatalogWorkspace: React.FC<{
                       borderRadius: 9,
                       border: 'none',
                       background: active ? '#ffffff' : 'transparent',
-                      color: active ? '#6358de' : 'var(--vet-text-muted)',
+                      color: active ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
                       fontFamily: 'inherit',
                       fontSize: 13.5,
                       fontWeight: active ? 600 : 500,
@@ -1875,7 +1875,7 @@ export const CatalogWorkspace: React.FC<{
                 style={{
                   padding: '10px 14px',
                   borderRadius: 12,
-                  background: '#f7f6fe',
+                  background: 'var(--vet-iris-tint)',
                   border: '1px solid #dbd9f7',
                   fontSize: 13.5,
                   display: 'flex',
@@ -1976,9 +1976,9 @@ export const CatalogWorkspace: React.FC<{
                     : '—'}
                 </div>
               </div>
-              <div style={{ padding: 10, borderRadius: 12, background: '#f7f6fe', border: '1px solid #dbd9f7' }}>
-                <div style={{ fontSize: 12, color: '#6358de' }}>Prodej bez DPH</div>
-                <div className="tabular-nums" style={{ fontSize: 16, fontWeight: 700, marginTop: 2, color: '#6358de' }}>
+              <div style={{ padding: 10, borderRadius: 12, background: 'var(--vet-iris-tint)', border: '1px solid #dbd9f7' }}>
+                <div style={{ fontSize: 12, color: 'var(--vet-iris)' }}>Prodej bez DPH</div>
+                <div className="tabular-nums" style={{ fontSize: 16, fontWeight: 700, marginTop: 2, color: 'var(--vet-iris)' }}>
                   {formatCzk(historyDrawerItem.unitPriceNet)}
                 </div>
               </div>
@@ -2565,7 +2565,7 @@ export const CatalogWorkspace: React.FC<{
                   onClick={() => void openSubstanceWiki(tok.substanceLink!, true)}
                   title={`Otevřít Wiki profil látky ${tok.substanceLink}`}
                   style={{
-                    background: '#efeefc',
+                    background: 'var(--vet-iris-soft)',
                     border: 'none',
                     borderBottom: '1px dashed #6358de',
                     borderRadius: 4,
@@ -2715,7 +2715,7 @@ export const CatalogWorkspace: React.FC<{
                             padding: '4px 10px',
                             borderRadius: 999,
                             border: '1px solid #cbc7f7',
-                            background: '#efeefc',
+                            background: 'var(--vet-iris-soft)',
                             color: '#4c41c6',
                             fontSize: 13.5,
                             fontWeight: 600,
@@ -2849,7 +2849,7 @@ export const CatalogWorkspace: React.FC<{
                         fontSize: 13,
                         fontWeight: spcCategoryFilter === 'all' ? 600 : 500,
                         border: spcCategoryFilter === 'all' ? '1px solid #6358de' : '1px solid var(--vet-border)',
-                        background: spcCategoryFilter === 'all' ? '#efeefc' : '#ffffff',
+                        background: spcCategoryFilter === 'all' ? 'var(--vet-iris-soft)' : '#ffffff',
                         color: spcCategoryFilter === 'all' ? '#4c41c6' : 'var(--vet-text)',
                         cursor: 'pointer',
                       }}
@@ -2872,7 +2872,7 @@ export const CatalogWorkspace: React.FC<{
                               fontSize: 13,
                               fontWeight: active ? 600 : 500,
                               border: active ? '1px solid #6358de' : '1px solid var(--vet-border)',
-                              background: active ? '#efeefc' : '#ffffff',
+                              background: active ? 'var(--vet-iris-soft)' : '#ffffff',
                               color: active ? '#4c41c6' : 'var(--vet-text)',
                               cursor: 'pointer',
                             }}
@@ -3001,7 +3001,7 @@ export const CatalogWorkspace: React.FC<{
                   style={{
                     padding: '12px 14px',
                     borderRadius: 10,
-                    background: '#efeefc',
+                    background: 'var(--vet-iris-soft)',
                     border: '1px solid #dbd9f7',
                     color: '#3f36a3',
                     fontSize: 13.5,
@@ -3062,7 +3062,7 @@ export const CatalogWorkspace: React.FC<{
                   padding: '16px',
                   borderRadius: 12,
                   border: '1px solid #dbd9f7',
-                  background: '#f7f6fe',
+                  background: 'var(--vet-iris-tint)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 10,
@@ -3175,7 +3175,7 @@ export const CatalogWorkspace: React.FC<{
                           padding: '3px 9px',
                           borderRadius: 999,
                           border: '1px solid #dbd9f7',
-                          background: '#efeefc',
+                          background: 'var(--vet-iris-soft)',
                           color: '#4c41c6',
                           fontSize: 12.5,
                           fontWeight: 500,
@@ -3340,7 +3340,7 @@ export const CatalogWorkspace: React.FC<{
                               padding: '1px 7px',
                               borderRadius: 999,
                               border: '1px solid #dbd9f7',
-                              background: '#efeefc',
+                              background: 'var(--vet-iris-soft)',
                               color: '#4c41c6',
                               fontSize: 12,
                               cursor: 'pointer',

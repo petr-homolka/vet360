@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
 import {
   formatContactChannelHref,
@@ -368,7 +368,7 @@ export const ContactPersonDrawer: React.FC<{
                 padding: '4px 0',
                 border: 'none',
                 background: 'transparent',
-                color: '#6358de',
+                color: 'var(--vet-iris)',
                 fontFamily: 'inherit',
                 fontSize: 13.5,
                 fontWeight: 600,
@@ -658,7 +658,7 @@ export const ContactPersonDrawer: React.FC<{
                   borderRadius: 999,
                   border: '1px solid var(--vet-border)',
                   background: '#ffffff',
-                  color: '#6358de',
+                  color: 'var(--vet-iris)',
                   fontFamily: 'inherit',
                   fontSize: 13,
                   fontWeight: 600,
@@ -692,7 +692,7 @@ export const ContactPersonDrawer: React.FC<{
                 padding: '4px 0',
                 border: 'none',
                 background: 'transparent',
-                color: '#6358de',
+                color: 'var(--vet-iris)',
                 fontFamily: 'inherit',
                 fontSize: 13.5,
                 fontWeight: 600,

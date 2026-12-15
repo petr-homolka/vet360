@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ChevronDown,
@@ -1464,8 +1464,8 @@ export const ClientProfilePage: React.FC<{
                                     gap: 4,
                                     padding: '2px 9px',
                                     borderRadius: 999,
-                                    background: '#efeefc',
-                                    color: '#6358de',
+                                    background: 'var(--vet-iris-soft)',
+                                    color: 'var(--vet-iris)',
                                     fontSize: 12,
                                     fontWeight: 600,
                                     textDecoration: 'none',

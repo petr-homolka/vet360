@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import type Leaflet from 'leaflet';
 import type { Client, Patient } from '@vet360/shared-domain';
 import type { RouteOptimizationResult } from './types.js';
@@ -147,7 +147,7 @@ export const RouteMap: React.FC<{
 
     if (activeGeom.length > 1) {
       const activeLine = L.polyline(activeGeom, {
-        color: '#6358de',
+        color: 'var(--vet-iris)',
         weight: 5,
         opacity: 0.92,
       }).addTo(group);
@@ -195,7 +195,7 @@ export const RouteMap: React.FC<{
       if (stop.clientId) activeClientIds.add(stop.clientId);
       boundsPoints.push([stop.lat, stop.lng]);
       const isPriv = stop.stopType === 'private';
-      const bg = isPriv ? '#d97706' : '#6358de';
+      const bg = isPriv ? '#d97706' : 'var(--vet-iris)';
       const pin = L.divIcon({
         className: 'vet-map-pin-icon',
         html: `<div style="width:28px;height:28px;border-radius:999px;background:${bg};color:#ffffff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.28);">${stop.order}</div>`,
