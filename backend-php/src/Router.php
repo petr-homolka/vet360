@@ -129,7 +129,15 @@ final class Router
             'M02' => false,
             'M03' => false,
             'M04' => false,
+            'M05' => false,
+            'M06' => false,
+            'M07' => false,
+            'M08' => false,
+            'M09' => false,
+            'M10' => false,
             'M11' => false,
+            'M12' => false,
+            'M13' => false,
         ];
         $stmt = $pdo->prepare('SELECT module_id, enabled FROM practice_modules WHERE practice_id = ?');
         $stmt->execute([$practiceId]);
@@ -146,7 +154,7 @@ final class Router
     {
         $flags = self::getPracticeModules($pdo, $practiceId);
         if (empty($flags[$moduleId])) {
-            self::json(403, ['error' => "Placený modul {$moduleId} není v této praxi aktivní."]);
+            self::json(403, ['error' => "Modul {$moduleId} není v této praxi aktivní."]);
         }
     }
 

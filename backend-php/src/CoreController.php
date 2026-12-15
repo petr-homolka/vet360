@@ -163,7 +163,7 @@ final class CoreController
             $pdo = $ctx['pdo'];
             $s = Auth::requireAdmin($pdo);
             $now = Router::nowIso();
-            foreach (['M01', 'M02', 'M03', 'M04', 'M11'] as $mod) {
+            foreach (['M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13'] as $mod) {
                 if (array_key_exists($mod, $ctx['body'])) {
                     $en = !empty($ctx['body'][$mod]) ? 1 : 0;
                     $pdo->prepare(
