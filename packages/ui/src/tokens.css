@@ -2989,7 +2989,7 @@ input[type='checkbox']:focus-visible {
   z-index: 6;
 }
 
-.vet-gcal-fullbleed > :not(.vet-gcal-topbar):not(.vet-gcal-shell) {
+.vet-gcal-fullbleed > :not(.vet-gcal-topbar):not(.vet-gcal-shell):not(.vet-drawer-backdrop) {
   padding: 24px 32px;
   overflow-y: auto;
   flex: 1 1 auto;
