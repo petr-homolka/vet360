@@ -76,6 +76,7 @@ export interface PracticeSettings {
   smtpEncryption?: 'tls' | 'ssl' | 'none';
   smtpLogin: string;
   smtpFromName: string;
+  smtpFromEmail?: string;
   smtpBlockUnauthorizedIps: boolean;
   authorizedIps: string[];
   crmNotifications: {
@@ -230,11 +231,12 @@ export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   aiSoapAutoStructure: true,
   aiTone: 'clinical',
   aiMaskSensitiveData: true,
-  smtpHost: 'smtp.vetivo.cz',
-  smtpPort: 587,
-  smtpEncryption: 'tls',
-  smtpLogin: 'info@vetivo.cz',
+  smtpHost: 'smtp.webglobe.cz',
+  smtpPort: 465,
+  smtpEncryption: 'ssl',
+  smtpLogin: '',
   smtpFromName: 'Vetivo Ordinace',
+  smtpFromEmail: '',
   smtpBlockUnauthorizedIps: false,
   authorizedIps: [],
   crmNotifications: {

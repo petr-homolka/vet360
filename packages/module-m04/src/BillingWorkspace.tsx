@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, FileCheck2, Plus, Stethoscope, Trash2 } from 'lucide-react';
+import { Download, FileCheck2, Mail, Plus, Stethoscope, Trash2 } from 'lucide-react';
 import {
   formatCzk,
   type CatalogItem,
@@ -112,6 +112,42 @@ export const BillingWorkspace: React.FC<{
   const [issuing, setIssuing] = useState(false);
   const [issueError, setIssueError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [emailToInput, setEmailToInput] = useState('');
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!selectedDoc) {
+      setEmailStatus(null);
+      return;
+    }
+    const cli = clients.find((c) => c.id === selectedDoc.clientId);
+    setEmailToInput(cli?.email ?? '');
+    setEmailStatus(null);
+  }, [selectedDoc, clients]);
+
+  const handleSendDocEmail = async () => {
+    if (!selectedDoc) return;
+    setEmailSending(true);
+    setEmailStatus(null);
+    try {
+      const res = await api.post<{ ok: boolean; message?: string; error?: string }>(
+        `/api/v1/m04/documents/${selectedDoc.id}/send-email`,
+        { toEmail: emailToInput.trim() || undefined }
+      );
+      setEmailStatus({
+        ok: true,
+        text: res.message ?? `Doklad ${selectedDoc.docNumber} byl odeslán e-mailem.`,
+      });
+    } catch (err: any) {
+      setEmailStatus({
+        ok: false,
+        text: err?.message ?? 'Odeslání dokladu e-mailem se nezdařilo.',
+      });
+    } finally {
+      setEmailSending(false);
+    }
+  };
 
   const loadDocs = useCallback(async () => {
     const res = await api.get<{ documents: BillingDocument[] }>('/api/v1/m04/documents');
@@ -954,6 +990,37 @@ export const BillingWorkspace: React.FC<{
                     EET 2.0: {selectedDoc.eetReceiptId ?? formatEetStatus(selectedDoc.eetStatus)}
                   </div>
                 </div>
+              </div>
+            </Card>
+            <Card>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Odeslat doklad klientovi e-mailem</div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 200 }}>
+                    <Input
+                      type="email"
+                      value={emailToInput}
+                      onChange={(e) => setEmailToInput(e.target.value)}
+                      placeholder="e-mail@klienta.cz"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={emailSending || !emailToInput.trim()}
+                    onClick={() => void handleSendDocEmail()}
+                  >
+                    <Mail size={15} /> {emailSending ? 'Odesílám…' : 'Odeslat e-mailem'}
+                  </Button>
+                </div>
+                {emailStatus && (
+                  <div
+                    className={`vet-badge ${emailStatus.ok ? 'vet-badge-success' : 'vet-badge-danger'}`}
+                    style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal', lineHeight: 1.4 }}
+                  >
+                    {emailStatus.text}
+                  </div>
+                )}
               </div>
             </Card>
             <DataTable

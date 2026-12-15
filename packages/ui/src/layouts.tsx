@@ -532,10 +532,33 @@ export const LoginCard: React.FC<{
       ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname));
   const [email, setEmail] = useState(isLocalDemo ? defaultEmail : '');
   const [password, setPassword] = useState(isLocalDemo ? defaultPassword : '');
+  const [resetToken, setResetToken] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return new URLSearchParams(window.location.search).get('resetToken')?.trim() ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [forgotMode, setForgotMode] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const clearResetTokenFromUrl = () => {
+    setResetToken('');
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('resetToken');
+        window.history.replaceState({}, '', url.toString());
+      } catch {
+        // ignore URL errors
+      }
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -543,12 +566,45 @@ export const LoginCard: React.FC<{
     setInfoMessage(null);
     setLoading(true);
     try {
-      if (forgotMode) {
+      if (resetToken) {
+        if (newPassword.length < 8) {
+          throw new Error('Nové heslo musí mít alespoň 8 znaků.');
+        }
+        if (newPassword !== confirmNewPassword) {
+          throw new Error('Zadaná hesla se neshodují.');
+        }
+        const res = await fetch(`${resolveApiBaseUrl()}/api/v1/auth/reset-password`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: resetToken, newPassword }),
+        });
+        const text = await res.text();
+        let data: Record<string, unknown> | null = null;
+        try {
+          data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+        } catch {
+          data = null;
+        }
+        if (!res.ok) {
+          throw new Error(
+            data && typeof data.error === 'string' ? data.error : formatHttpFallbackError(res.status)
+          );
+        }
+        clearResetTokenFromUrl();
+        setNewPassword('');
+        setConfirmNewPassword('');
+        setForgotMode(false);
+        setInfoMessage(
+          data && typeof data.message === 'string'
+            ? data.message
+            : 'Heslo bylo úspěšně nastaveno. Nyní se můžete přihlásit.'
+        );
+      } else if (forgotMode) {
         if (onForgotPassword) {
           const customMsg = await onForgotPassword(email);
           setInfoMessage(
             customMsg ||
-              'Pokud účet s tímto e-mailem existuje, připravili jsme instrukce k obnovení hesla. Správce praxe může heslo změnit také v Nastavení → Uživatelé.'
+              'Pokud účet s tímto e-mailem existuje, poslali jsme Vám odkaz k obnovení hesla. Správce praxe může heslo změnit také v Nastavení → Uživatelé.'
           );
         } else {
           const res = await fetch(`${resolveApiBaseUrl()}/api/v1/auth/forgot-password`, {
@@ -571,7 +627,7 @@ export const LoginCard: React.FC<{
           setInfoMessage(
             data && typeof data.message === 'string'
               ? data.message
-              : 'Pokud účet s tímto e-mailem existuje, připravili jsme instrukce k obnovení hesla.'
+              : 'Pokud účet s tímto e-mailem existuje, poslali jsme Vám odkaz k obnovení hesla.'
           );
         }
       } else {
@@ -628,31 +684,58 @@ export const LoginCard: React.FC<{
             lineHeight: 1.25,
           }}
         >
-          {title}
+          {resetToken ? 'Nastavení nového hesla' : title}
         </h1>
         <p style={{ margin: '0 0 24px 0', color: 'var(--vet-text-muted)', fontSize: 15 }}>
-          {subtitle}
+          {resetToken
+            ? 'Zvolte si nové heslo o délce alespoň 8 znaků.'
+            : subtitle}
         </p>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <Field label="E-mail">
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="vas@email.cz"
-              required
-            />
-          </Field>
-          {!forgotMode && (
-            <Field label="Heslo">
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </Field>
+          {resetToken ? (
+            <>
+              <Field label="Nové heslo">
+                <Input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Alespoň 8 znaků"
+                  required
+                />
+              </Field>
+              <Field label="Potvrzení nového hesla">
+                <Input
+                  type="password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="Zadejte heslo znovu"
+                  required
+                />
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label="E-mail">
+                <Input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="vas@email.cz"
+                  required
+                />
+              </Field>
+              {!forgotMode && (
+                <Field label="Heslo">
+                  <Input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </Field>
+              )}
+            </>
           )}
           {error && (
             <div className="vet-badge vet-badge-danger" style={{ borderRadius: 12, padding: '10px 14px', whiteSpace: 'normal', lineHeight: 1.45 }}>
@@ -666,18 +749,27 @@ export const LoginCard: React.FC<{
           )}
           <Button type="submit" disabled={loading} style={{ width: '100%', height: 44 }}>
             {loading
-              ? forgotMode
-                ? 'Odesílám…'
-                : 'Přihlašuji…'
-              : forgotMode
-                ? 'Odeslat instrukce k obnovení hesla'
-                : 'Přihlásit se'}
+              ? resetToken
+                ? 'Ukládám heslo…'
+                : forgotMode
+                  ? 'Odesílám…'
+                  : 'Přihlašuji…'
+              : resetToken
+                ? 'Uložit nové heslo'
+                : forgotMode
+                  ? 'Odeslat odkaz pro obnovení hesla'
+                  : 'Přihlásit se'}
           </Button>
           <div style={{ textAlign: 'center', marginTop: 2 }}>
             <button
               type="button"
               onClick={() => {
-                setForgotMode((v) => !v);
+                if (resetToken) {
+                  clearResetTokenFromUrl();
+                  setForgotMode(false);
+                } else {
+                  setForgotMode((v) => !v);
+                }
                 setError(null);
                 setInfoMessage(null);
               }}
@@ -691,7 +783,7 @@ export const LoginCard: React.FC<{
                 cursor: 'pointer',
               }}
             >
-              {forgotMode ? '← Zpět na přihlášení' : 'Zapomněli jste heslo?'}
+              {resetToken || forgotMode ? '← Zpět na přihlášení' : 'Zapomněli jste heslo?'}
             </button>
           </div>
         </form>

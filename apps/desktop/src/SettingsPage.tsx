@@ -100,11 +100,21 @@ interface GeminiKeyStatus {
   maskedKey: string | null;
 }
 
+interface SmtpStatus {
+  configured: boolean;
+  hasPassword: boolean;
+  host: string;
+  port: number;
+  encryption: string;
+  fromEmail: string;
+}
+
 interface SettingsPayload {
   practice?: Practice;
   user?: User;
   settings: PracticeSettings;
   geminiKeyStatus?: GeminiKeyStatus;
+  smtpStatus?: SmtpStatus;
   modules: PracticeModuleFlags;
   locations: Location[];
   users: User[];
@@ -240,6 +250,89 @@ export const SettingsPage: React.FC<{
   const [geminiKeyInput, setGeminiKeyInput] = useState('');
   const [geminiTesting, setGeminiTesting] = useState(false);
   const [geminiTestResult, setGeminiTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Live SMTP configuration state
+  const [smtpStatus, setSmtpStatus] = useState<SmtpStatus>({
+    configured: false,
+    hasPassword: false,
+    host: '',
+    port: 465,
+    encryption: 'ssl',
+    fromEmail: '',
+  });
+  const [smtpPasswordInput, setSmtpPasswordInput] = useState('');
+  const [smtpTestEmail, setSmtpTestEmail] = useState(user.email);
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpTestResult, setSmtpTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleSaveSmtp = async (clearPassword = false) => {
+    setSaving(true);
+    setErrorMsg(null);
+    setSmtpTestResult(null);
+    try {
+      const res = await api.post<{ ok: boolean; settings: PracticeSettings; smtpStatus: SmtpStatus }>(
+        '/api/v1/settings/smtp',
+        {
+          smtpHost: settings.smtpHost,
+          smtpPort: settings.smtpPort,
+          smtpEncryption: settings.smtpEncryption ?? 'ssl',
+          smtpLogin: settings.smtpLogin,
+          smtpFromName: settings.smtpFromName,
+          smtpFromEmail: settings.smtpFromEmail ?? '',
+          smtpPassword: clearPassword ? undefined : smtpPasswordInput || undefined,
+          clearPassword,
+        }
+      );
+      if (res.settings) setSettings(res.settings);
+      if (res.smtpStatus) setSmtpStatus(res.smtpStatus);
+      setSmtpPasswordInput('');
+      showSuccess(
+        clearPassword ? 'Uložené SMTP heslo bylo odstraněno.' : 'SMTP nastavení bylo bezpečně uloženo.'
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message ?? 'Uložení SMTP nastavení selhalo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestSmtp = async () => {
+    setSmtpTesting(true);
+    setSmtpTestResult(null);
+    try {
+      const res = await api.post<{ ok: boolean; message?: string; error?: string }>(
+        '/api/v1/settings/smtp/test',
+        {
+          toEmail: smtpTestEmail.trim() || user.email,
+          smtpHost: settings.smtpHost,
+          smtpPort: settings.smtpPort,
+          smtpEncryption: settings.smtpEncryption ?? 'ssl',
+          smtpLogin: settings.smtpLogin,
+          smtpFromName: settings.smtpFromName,
+          smtpFromEmail: settings.smtpFromEmail ?? '',
+          smtpPassword: smtpPasswordInput || undefined,
+        }
+      );
+      if (res.ok) {
+        setSmtpTestResult({
+          ok: true,
+          text: res.message ?? 'Testovací e-mail byl úspěšně odeslán.',
+        });
+      } else {
+        setSmtpTestResult({
+          ok: false,
+          text: res.error ?? 'Odeslání testovacího e-mailu se nezdařilo.',
+        });
+      }
+    } catch (err: any) {
+      setSmtpTestResult({
+        ok: false,
+        text: err?.message ?? 'Odeslání testovacího e-mailu selhalo.',
+      });
+    } finally {
+      setSmtpTesting(false);
+    }
+  };
 
   const handleSaveGeminiKey = async (apiKeyToSave: string) => {
     setSaving(true);
@@ -427,6 +520,7 @@ export const SettingsPage: React.FC<{
       const res = await api.get<SettingsPayload>('/api/v1/settings');
       setSettings(res.settings);
       if (res.geminiKeyStatus) setGeminiKeyStatus(res.geminiKeyStatus);
+      if (res.smtpStatus) setSmtpStatus(res.smtpStatus);
       setLocations(res.locations);
       setTeamUsers(res.users);
       setSessions(res.sessions);
@@ -2328,17 +2422,25 @@ export const SettingsPage: React.FC<{
                 )}
 
                 {smtpTab === 'smtp' && (
-                  <div style={{ marginTop: 24 }}>
+                  <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
                     <Card
                       title="Nastavení odchozího SMTP serveru"
-                      subtitle="Slouží pro odesílání lékařských zpráv, faktur a upomínek očkování majitelům z vaší vlastní domény (pro Webglobe: smtp.vetivo.cz, port 587 STARTTLS)."
+                      subtitle="Slouží pro ostré odesílání faktur a účtenek klientům, obnovování zapomenutých hesel a připomínek očkování z vaší vlastní schránky (pro Webglobe: smtp.webglobe.cz, port 465 SSL/TLS nebo 587 STARTTLS)."
                     >
-                      <div style={{ maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                      <div style={{ maxWidth: 560, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <Badge tone={smtpStatus.configured ? 'success' : 'warning'}>
+                            {smtpStatus.configured
+                              ? 'SMTP aktivní (heslo uloženo)'
+                              : 'SMTP heslo není nastaveno (používá se záložní pošta serveru)'}
+                          </Badge>
+                        </div>
+
                         <Field label="SMTP hostitel">
                           <Input
                             value={settings.smtpHost}
                             onChange={(e) => setSettings((prev) => ({ ...prev, smtpHost: e.target.value }))}
-                            placeholder="smtp.vetivo.cz"
+                            placeholder="smtp.webglobe.cz"
                           />
                         </Field>
                         <div className="vet-brevo-field-pair">
@@ -2349,28 +2451,30 @@ export const SettingsPage: React.FC<{
                               onChange={(e) =>
                                 setSettings((prev) => ({
                                   ...prev,
-                                  smtpPort: Number(e.target.value) || 587,
+                                  smtpPort: Number(e.target.value) || 465,
                                 }))
                               }
                             />
                           </Field>
                           <Field label="Šifrování">
                             <Select
-                              value={settings.smtpEncryption ?? 'tls'}
-                              onChange={(e) =>
+                              value={settings.smtpEncryption ?? 'ssl'}
+                              onChange={(e) => {
+                                const enc = e.target.value as 'tls' | 'ssl' | 'none';
                                 setSettings((prev) => ({
                                   ...prev,
-                                  smtpEncryption: e.target.value as 'tls' | 'ssl' | 'none',
-                                }))
-                              }
+                                  smtpEncryption: enc,
+                                  smtpPort: enc === 'ssl' ? 465 : enc === 'tls' ? 587 : 25,
+                                }));
+                              }}
                             >
+                              <option value="ssl">SSL/TLS (port 465 – doporučeno)</option>
                               <option value="tls">STARTTLS (port 587)</option>
-                              <option value="ssl">SSL/TLS (port 465)</option>
-                              <option value="none">Bez šifrování</option>
+                              <option value="none">Bez šifrování (port 25)</option>
                             </Select>
                           </Field>
                         </div>
-                        <Field label="Přihlašovací jméno / e-mail odesílatele (SMTP login)">
+                        <Field label="Přihlašovací jméno (SMTP login / e-mail schránky)">
                           <Input
                             type="email"
                             value={settings.smtpLogin}
@@ -2378,34 +2482,98 @@ export const SettingsPage: React.FC<{
                             placeholder="info@vetivo.cz"
                           />
                         </Field>
-                        <Field label="Zobrazované jméno odesílatele">
+                        <Field
+                          label="SMTP heslo"
+                          hint={
+                            smtpStatus.hasPassword
+                              ? 'Heslo je bezpečně uloženo na serveru. Nechte prázdné pro zachování stávajícího hesla.'
+                              : 'Heslo ke schránce na Webglobe (nebo aplikační heslo pro Gmail / Seznam).'
+                          }
+                        >
                           <Input
-                            value={settings.smtpFromName}
-                            onChange={(e) =>
-                              setSettings((prev) => ({ ...prev, smtpFromName: e.target.value }))
-                            }
-                            placeholder="Vetivo Ordinace"
+                            type="password"
+                            autoComplete="new-password"
+                            value={smtpPasswordInput}
+                            onChange={(e) => setSmtpPasswordInput(e.target.value)}
+                            placeholder={smtpStatus.hasPassword ? '•••••••• (uloženo)' : 'Zadejte heslo k e-mailové schránce'}
                           />
                         </Field>
-                        <div>
+                        <div className="vet-brevo-field-pair">
+                          <Field label="Jméno odesílatele">
+                            <Input
+                              value={settings.smtpFromName}
+                              onChange={(e) =>
+                                setSettings((prev) => ({ ...prev, smtpFromName: e.target.value }))
+                              }
+                              placeholder="Vetivo Ordinace"
+                            />
+                          </Field>
+                          <Field label="E-mail odesílatele (volitelné)">
+                            <Input
+                              type="email"
+                              value={settings.smtpFromEmail ?? ''}
+                              onChange={(e) =>
+                                setSettings((prev) => ({ ...prev, smtpFromEmail: e.target.value }))
+                              }
+                              placeholder={settings.smtpLogin || 'info@vetivo.cz'}
+                            />
+                          </Field>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                          <Button disabled={saving} onClick={() => void handleSaveSmtp(false)}>
+                            {saving ? 'Ukládám…' : 'Uložit SMTP nastavení'}
+                          </Button>
+                          {smtpStatus.hasPassword && (
+                            <Button
+                              variant="tertiary"
+                              disabled={saving}
+                              onClick={() => void handleSaveSmtp(true)}
+                            >
+                              Odstranit uložené heslo
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </Card>
+
+                    <Card
+                      title="Odeslat testovací e-mail"
+                      subtitle="Ověřte naživo, že se Vetivo připojí k vašemu SMTP serveru a zpráva dorazí do schránky."
+                    >
+                      <div style={{ maxWidth: 560, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                          <div style={{ flex: 1, minWidth: 240 }}>
+                            <Field label="Cílový e-mail pro test">
+                              <Input
+                                type="email"
+                                value={smtpTestEmail}
+                                onChange={(e) => setSmtpTestEmail(e.target.value)}
+                                placeholder={user.email}
+                              />
+                            </Field>
+                          </div>
                           <Button
-                            disabled={saving}
-                            onClick={() =>
-                              handleSavePreferences(
-                                {
-                                  smtpHost: settings.smtpHost,
-                                  smtpPort: settings.smtpPort,
-                                  smtpEncryption: settings.smtpEncryption ?? 'tls',
-                                  smtpLogin: settings.smtpLogin,
-                                  smtpFromName: settings.smtpFromName,
-                                },
-                                'SMTP nastavení bylo uloženo.'
-                              )
-                            }
+                            variant="secondary"
+                            disabled={smtpTesting}
+                            onClick={() => void handleTestSmtp()}
                           >
-                            Uložit SMTP
+                            {smtpTesting ? 'Odesílám test…' : 'Odeslat testovací e-mail'}
                           </Button>
                         </div>
+                        {smtpTestResult && (
+                          <div
+                            className={`vet-badge ${smtpTestResult.ok ? 'vet-badge-success' : 'vet-badge-danger'}`}
+                            style={{
+                              borderRadius: 12,
+                              padding: '10px 14px',
+                              whiteSpace: 'normal',
+                              lineHeight: 1.45,
+                            }}
+                          >
+                            {smtpTestResult.text}
+                          </div>
+                        )}
                       </div>
                     </Card>
                   </div>

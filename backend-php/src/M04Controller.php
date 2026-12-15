@@ -131,6 +131,92 @@ final class M04Controller
             Router::json(200, ['ok' => true, 'paidAt' => $now]);
         });
 
+        $router->add('POST', '/api/v1/m04/documents/:id/send-email', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireClinicalStaff($pdo);
+            Router::requireModule($pdo, $s['practiceId'], 'M04');
+
+            $docId = (string)$ctx['params']['id'];
+            $dStmt = $pdo->prepare('SELECT * FROM documents WHERE id = ? AND practice_id = ? LIMIT 1');
+            $dStmt->execute([$docId, $s['practiceId']]);
+            $doc = $dStmt->fetch();
+            if (!$doc) {
+                Router::json(404, ['error' => 'Doklad nebyl nalezen.']);
+            }
+
+            $cStmt = $pdo->prepare('SELECT display_name, email FROM clients WHERE id = ? AND practice_id = ? LIMIT 1');
+            $cStmt->execute([$doc['client_id'], $s['practiceId']]);
+            $client = $cStmt->fetch() ?: ['display_name' => 'Klient', 'email' => ''];
+
+            $pStmt = $pdo->prepare('SELECT name, ico, dic, iban, phone, email FROM practices WHERE id = ? LIMIT 1');
+            $pStmt->execute([$s['practiceId']]);
+            $prac = $pStmt->fetch() ?: ['name' => 'Vetivo Ordinace'];
+
+            $toEmail = trim((string)($ctx['body']['toEmail'] ?? $client['email'] ?? ''));
+            if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+                Router::json(400, ['error' => 'Klient nemá vyplněný platný e-mail. Zadejte e-mailovou adresu příjemce.']);
+            }
+
+            $items = Router::parseJson($doc['items_json'] ?? '[]', []);
+            $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $fmt = static fn(float $n): string => number_format($n, 2, ',', ' ') . ' Kč';
+            $docLabel = ((string)$doc['doc_type']) === 'invoice' ? 'Faktura' : 'Pokladní účtenka';
+            $docNum = (string)$doc['doc_number'];
+
+            $rowsHtml = '';
+            foreach ($items as $it) {
+                $qty = (float)($it['quantity'] ?? 1);
+                $unit = (string)($it['unit'] ?? 'ks');
+                $unitNet = (float)($it['unitPriceNet'] ?? 0);
+                $lineNet = $qty * $unitNet;
+                $rowsHtml .= '<tr>'
+                    . '<td style="padding:8px 6px;border-bottom:1px solid #f0f0f0;">' . $esc((string)($it['name'] ?? '')) . '</td>'
+                    . '<td style="padding:8px 6px;border-bottom:1px solid #f0f0f0;text-align:right;white-space:nowrap;">' . $esc(rtrim(rtrim(number_format($qty, 2, ',', ' '), '0'), ',') . ' ' . $unit) . '</td>'
+                    . '<td style="padding:8px 6px;border-bottom:1px solid #f0f0f0;text-align:right;white-space:nowrap;">' . $esc($fmt($lineNet)) . '</td>'
+                    . '</tr>';
+            }
+
+            $paidNote = !empty($doc['paid_at'])
+                ? '<span style="color:#02835c;font-weight:600;">Uhrazeno</span>'
+                : '<span style="color:#b45309;font-weight:600;">K úhradě' . (!empty($doc['due_date']) ? (' do ' . $esc((string)$doc['due_date'])) : '') . '</span>';
+
+            $bodyHtml = '<p>Dobrý den, <strong>' . $esc((string)$client['display_name']) . '</strong>,</p>'
+                . '<p>v příloze / níže zasíláme přehled dokladu <strong>' . $esc($docLabel . ' ' . $docNum) . '</strong>.</p>'
+                . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:16px 0;border-collapse:collapse;font-size:14px;">'
+                . '<thead><tr style="background:#f7f6fe;text-align:left;">'
+                . '<th style="padding:8px 6px;">Položka</th>'
+                . '<th style="padding:8px 6px;text-align:right;">Množství</th>'
+                . '<th style="padding:8px 6px;text-align:right;">Bez DPH</th>'
+                . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table>'
+                . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:12px;font-size:14px;">'
+                . '<tr><td style="padding:3px 0;color:#696969;">Základ bez DPH:</td><td style="text-align:right;">' . $esc($fmt((float)$doc['total_net'])) . '</td></tr>'
+                . '<tr><td style="padding:3px 0;color:#696969;">DPH celkem:</td><td style="text-align:right;">' . $esc($fmt((float)$doc['total_vat'])) . '</td></tr>'
+                . '<tr><td style="padding:8px 0 4px;font-weight:700;font-size:16px;border-top:1px solid #e3e3e3;">Celkem k úhradě:</td><td style="padding:8px 0 4px;text-align:right;font-weight:700;font-size:16px;border-top:1px solid #e3e3e3;">' . $esc($fmt((float)$doc['total_gross'])) . '</td></tr>'
+                . '</table>'
+                . '<div style="margin-top:18px;padding:14px 16px;background:#f9fff6;border:1px solid #d4f4cc;border-radius:12px;font-size:13px;">'
+                . '<div><strong>Stav:</strong> ' . $paidNote . '</div>'
+                . '<div><strong>Variabilní symbol:</strong> ' . $esc((string)$doc['variable_symbol']) . '</div>'
+                . (!empty($prac['iban']) ? ('<div><strong>IBAN:</strong> ' . $esc((string)$prac['iban']) . '</div>') : '')
+                . '</div>';
+
+            $cfg = SmtpMailer::resolveConfig($pdo, $s['practiceId']);
+            $html = SmtpMailer::wrapHtmlTemplate("{$docLabel} {$docNum}", $bodyHtml, (string)($prac['name'] ?? $cfg['fromName']));
+            $res = SmtpMailer::send($cfg, $toEmail, "{$docLabel} {$docNum} – " . (string)($prac['name'] ?? 'Vetivo'), $html);
+
+            if (!$res['ok']) {
+                Router::json(502, ['ok' => false, 'error' => $res['error'] ?? 'Odeslání dokladu e-mailem se nezdařilo.']);
+            }
+
+            Router::writeAuditLog($pdo, $s['practiceId'], $s, 'document', $docId, 'SEND_EMAIL', "Odeslán doklad {$docNum} na {$toEmail}");
+            Router::json(200, [
+                'ok' => true,
+                'sentTo' => $toEmail,
+                'transport' => $res['transport'],
+                'message' => "Doklad {$docNum} byl odeslán na adresu {$toEmail}.",
+            ]);
+        });
+
         $router->add('POST', '/api/v1/m04/eet-flush', static function (array $ctx): void {
             $pdo = $ctx['pdo'];
             $s = Auth::requireClinicalStaff($pdo);

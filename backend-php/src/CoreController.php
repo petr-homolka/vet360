@@ -71,14 +71,88 @@ final class CoreController
         });
 
         $router->add('POST', '/api/v1/auth/forgot-password', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
             $email = strtolower(trim((string)($ctx['body']['email'] ?? '')));
             if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 Router::json(400, ['error' => 'Zadejte prosím platný e-mail.']);
             }
+
+            $uStmt = $pdo->prepare('SELECT id, practice_id, full_name, email FROM users WHERE LOWER(email) = ? AND is_active = 1 LIMIT 1');
+            $uStmt->execute([$email]);
+            $user = $uStmt->fetch();
+
+            if ($user) {
+                $pdo->exec(
+                    'CREATE TABLE IF NOT EXISTS password_resets (
+                        token VARCHAR(128) PRIMARY KEY,
+                        user_id VARCHAR(64) NOT NULL,
+                        practice_id VARCHAR(64) NOT NULL,
+                        expires_at VARCHAR(40) NOT NULL,
+                        used_at VARCHAR(40) NULL,
+                        created_at VARCHAR(40) NOT NULL
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+                );
+
+                $token = bin2hex(random_bytes(24));
+                $now = Router::nowIso();
+                $expires = gmdate('Y-m-d\TH:i:s\Z', time() + 1800);
+                $pdo->prepare(
+                    'INSERT INTO password_resets (token, user_id, practice_id, expires_at, used_at, created_at) VALUES (?, ?, ?, ?, NULL, ?)'
+                )->execute([$token, (string)$user['id'], (string)$user['practice_id'], $expires, $now]);
+
+                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'https';
+                $host = preg_replace('/[^a-zA-Z0-9.:-]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'vetivo.cz')) ?: 'vetivo.cz';
+                $resetUrl = "{$scheme}://{$host}/?resetToken=" . rawurlencode($token);
+
+                $cfg = SmtpMailer::resolveConfig($pdo, (string)$user['practice_id']);
+                $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $bodyHtml = '<p>Dobrý den, <strong>' . $esc((string)$user['full_name']) . '</strong>,</p>'
+                    . '<p>obdrželi jsme žádost o obnovení hesla k Vašemu účtu v systému Vetivo.</p>'
+                    . '<p style="margin:24px 0;"><a href="' . $esc($resetUrl) . '" style="display:inline-block;padding:12px 22px;background:#6358de;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600;">Nastavit nové heslo</a></p>'
+                    . '<p style="font-size:13px;color:#696969;">Odkaz je platný 30 minut. Pokud jste o obnovení hesla nežádali, tento e-mail prosím ignorujte.</p>'
+                    . '<p style="font-size:12px;color:#696969;word-break:break-all;">Pokud tlačítko nefunguje, zkopírujte tento odkaz do prohlížeče:<br>' . $esc($resetUrl) . '</p>';
+                $html = SmtpMailer::wrapHtmlTemplate('Obnovení hesla do Vetivo', $bodyHtml, (string)$cfg['fromName']);
+                $text = "Dobrý den, {$user['full_name']},\n\npro nastavení nového hesla do systému Vetivo otevřete tento odkaz (platný 30 minut):\n{$resetUrl}\n";
+                SmtpMailer::send($cfg, (string)$user['email'], 'Obnovení hesla – Vetivo', $html, $text);
+            }
+
             Router::json(200, [
                 'ok' => true,
-                'message' => 'Pokud účet s tímto e-mailem existuje, byly připraveny instrukce k obnovení hesla. Správce praxe může heslo také ihned změnit v Nastavení → Uživatelé.',
+                'message' => 'Pokud účet s tímto e-mailem existuje, poslali jsme Vám odkaz pro nastavení nového hesla (platný 30 minut). Zkontrolujte prosím i složku Spam.',
             ]);
+        });
+
+        $router->add('POST', '/api/v1/auth/reset-password', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $token = trim((string)($ctx['body']['token'] ?? ''));
+            $next = (string)($ctx['body']['newPassword'] ?? '');
+            if ($token === '') {
+                Router::json(400, ['error' => 'Chybí token pro obnovení hesla.']);
+            }
+            if (strlen($next) < 8) {
+                Router::json(400, ['error' => 'Nové heslo musí mít alespoň 8 znaků.']);
+            }
+
+            try {
+                $stmt = $pdo->prepare('SELECT * FROM password_resets WHERE token = ? LIMIT 1');
+                $stmt->execute([$token]);
+                $row = $stmt->fetch();
+            } catch (\Throwable $e) {
+                Router::json(400, ['error' => 'Odkaz pro obnovení hesla je neplatný nebo vypršel.']);
+            }
+
+            if (!$row || !empty($row['used_at']) || strtotime((string)$row['expires_at']) < time()) {
+                Router::json(400, ['error' => 'Odkaz pro obnovení hesla je neplatný nebo již vypršel. Vyžádejte si prosím nový.']);
+            }
+
+            $now = Router::nowIso();
+            $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([Auth::hashPassword($next), (string)$row['user_id']]);
+            $pdo->prepare('UPDATE password_resets SET used_at = ? WHERE token = ?')->execute([$now, $token]);
+            $pdo->prepare('DELETE FROM sessions WHERE user_id = ?')->execute([(string)$row['user_id']]);
+
+            Router::json(200, ['ok' => true, 'message' => 'Heslo bylo úspěšně změněno. Nyní se můžete přihlásit.']);
         });
 
         $router->add('GET', '/api/v1/auth/me', static function (array $ctx): void {
@@ -204,7 +278,8 @@ final class CoreController
             $rawSettings = Router::parseJson($prefRow['settings_json'] ?? '{}', []);
             $ownGeminiKey = trim((string)($rawSettings['geminiApiKey'] ?? ''));
             $serverGeminiKey = trim((string)Config::get('gemini_api_key', ''));
-            unset($rawSettings['geminiApiKey']);
+            $hasSmtpPassword = trim((string)($rawSettings['smtpPassword'] ?? Config::get('smtp_password', ''))) !== '';
+            unset($rawSettings['geminiApiKey'], $rawSettings['smtpPassword']);
             $settings = array_merge(self::defaultPracticeSettings(), $rawSettings);
 
             $geminiKeyStatus = [
@@ -215,11 +290,21 @@ final class CoreController
                     : ($serverGeminiKey !== '' ? Router::maskSecretKey($serverGeminiKey) : null),
             ];
 
+            $smtpStatus = [
+                'configured' => trim((string)($settings['smtpHost'] ?? '')) !== '' && trim((string)($settings['smtpLogin'] ?? '')) !== '' && $hasSmtpPassword,
+                'hasPassword' => $hasSmtpPassword,
+                'host' => (string)($settings['smtpHost'] ?? ''),
+                'port' => (int)($settings['smtpPort'] ?? 587),
+                'encryption' => (string)($settings['smtpEncryption'] ?? 'tls'),
+                'fromEmail' => (string)($settings['smtpFromEmail'] ?? $settings['smtpLogin'] ?? ''),
+            ];
+
             Router::json(200, [
                 'user' => $curUser,
                 'practice' => self::mapPractice($pStmt->fetch() ?: null),
                 'settings' => $settings,
                 'geminiKeyStatus' => $geminiKeyStatus,
+                'smtpStatus' => $smtpStatus,
                 'modules' => Router::getPracticeModules($pdo, $s['practiceId']),
                 'users' => array_map([self::class, 'mapUser'], $uStmt->fetchAll()),
                 'apiKeys' => array_map(static fn(array $k): array => [
@@ -267,15 +352,124 @@ final class CoreController
             $sStmt->execute([$s['practiceId']]);
             $cur = array_merge(self::defaultPracticeSettings(), Router::parseJson($sStmt->fetchColumn() ?: '{}', []));
             $incoming = is_array($ctx['body']) ? $ctx['body'] : [];
-            unset($incoming['geminiApiKey']);
+            unset($incoming['geminiApiKey'], $incoming['smtpPassword']);
             $merged = array_merge($cur, $incoming);
             $now = Router::nowIso();
             $pdo->prepare(
                 'INSERT INTO practice_settings (practice_id, settings_json, updated_at) VALUES (?, ?, ?)
                  ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_at = VALUES(updated_at)'
             )->execute([$s['practiceId'], json_encode($merged, JSON_UNESCAPED_UNICODE), $now]);
-            unset($merged['geminiApiKey']);
+            unset($merged['geminiApiKey'], $merged['smtpPassword']);
             Router::json(200, ['settings' => $merged]);
+        });
+
+        // Practice SMTP Configuration (Save)
+        $router->add('POST', '/api/v1/settings/smtp', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            $b = is_array($ctx['body']) ? $ctx['body'] : [];
+
+            $sStmt = $pdo->prepare('SELECT settings_json FROM practice_settings WHERE practice_id = ?');
+            $sStmt->execute([$s['practiceId']]);
+            $cur = array_merge(self::defaultPracticeSettings(), Router::parseJson($sStmt->fetchColumn() ?: '{}', []));
+
+            $host = trim((string)($b['smtpHost'] ?? $cur['smtpHost'] ?? ''));
+            $port = (int)($b['smtpPort'] ?? $cur['smtpPort'] ?? 587);
+            if ($port <= 0 || $port > 65535) {
+                $port = 587;
+            }
+            $enc = strtolower(trim((string)($b['smtpEncryption'] ?? $cur['smtpEncryption'] ?? 'tls')));
+            if (!in_array($enc, ['tls', 'ssl', 'none'], true)) {
+                $enc = 'tls';
+            }
+            $login = trim((string)($b['smtpLogin'] ?? $cur['smtpLogin'] ?? ''));
+            $fromName = trim((string)($b['smtpFromName'] ?? $cur['smtpFromName'] ?? 'Vetivo Ordinace'));
+            $fromEmail = trim((string)($b['smtpFromEmail'] ?? $cur['smtpFromEmail'] ?? ''));
+            if ($fromEmail !== '' && !filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
+                Router::json(400, ['error' => 'Zadejte platný e-mail odesílatele.']);
+            }
+
+            $cur['smtpHost'] = $host;
+            $cur['smtpPort'] = $port;
+            $cur['smtpEncryption'] = $enc;
+            $cur['smtpLogin'] = $login;
+            $cur['smtpFromName'] = $fromName !== '' ? $fromName : 'Vetivo Ordinace';
+            $cur['smtpFromEmail'] = $fromEmail;
+
+            if (!empty($b['clearPassword'])) {
+                unset($cur['smtpPassword']);
+            } elseif (isset($b['smtpPassword']) && (string)$b['smtpPassword'] !== '') {
+                $cur['smtpPassword'] = (string)$b['smtpPassword'];
+            }
+
+            $pdo->prepare(
+                'INSERT INTO practice_settings (practice_id, settings_json, updated_at) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_at = VALUES(updated_at)'
+            )->execute([$s['practiceId'], json_encode($cur, JSON_UNESCAPED_UNICODE), Router::nowIso()]);
+
+            Router::writeAuditLog($pdo, $s['practiceId'], $s, 'settings', $s['practiceId'], 'UPDATE_SMTP', "Upraveno SMTP nastavení ({$host}:{$port}, {$enc})");
+
+            $hasPass = trim((string)($cur['smtpPassword'] ?? Config::get('smtp_password', ''))) !== '';
+            unset($cur['geminiApiKey'], $cur['smtpPassword']);
+            Router::json(200, [
+                'ok' => true,
+                'settings' => $cur,
+                'smtpStatus' => [
+                    'configured' => $host !== '' && $login !== '' && $hasPass,
+                    'hasPassword' => $hasPass,
+                    'host' => $host,
+                    'port' => $port,
+                    'encryption' => $enc,
+                    'fromEmail' => $fromEmail !== '' ? $fromEmail : $login,
+                ],
+            ]);
+        });
+
+        // Live SMTP Test Email
+        $router->add('POST', '/api/v1/settings/smtp/test', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            $b = is_array($ctx['body']) ? $ctx['body'] : [];
+            $toEmail = trim((string)($b['toEmail'] ?? $s['email'] ?? ''));
+            if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+                Router::json(400, ['ok' => false, 'error' => 'Zadejte platnou cílovou e-mailovou adresu pro test.']);
+            }
+
+            $cfg = SmtpMailer::resolveConfig($pdo, $s['practiceId'], $b);
+            $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $modeLabel = ($cfg['host'] !== '' && $cfg['login'] !== '' && $cfg['password'] !== '')
+                ? ("SMTP ({$cfg['host']}:{$cfg['port']}, " . strtoupper((string)$cfg['encryption']) . ')')
+                : 'Výchozí serverová pošta (PHP mail)';
+            $bodyHtml = '<p>Toto je testovací e-mail ze systému <strong>Vetivo</strong>.</p>'
+                . '<p>Pokud tuto zprávu vidíte, ostré odesílání e-mailů (obnovení hesel, odesílání faktur a připomínek) je správně nastaveno a funkční.</p>'
+                . '<table role="presentation" style="margin-top:16px;border-collapse:collapse;font-size:13px;color:#444;">'
+                . '<tr><td style="padding:4px 12px 4px 0;color:#696969;">Přenos:</td><td><strong>' . $esc($modeLabel) . '</strong></td></tr>'
+                . '<tr><td style="padding:4px 12px 4px 0;color:#696969;">Odesílatel:</td><td>' . $esc((string)$cfg['fromName'] . ' <' . (string)$cfg['fromEmail'] . '>') . '</td></tr>'
+                . '<tr><td style="padding:4px 12px 4px 0;color:#696969;">Čas odeslání:</td><td>' . $esc(date('d. m. Y H:i:s')) . '</td></tr>'
+                . '</table>';
+
+            $html = SmtpMailer::wrapHtmlTemplate('Testovací e-mail z Vetivo', $bodyHtml, (string)$cfg['fromName']);
+            $res = SmtpMailer::send($cfg, $toEmail, 'Testovací e-mail – Vetivo', $html);
+
+            if (!$res['ok']) {
+                Router::json(200, [
+                    'ok' => false,
+                    'transport' => $res['transport'],
+                    'sentTo' => $toEmail,
+                    'error' => $res['error'] ?? 'Odeslání testovacího e-mailu se nezdařilo.',
+                ]);
+            }
+
+            Router::json(200, [
+                'ok' => true,
+                'transport' => $res['transport'],
+                'sentTo' => $toEmail,
+                'message' => $res['transport'] === 'smtp'
+                    ? "Testovací e-mail byl úspěšně odeslán přes SMTP na adresu {$toEmail}."
+                    : "Testovací e-mail byl odeslán přes serverovou poštu na adresu {$toEmail}. Pro spolehlivé doručování bez spamu doporučujeme vyplnit SMTP heslo.",
+            ]);
         });
 
         // Practice BYOK Google Gemini API Key (Save / Remove)
@@ -2277,11 +2471,12 @@ final class CoreController
             'aiSoapAutoStructure' => true,
             'aiTone' => 'clinical',
             'aiMaskSensitiveData' => true,
-            'smtpHost' => 'smtp.vetivo.cz',
-            'smtpPort' => 587,
-            'smtpEncryption' => 'tls',
-            'smtpLogin' => 'info@vetivo.cz',
+            'smtpHost' => 'smtp.webglobe.cz',
+            'smtpPort' => 465,
+            'smtpEncryption' => 'ssl',
+            'smtpLogin' => '',
             'smtpFromName' => 'Vetivo Ordinace',
+            'smtpFromEmail' => '',
             'smtpBlockUnauthorizedIps' => false,
             'authorizedIps' => [],
             'crmNotifications' => [

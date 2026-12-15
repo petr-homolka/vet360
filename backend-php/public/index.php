@@ -7,6 +7,7 @@ require_once $srcBase . '/Config.php';
 require_once $srcBase . '/Database.php';
 require_once $srcBase . '/Auth.php';
 require_once $srcBase . '/Router.php';
+require_once $srcBase . '/SmtpMailer.php';
 require_once $srcBase . '/CoreController.php';
 require_once $srcBase . '/M01Controller.php';
 require_once $srcBase . '/M02Controller.php';
