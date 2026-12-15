@@ -1,0 +1,23 @@
+{
+  "name": "@vet360/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5171",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@vet360/shared-domain": "*",
+    "@vet360/module-sdk": "*",
+    "@vet360/module-m01": "*",
+    "@vet360/module-m02": "*",
+    "@vet360/module-m03": "*",
+    "@vet360/module-m04": "*",
+    "@vet360/module-m11": "*",
+    "@vet360/offline-sync": "*",
+    "@vet360/ui": "*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

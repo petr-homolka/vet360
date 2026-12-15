@@ -1,0 +1,19 @@
+services:
+  vet360:
+    build: .
+    container_name: vet360-app
+    ports:
+      - "${PORT:-3001}:3001"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3001
+      VET360_DB_PATH: /data/vet360.sqlite
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      CORS_ORIGIN: "${CORS_ORIGIN:-}"
+    volumes:
+      - vet360_data:/data
+    restart: unless-stopped
+
+volumes:
+  vet360_data:

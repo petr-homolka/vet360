@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: vet360
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: VET360_DB_PATH
+        value: /data/vet360.sqlite
+      - key: GEMINI_API_KEY
+        sync: false
+    disk:
+      name: vet360-sqlite
+      mountPath: /data
+      sizeGB: 1

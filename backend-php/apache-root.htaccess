@@ -1,0 +1,50 @@
+# Vetivo Apache 2.4 / LiteSpeed Kořenový .htaccess (Desktop + Mobile + Tablet + Portál + PHP API)
+DirectoryIndex index.html
+Options -Indexes
+
+# Zakázat LiteSpeed cache pro veškeré API požadavky (kritické pro aktuálnost dat i bezpečnost)
+<IfModule LiteSpeed>
+  CacheDisable public /api/
+  CacheDisable private /api/
+</IfModule>
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /
+
+# Předání hlavičky Authorization do PHP (FastCGI / FPM / LiteSpeed)
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteCond %{REQUEST_URI} ^/api/
+RewriteRule .* - [E=Cache-Control:no-cache]
+
+# Doporučené vynucení HTTPS (odkomentujte po aktivaci Let's Encrypt certifikátu):
+# RewriteCond %{HTTPS} !=on
+# RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Ochrana citlivých konfiguračních, databázových a zdrojových souborů
+RewriteRule (^|/)config\.php$ - [F,L]
+RewriteRule \.(sql|env)$ - [F,L]
+RewriteRule ^api/(src|database)/ - [F,L]
+
+# 1) REST API -> api/index.php
+RewriteRule ^api/v1/.*$ api/index.php [QSA,L]
+
+# 2) Přesměrování bez koncového lomítka u podaplikací (pro správné PWA relative paths & sw.js scope)
+RewriteRule ^mobile$ /mobile/ [R=302,L]
+RewriteRule ^tablet$ /tablet/ [R=302,L]
+RewriteRule ^portal$ /portal/ [R=302,L]
+
+# 3) Skutečné soubory a složky (assets/*, sw.js, icon.svg, manifest.webmanifest) obsloužit napřímo
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# 4) SPA fallbacky pro jednotlivé podaplikace
+RewriteRule ^mobile/.*$ /mobile/index.html [L]
+RewriteRule ^tablet/.*$ /tablet/index.html [L]
+RewriteRule ^portal/.*$ /portal/index.html [L]
+
+# 5) Výchozí Desktop SPA fallback
+RewriteRule ^ /index.html [L]
+</IfModule>

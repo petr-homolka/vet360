@@ -1,0 +1,16 @@
+{
+  "name": "Vetivo Terén (Mobil)",
+  "short_name": "Vetivo Terén",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b996f",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

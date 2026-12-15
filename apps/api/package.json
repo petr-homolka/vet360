@@ -1,0 +1,18 @@
+{
+  "name": "@vet360/api",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@vet360/shared-domain": "*",
+    "@vet360/module-sdk": "*",
+    "@vet360/module-m02": "*",
+    "@vet360/module-m04": "*",
+    "@vet360/module-m11": "*",
+    "tsx": "^4.23.15"
+  }
+}

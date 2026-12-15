@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "references": [
+    { "path": "../../packages/shared-domain" },
+    { "path": "../../packages/module-sdk" },
+    { "path": "../../packages/module-m02" },
+    { "path": "../../packages/module-m11" }
+  ],
+  "include": ["src/**/*"]
+}

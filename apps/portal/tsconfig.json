@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "outDir": "./dist", "rootDir": "./src" },
+  "references": [
+    { "path": "../../packages/shared-domain" },
+    { "path": "../../packages/module-sdk" },
+    { "path": "../../packages/offline-sync" },
+    { "path": "../../packages/ui" }
+  ],
+  "include": ["src/**/*"]
+}

@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
+  "references": [
+    { "path": "../../packages/shared-domain" },
+    { "path": "../../packages/module-sdk" },
+    { "path": "../../packages/module-m01" },
+    { "path": "../../packages/module-m02" },
+    { "path": "../../packages/module-m03" },
+    { "path": "../../packages/module-m04" },
+    { "path": "../../packages/module-m11" },
+    { "path": "../../packages/offline-sync" },
+    { "path": "../../packages/ui" }
+  ],
+  "include": ["src/**/*"]
+}
