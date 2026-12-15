@@ -1,5 +1,34 @@
 import React, { useState } from 'react';
-import { LogOut, PanelLeftClose, PanelLeftOpen, RefreshCw, Stethoscope } from 'lucide-react';
+import { LogOut, PanelLeftClose, PanelLeftOpen, RefreshCw } from 'lucide-react';
+
+/** Originální minimalistický monogram Vetivo ("V" + životní křivka péče) */
+export const VetivoLogoMark: React.FC<{ size?: number }> = ({ size = 34 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 40 40"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-label="Vetivo"
+    style={{ display: 'block', flexShrink: 0 }}
+  >
+    <defs>
+      <linearGradient id="vetivo-mark-bg" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#0ea87a" />
+        <stop offset="100%" stopColor="#027a55" />
+      </linearGradient>
+    </defs>
+    <rect width="40" height="40" rx="11" fill="url(#vetivo-mark-bg)" />
+    <path
+      d="M11.5 13.5L18.4 27.6C19.05 28.9 20.95 28.9 21.6 27.6L28.5 13.5"
+      stroke="#FFFFFF"
+      strokeWidth="3.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <circle cx="20" cy="12.5" r="2.7" fill="#C7F9B8" />
+  </svg>
+);
 import type { Patient } from '@vet360/shared-domain';
 import { formatHttpFallbackError, resolveApiBaseUrl } from './apiClient.js';
 import { Button, Card, Field, Input } from './components.js';
@@ -125,23 +154,30 @@ export const SidebarLayout: React.FC<{
       <aside
         className={`no-print vet-sidebar ${collapsed ? 'vet-sidebar-collapsed' : ''}`}
       >
-        <div className="vet-sidebar-top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 10,
-                background: 'var(--vet-brand-green)',
-                color: '#ffffff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <Stethoscope size={17} strokeWidth={2} />
-            </div>
+        <div
+          className="vet-sidebar-top"
+          style={
+            collapsed
+              ? {
+                  justifyContent: 'center',
+                  paddingLeft: 0,
+                  paddingRight: 0,
+                  gap: 0,
+                }
+              : undefined
+          }
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: collapsed ? 'center' : 'flex-start',
+              gap: 10,
+              minWidth: 0,
+              width: collapsed ? '100%' : undefined,
+            }}
+          >
+            <VetivoLogoMark size={34} />
             {!collapsed && (
               <div style={{ minWidth: 0 }}>
                 <div
@@ -577,20 +613,7 @@ export const LoginCard: React.FC<{
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: 'var(--vet-brand-green)',
-              color: '#ffffff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Stethoscope size={20} strokeWidth={2} />
-          </div>
+          <VetivoLogoMark size={40} />
           <span
             style={{
               fontSize: 13,
