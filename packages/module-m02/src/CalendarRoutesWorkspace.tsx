@@ -1483,42 +1483,9 @@ export const CalendarRoutesWorkspace: React.FC<{
           {/* Left Calendar Sidebar */}
           {(!isFullBleed || sidebarOpen) && (
           <aside className="vet-gcal-sidebar">
-            {/* Concise top 5-kind quick actions */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <Button onClick={() => openCreateDrawer({ kind: 'field_visit' })} style={{ width: '100%' }}>
-                <Plus size={16} /> Nová událost
-              </Button>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {(
-                  [
-                    { kind: 'field_visit', label: 'Výjezd' },
-                    { kind: 'clinic', label: 'Ordinace' },
-                    { kind: 'private', label: 'Soukromé' },
-                    { kind: 'task', label: 'Úkol' },
-                    { kind: 'reminder', label: 'Připomínka' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.kind}
-                    type="button"
-                    onClick={() => openCreateDrawer({ kind: item.kind })}
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: 999,
-                      border: '1px solid var(--vet-border)',
-                      background: 'var(--vet-surface-subtle)',
-                      color: 'var(--vet-text)',
-                      fontFamily: 'inherit',
-                      fontSize: 12.5,
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    + {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <Button onClick={() => openCreateDrawer({ kind: 'field_visit' })} style={{ width: '100%' }}>
+              <Plus size={16} /> Nová událost
+            </Button>
 
             {/* Mini Month Calendar */}
             <div className="vet-gcal-mini">
