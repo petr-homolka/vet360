@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   FlaskConical,
   Globe,
+  HelpCircle,
   Home,
   Package,
   PackageCheck,
@@ -86,6 +87,7 @@ import { OptionalModuleWorkspace } from './OptionalModuleWorkspace.js';
 import { ClientCsvImportDrawer } from './ClientCsvImportDrawer.js';
 import { ClientFormDrawer } from './ClientFormDrawer.js';
 import { ClientProfilePage } from './ClientProfilePage.js';
+import { HelpCenterPage } from './HelpCenterPage.js';
 import { PatientProfilePage } from './PatientProfilePage.js';
 import { SettingsPage } from './SettingsPage.js';
 
@@ -329,6 +331,12 @@ export const App: React.FC = () => {
       : []),
     { id: 'catalog', label: 'Ceníky', icon: <Tag size={19} strokeWidth={1.6} /> },
     { id: 'lists', label: 'Seznamy', icon: <BookOpen size={19} strokeWidth={1.6} /> },
+    {
+      id: 'help',
+      label: 'Nápověda',
+      icon: <HelpCircle size={19} strokeWidth={1.6} />,
+      section: 'bottom',
+    },
     {
       id: 'settings',
       label: 'Nastavení',
@@ -1339,6 +1347,8 @@ export const App: React.FC = () => {
       )}
 
       {tab === 'lists' && <ListsWorkspace api={api} />}
+
+      {tab === 'help' && <HelpCenterPage onNavigate={setTab} />}
 
       {tab === 'settings' && (
         <SettingsPage
