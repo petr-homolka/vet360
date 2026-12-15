@@ -29,28 +29,30 @@
   --vet-text-muted: #696969;
   --vet-text-subtle: #696969;
 
-  /* Brevo Mint Sidebar & Forest Brand Greens */
-  --vet-sidebar-bg: #f9fff6;
-  --vet-sidebar-hover: #e8fedf;
-  --vet-sidebar-active: #c7f9b8;
-  --vet-sidebar-border: #d8efe8;
-  --vet-brand-green: #0b996f;
-  --vet-brand-green-dark: #02835c;
+  /* Vetivo Iris Lavender Sidebar & Brand Accents */
+  --vet-sidebar-bg: #f8f7fe;
+  --vet-sidebar-hover: #eeecfc;
+  --vet-sidebar-active: #e4e1fa;
+  --vet-sidebar-border: #e6e3f8;
+  --vet-brand-green: #6358de;
+  --vet-brand-green-dark: #4f43cc;
 
-  /* Primary Charcoal CTA & Iris Purple Focus/Interactive */
-  --vet-accent: #1b1b1b;
-  --vet-accent-hover: #2c2c2c;
-  --vet-accent-active: #474747;
-  --vet-accent-soft: #d7fec8;
+  /* Primary Iris Purple CTA & Interactive Variations */
+  --vet-accent: #6358de;
+  --vet-accent-hover: #5347d1;
+  --vet-accent-active: #4539bf;
+  --vet-accent-soft: #efeefc;
   --vet-accent-text: #ffffff;
 
   --vet-iris: #6358de;
+  --vet-iris-hover: #5347d1;
   --vet-iris-soft: #efeefc;
-  --vet-iris-border: #dbd9f7;
+  --vet-iris-tint: #f7f6fe;
+  --vet-iris-border: #d8d4fb;
 
   /* Cream Tip/Banner & Semantic Palette */
   --vet-cream: #fffdf6;
-  --vet-cream-banner: #fffaeb;
+  --vet-cream-banner: #f7f6fe;
 
   --vet-danger: #cf1a3b;
   --vet-danger-soft: #ffecee;
@@ -58,13 +60,13 @@
   --vet-warning-soft: #fff4f0;
   --vet-success: #02835c;
   --vet-success-soft: #d8efe8;
-  --vet-info: #4b40c9;
+  --vet-info: #5347d1;
   --vet-info-soft: #efeefc;
 
-  --vet-backdrop: rgba(92, 109, 85, 0.4);
-  --vet-shadow-sm: 0 1px 2px rgba(28, 28, 28, 0.06);
-  --vet-shadow-md: 0 12px 32px rgba(27, 27, 27, 0.12);
-  --vet-shadow-drawer: -8px 0 32px rgba(27, 27, 27, 0.12);
+  --vet-backdrop: rgba(40, 34, 92, 0.34);
+  --vet-shadow-sm: 0 1px 2px rgba(48, 41, 118, 0.06);
+  --vet-shadow-md: 0 12px 32px rgba(48, 41, 118, 0.14);
+  --vet-shadow-drawer: -8px 0 32px rgba(48, 41, 118, 0.14);
 }
 
 [data-theme='stripe'] {
@@ -77,35 +79,37 @@
   --vet-radius-xl: 12px;
   --vet-space-card: 18px;
 
-  --vet-bg: #f6f9fc;
+  --vet-bg: #faf9fe;
   --vet-surface: #ffffff;
-  --vet-surface-subtle: #fafbfc;
-  --vet-surface-muted: #f0f4f8;
-  --vet-row-hover: #f4f7fa;
-  --vet-border: #e3e8ee;
-  --vet-border-subtle: #edf2f7;
-  --vet-border-strong: #c1c9d2;
+  --vet-surface-subtle: #faf9fe;
+  --vet-surface-muted: #f2f1fb;
+  --vet-row-hover: #f5f4fd;
+  --vet-border: #e5e3f3;
+  --vet-border-subtle: #eeecfa;
+  --vet-border-strong: #c9c4eb;
 
-  --vet-sidebar-bg: #f6f9fc;
-  --vet-sidebar-hover: #ebf1f6;
-  --vet-sidebar-active: #e3ebf3;
-  --vet-sidebar-border: #dce4ec;
-  --vet-brand-green: #0a2540;
-  --vet-brand-green-dark: #0a2540;
+  --vet-sidebar-bg: #f6f5fe;
+  --vet-sidebar-hover: #eceafe;
+  --vet-sidebar-active: #e2dffc;
+  --vet-sidebar-border: #e3e0f7;
+  --vet-brand-green: #6358de;
+  --vet-brand-green-dark: #4f43cc;
 
-  --vet-text: #0a2540;
-  --vet-text-muted: #425466;
-  --vet-text-subtle: #697386;
+  --vet-text: #1c1938;
+  --vet-text-muted: #56527a;
+  --vet-text-subtle: #78749c;
 
-  --vet-accent: #0a2540;
-  --vet-accent-hover: #1a3a5c;
-  --vet-accent-active: #274c74;
-  --vet-accent-soft: #ebf1f6;
+  --vet-accent: #6358de;
+  --vet-accent-hover: #5347d1;
+  --vet-accent-active: #4539bf;
+  --vet-accent-soft: #efeefc;
   --vet-accent-text: #ffffff;
 
-  --vet-iris: #635bff;
-  --vet-iris-soft: #f0efff;
-  --vet-iris-border: #d8d6ff;
+  --vet-iris: #6358de;
+  --vet-iris-hover: #5347d1;
+  --vet-iris-soft: #efeefc;
+  --vet-iris-tint: #f7f6fe;
+  --vet-iris-border: #d8d4fb;
 }
 
 * {
@@ -190,26 +194,29 @@ h3,
 }
 
 .vet-btn-primary {
-  background: linear-gradient(0deg, var(--vet-accent) 0%, var(--vet-accent-hover) 100%);
+  background: linear-gradient(180deg, #6e63e8 0%, #584cd6 100%);
   color: var(--vet-accent-text);
-  box-shadow: 0 1px 2px rgba(27, 27, 27, 0.14);
+  box-shadow: 0 2px 6px rgba(99, 88, 222, 0.24);
 }
 .vet-btn-primary:hover:not(:disabled) {
-  background: var(--vet-accent-hover);
+  background: linear-gradient(180deg, #6054de 0%, #4c40c9 100%);
+  box-shadow: 0 4px 10px rgba(99, 88, 222, 0.3);
 }
 .vet-btn-primary:active:not(:disabled) {
   background: var(--vet-accent-active);
+  box-shadow: 0 1px 3px rgba(99, 88, 222, 0.22);
 }
 
 .vet-btn-secondary {
-  background: linear-gradient(0deg, var(--vet-surface-subtle) 0%, var(--vet-surface) 100%);
+  background: linear-gradient(0deg, var(--vet-iris-tint) 0%, var(--vet-surface) 100%);
   color: var(--vet-text);
-  border-color: var(--vet-border-strong);
-  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.06);
+  border-color: var(--vet-iris-border);
+  box-shadow: 0 1px 2px rgba(99, 88, 222, 0.06);
 }
 .vet-btn-secondary:hover:not(:disabled) {
   background: var(--vet-iris-soft);
-  border-color: var(--vet-iris-border);
+  border-color: var(--vet-iris);
+  color: var(--vet-iris);
 }
 
 .vet-btn-danger {
@@ -222,12 +229,13 @@ h3,
 
 .vet-btn-ghost,
 .vet-btn-tertiary {
-  background: transparent;
+  background: var(--vet-iris-tint);
   color: var(--vet-iris);
 }
 .vet-btn-ghost:hover:not(:disabled),
 .vet-btn-tertiary:hover:not(:disabled) {
   background: var(--vet-iris-soft);
+  color: var(--vet-iris-hover);
 }
 
 /* ---------------- Cards ---------------- */
@@ -965,13 +973,13 @@ h3,
 }
 
 .vet-cal-day-today {
-  background: var(--vet-sidebar-active);
-  color: var(--vet-brand-green-dark);
+  background: var(--vet-iris-soft);
+  color: var(--vet-iris);
   font-weight: 700;
 }
 
 .vet-cal-day-selected {
-  background: var(--vet-accent) !important;
+  background: var(--vet-iris) !important;
   color: #ffffff !important;
   font-weight: 600;
 }
@@ -1085,9 +1093,9 @@ input[type='checkbox']:focus-visible {
   line-height: 24px;
   font-weight: 500;
   color: var(--vet-text-muted);
-  background: var(--vet-surface);
+  background: var(--vet-iris-tint);
   padding: 0 24px;
-  border-bottom: 1px solid var(--vet-border);
+  border-bottom: 1px solid var(--vet-iris-border);
   white-space: nowrap;
 }
 
@@ -1231,6 +1239,12 @@ input[type='checkbox']:focus-visible {
   background: var(--vet-surface);
   color: var(--vet-text);
   cursor: pointer;
+}
+
+.vet-table-page-btn:hover:not(:disabled) {
+  background: var(--vet-iris-soft);
+  border-color: var(--vet-iris-border);
+  color: var(--vet-iris);
 }
 
 .vet-table-page-btn:disabled {
@@ -1783,10 +1797,12 @@ textarea::placeholder {
 
 .vet-nav-item:hover {
   background: var(--vet-sidebar-hover);
+  color: var(--vet-iris);
 }
 
 .vet-nav-item-active {
   background: var(--vet-sidebar-active);
+  color: var(--vet-iris);
   font-weight: 600;
 }
 
@@ -1844,7 +1860,8 @@ textarea::placeholder {
 .vet-drawer-header {
   height: 68px;
   min-height: 68px;
-  background: var(--vet-sidebar-active);
+  background: linear-gradient(90deg, #f4f2fe 0%, #eeecfc 100%);
+  border-bottom: 1px solid var(--vet-iris-border);
   padding: 0 24px;
   display: flex;
   align-items: center;
@@ -1858,7 +1875,7 @@ textarea::placeholder {
   border-radius: 8px;
   border: none;
   background: transparent;
-  color: #474747;
+  color: var(--vet-iris);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1868,7 +1885,7 @@ textarea::placeholder {
 }
 
 .vet-drawer-close:hover {
-  background: rgba(27, 27, 27, 0.08);
+  background: var(--vet-iris-soft);
 }
 
 .vet-drawer-body {
@@ -2008,7 +2025,7 @@ textarea::placeholder {
   gap: 3px;
   padding: 4px;
   border-radius: 999px;
-  background: #f0f0f0;
+  background: var(--vet-iris-soft);
 }
 
 .vet-view-switcher-btn {
@@ -3074,7 +3091,7 @@ textarea::placeholder {
   width: 4px;
   height: 4px;
   border-radius: 999px;
-  background: #0b996f;
+  background: var(--vet-iris);
 }
 
 .vet-gcal-layer-row {

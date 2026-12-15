@@ -14,8 +14,8 @@ export const VetivoLogoMark: React.FC<{ size?: number }> = ({ size = 34 }) => (
   >
     <defs>
       <linearGradient id="vetivo-mark-bg" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#0ea87a" />
-        <stop offset="100%" stopColor="#027a55" />
+        <stop offset="0%" stopColor="#776cf2" />
+        <stop offset="100%" stopColor="#4f43cc" />
       </linearGradient>
     </defs>
     <rect width="40" height="40" rx="11" fill="url(#vetivo-mark-bg)" />
@@ -26,7 +26,7 @@ export const VetivoLogoMark: React.FC<{ size?: number }> = ({ size = 34 }) => (
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <circle cx="20" cy="12.5" r="2.7" fill="#C7F9B8" />
+    <circle cx="20" cy="12.5" r="2.7" fill="#E4E1FA" />
   </svg>
 );
 import type { Patient } from '@vet360/shared-domain';
@@ -114,7 +114,7 @@ export const SidebarLayout: React.FC<{
               style={{
                 display: 'inline-flex',
                 flexShrink: 0,
-                color: active ? 'var(--vet-brand-green-dark)' : 'var(--vet-text)',
+                color: active ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
               }}
             >
               {item.icon}
@@ -136,8 +136,8 @@ export const SidebarLayout: React.FC<{
           <span
             className="vet-badge tabular-nums"
             style={{
-              background: active ? '#ffffff' : 'var(--vet-sidebar-hover)',
-              color: 'var(--vet-text)',
+              background: active ? '#ffffff' : 'var(--vet-iris-soft)',
+              color: active ? 'var(--vet-iris)' : 'var(--vet-text-muted)',
               fontSize: 12,
               padding: '2px 8px',
             }}
