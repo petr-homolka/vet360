@@ -504,11 +504,9 @@ export const CatalogWorkspace: React.FC<{
         const res = await api.get<{ preparations: UskvblSearchResult[] }>(
           `/api/v1/uskvbl/search?q=${encodeURIComponent(query)}`
         );
-        return (res.preparations ?? []).slice(0, 15).map((p) => ({
+        return (res.preparations ?? []).slice(0, 25).map((p) => ({
           value: p.name,
           label: p.name,
-          subtitle: p.substances?.join(', '),
-          badge: p.registrationNumber,
           meta: p as unknown as Record<string, unknown>,
         }));
       } catch {

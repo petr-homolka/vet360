@@ -524,7 +524,7 @@ h3,
   border-radius: var(--vet-radius-lg);
   box-shadow: var(--vet-shadow-md);
   padding: 6px;
-  max-height: 336px;
+  max-height: 460px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -532,7 +532,7 @@ h3,
 
 .vet-popover-list {
   overflow-y: auto;
-  max-height: 230px;
+  max-height: 360px;
   display: flex;
   flex-direction: column;
   gap: 2px;

@@ -1936,11 +1936,9 @@ export const InventoryWorkspace: React.FC<{
                     const res = await api.get<{ preparations: any[] }>(
                       `/api/v1/uskvbl/search?q=${encodeURIComponent(q)}`
                     );
-                    return (res.preparations ?? []).slice(0, 15).map((p) => ({
+                    return (res.preparations ?? []).slice(0, 25).map((p) => ({
                       value: p.name,
                       label: p.name,
-                      subtitle: p.substances?.length ? p.substances.join(', ') : undefined,
-                      badge: p.registrationNumber ?? undefined,
                       meta: { preparationId: p.preparationId, substances: p.substances },
                     }));
                   } catch {
