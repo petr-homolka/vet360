@@ -322,6 +322,43 @@ export const SettingsPage: React.FC<{
     }
   };
 
+  const handleToggleVatPayer = async (next: boolean) => {
+    if (!isAdmin) return;
+    setPracticeVatPayer(next);
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const profRes = await api.patch<{ user: User; practice: Practice }>(
+        '/api/v1/settings/profile',
+        {
+          fullName: userFullName,
+          email: userEmail,
+          practice: {
+            name: practiceName,
+            phone: practicePhone,
+            email: practiceEmail,
+            website: practiceWebsite,
+            ico: practiceIco,
+            dic: practiceDic,
+            street: practiceStreet,
+            zip: practiceZip,
+            city: practiceCity,
+            country: practiceCountry,
+            iban: practiceIban,
+            isVatPayer: next,
+          },
+        }
+      );
+      onProfileUpdated(profRes.user, profRes.practice ?? null);
+      showSuccess(next ? 'Praxe byla nastavena jako plátce DPH.' : 'Praxe byla nastavena jako neplátce DPH.');
+    } catch (err: any) {
+      setPracticeVatPayer(!next);
+      setErrorMsg(err?.message ?? 'Uložení stavu plátce DPH selhalo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSaveBilling = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -1430,14 +1467,6 @@ export const SettingsPage: React.FC<{
                       marginTop: 24,
                     }}
                   >
-                    <Switch
-                      checked={practiceVatPayer}
-                      onChange={(v) => {
-                        if (isAdmin) setPracticeVatPayer(v);
-                      }}
-                      label="Praxe je plátcem DPH"
-                    />
-
                     <Field label="Bankovní účet / IBAN (pro SPAYD QR platby)">
                       <Input
                         value={practiceIban}
@@ -1505,6 +1534,29 @@ export const SettingsPage: React.FC<{
 
                 {billingTab === 'vat' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20, marginTop: 24 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 16,
+                        flexWrap: 'wrap',
+                        padding: '14px 18px',
+                        borderRadius: 14,
+                        border: '1px solid var(--vet-border)',
+                        background: 'var(--vet-surface)',
+                      }}
+                    >
+                      <Switch
+                        checked={practiceVatPayer}
+                        onChange={(v) => void handleToggleVatPayer(v)}
+                        label="Praxe je plátcem DPH"
+                      />
+                      <Badge tone={practiceVatPayer ? 'info' : 'neutral'}>
+                        {practiceVatPayer ? 'Plátce DPH' : 'Neplátce DPH (0 %)'}
+                      </Badge>
+                    </div>
+
                     <div className="vet-brevo-info-banner" style={{ marginBottom: 0 }}>
                       <span className="vet-brevo-info-icon">i</span>
                       <div>
