@@ -505,7 +505,7 @@ final class M03Controller
                 $mimeType = 'image/jpeg';
             }
 
-            $geminiKey = trim((string)Config::get('gemini_api_key', ''));
+            $geminiKey = Router::resolvePracticeGeminiKey($pdo, $s['practiceId']);
             $source = 'demo-without-key';
             $warning = null;
             $supplierName = '';

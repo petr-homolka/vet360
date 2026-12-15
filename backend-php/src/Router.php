@@ -187,4 +187,36 @@ final class Router
             // Do not fail business request if audit insert fails
         }
     }
+
+    /**
+     * Resolves the Gemini API key for a practice (BYOK first, then optional server fallback).
+     */
+    public static function resolvePracticeGeminiKey(PDO $pdo, string $practiceId): string
+    {
+        try {
+            $stmt = $pdo->prepare('SELECT settings_json FROM practice_settings WHERE practice_id = ?');
+            $stmt->execute([$practiceId]);
+            $raw = $stmt->fetchColumn();
+            if (is_string($raw) && $raw !== '') {
+                $parsed = self::parseJson($raw, []);
+                $ownKey = trim((string)($parsed['geminiApiKey'] ?? ''));
+                if ($ownKey !== '') {
+                    return $ownKey;
+                }
+            }
+        } catch (\Throwable) {
+            // fallback to server config
+        }
+        return trim((string)Config::get('gemini_api_key', ''));
+    }
+
+    public static function maskSecretKey(string $key): string
+    {
+        $k = trim($key);
+        $len = strlen($k);
+        if ($len <= 8) {
+            return str_repeat('•', max(4, $len));
+        }
+        return substr($k, 0, 6) . '••••••' . substr($k, -4);
+    }
 }

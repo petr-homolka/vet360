@@ -21,7 +21,7 @@ final class M11Controller
             }
 
             $fallback = self::parseLabFallback($rawText);
-            $geminiKey = trim((string)Config::get('gemini_api_key', ''));
+            $geminiKey = Router::resolvePracticeGeminiKey($pdo, $s['practiceId']);
             if ($geminiKey !== '' && function_exists('curl_init')) {
                 $gemini = self::callGeminiLabReport($rawText, $geminiKey);
                 if ($gemini !== null) {

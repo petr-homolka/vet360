@@ -201,12 +201,25 @@ final class CoreController
             $lStmt->execute([$s['practiceId']]);
 
             $prefRow = $sStmt->fetch();
-            $settings = array_merge(self::defaultPracticeSettings(), Router::parseJson($prefRow['settings_json'] ?? '{}', []));
+            $rawSettings = Router::parseJson($prefRow['settings_json'] ?? '{}', []);
+            $ownGeminiKey = trim((string)($rawSettings['geminiApiKey'] ?? ''));
+            $serverGeminiKey = trim((string)Config::get('gemini_api_key', ''));
+            unset($rawSettings['geminiApiKey']);
+            $settings = array_merge(self::defaultPracticeSettings(), $rawSettings);
+
+            $geminiKeyStatus = [
+                'configured' => $ownGeminiKey !== '' || $serverGeminiKey !== '',
+                'source' => $ownGeminiKey !== '' ? 'practice' : ($serverGeminiKey !== '' ? 'server' : 'none'),
+                'maskedKey' => $ownGeminiKey !== ''
+                    ? Router::maskSecretKey($ownGeminiKey)
+                    : ($serverGeminiKey !== '' ? Router::maskSecretKey($serverGeminiKey) : null),
+            ];
 
             Router::json(200, [
                 'user' => $curUser,
                 'practice' => self::mapPractice($pStmt->fetch() ?: null),
                 'settings' => $settings,
+                'geminiKeyStatus' => $geminiKeyStatus,
                 'modules' => Router::getPracticeModules($pdo, $s['practiceId']),
                 'users' => array_map([self::class, 'mapUser'], $uStmt->fetchAll()),
                 'apiKeys' => array_map(static fn(array $k): array => [
@@ -253,13 +266,112 @@ final class CoreController
             $sStmt = $pdo->prepare('SELECT settings_json FROM practice_settings WHERE practice_id = ?');
             $sStmt->execute([$s['practiceId']]);
             $cur = array_merge(self::defaultPracticeSettings(), Router::parseJson($sStmt->fetchColumn() ?: '{}', []));
-            $merged = array_merge($cur, $ctx['body']);
+            $incoming = is_array($ctx['body']) ? $ctx['body'] : [];
+            unset($incoming['geminiApiKey']);
+            $merged = array_merge($cur, $incoming);
             $now = Router::nowIso();
             $pdo->prepare(
                 'INSERT INTO practice_settings (practice_id, settings_json, updated_at) VALUES (?, ?, ?)
                  ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_at = VALUES(updated_at)'
             )->execute([$s['practiceId'], json_encode($merged, JSON_UNESCAPED_UNICODE), $now]);
+            unset($merged['geminiApiKey']);
             Router::json(200, ['settings' => $merged]);
+        });
+
+        // Practice BYOK Google Gemini API Key (Save / Remove)
+        $router->add('POST', '/api/v1/settings/gemini-key', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            $key = trim((string)($ctx['body']['apiKey'] ?? ''));
+
+            $sStmt = $pdo->prepare('SELECT settings_json FROM practice_settings WHERE practice_id = ?');
+            $sStmt->execute([$s['practiceId']]);
+            $cur = Router::parseJson($sStmt->fetchColumn() ?: '{}', []);
+
+            if ($key === '') {
+                unset($cur['geminiApiKey']);
+                $action = 'REMOVE_GEMINI_KEY';
+                $summary = 'Odstraněn vlastní Google Gemini API klíč praxe';
+            } else {
+                if (strlen($key) < 20) {
+                    Router::json(400, ['error' => 'Zadaný Google Gemini API klíč je příliš krátký.']);
+                }
+                $cur['geminiApiKey'] = $key;
+                $action = 'SET_GEMINI_KEY';
+                $summary = 'Uložen vlastní Google Gemini API klíč (' . Router::maskSecretKey($key) . ')';
+            }
+
+            $pdo->prepare(
+                'INSERT INTO practice_settings (practice_id, settings_json, updated_at)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json), updated_at = VALUES(updated_at)'
+            )->execute([$s['practiceId'], json_encode($cur, JSON_UNESCAPED_UNICODE), Router::nowIso()]);
+
+            Router::writeAuditLog($pdo, $s['practiceId'], $s, 'settings', $s['practiceId'], $action, $summary);
+
+            $serverKey = trim((string)Config::get('gemini_api_key', ''));
+            Router::json(200, [
+                'ok' => true,
+                'geminiKeyStatus' => [
+                    'configured' => $key !== '' || $serverKey !== '',
+                    'source' => $key !== '' ? 'practice' : ($serverKey !== '' ? 'server' : 'none'),
+                    'maskedKey' => $key !== ''
+                        ? Router::maskSecretKey($key)
+                        : ($serverKey !== '' ? Router::maskSecretKey($serverKey) : null),
+                ],
+            ]);
+        });
+
+        // Live connectivity test for practice Google Gemini API Key
+        $router->add('POST', '/api/v1/settings/gemini-key/test', static function (array $ctx): void {
+            /** @var PDO $pdo */
+            $pdo = $ctx['pdo'];
+            $s = Auth::requireAdmin($pdo);
+            $candidate = trim((string)($ctx['body']['apiKey'] ?? ''));
+            if ($candidate === '') {
+                $candidate = Router::resolvePracticeGeminiKey($pdo, $s['practiceId']);
+            }
+            if ($candidate === '') {
+                Router::json(400, ['ok' => false, 'error' => 'Zadejte nejprve Google Gemini API klíč.']);
+            }
+            if (!function_exists('curl_init')) {
+                Router::json(500, ['ok' => false, 'error' => 'Server nepodporuje odchozí HTTPS požadavky (cURL).']);
+            }
+
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . rawurlencode($candidate);
+            $payload = json_encode([
+                'contents' => [['role' => 'user', 'parts' => [['text' => 'Odpověz pouze jedním slovem: OK']]]],
+                'generationConfig' => ['maxOutputTokens' => 8, 'temperature' => 0],
+            ]);
+
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                CURLOPT_POSTFIELDS => $payload,
+                CURLOPT_TIMEOUT => 15,
+            ]);
+            $raw = curl_exec($ch);
+            $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr = curl_error($ch);
+            curl_close($ch);
+
+            if (!is_string($raw) || $status < 200 || $status >= 300) {
+                $decoded = is_string($raw) ? json_decode($raw, true) : null;
+                $apiMsg = $decoded['error']['message'] ?? ($curlErr ?: "HTTP {$status}");
+                Router::json(200, [
+                    'ok' => false,
+                    'error' => 'Google Gemini API vrátilo chybu: ' . (string)$apiMsg,
+                ]);
+            }
+
+            Router::json(200, [
+                'ok' => true,
+                'model' => 'gemini-2.5-flash',
+                'message' => 'Připojení k Google Gemini 2.5 Flash funguje bezchybně.',
+            ]);
         });
 
         $router->add('PATCH', '/api/v1/settings/profile', static function (array $ctx): void {

@@ -94,10 +94,17 @@ interface SessionRow {
   isCurrent: boolean;
 }
 
+interface GeminiKeyStatus {
+  configured: boolean;
+  source: 'practice' | 'server' | 'none';
+  maskedKey: string | null;
+}
+
 interface SettingsPayload {
   practice?: Practice;
   user?: User;
   settings: PracticeSettings;
+  geminiKeyStatus?: GeminiKeyStatus;
   modules: PracticeModuleFlags;
   locations: Location[];
   users: User[];
@@ -223,6 +230,68 @@ export const SettingsPage: React.FC<{
   const [resetPwdUser, setResetPwdUser] = useState<User | null>(null);
   const [resetPwdValue, setResetPwdValue] = useState('');
   const [resetPwdCopied, setResetPwdCopied] = useState(false);
+
+  // BYOK Google Gemini API key state
+  const [geminiKeyStatus, setGeminiKeyStatus] = useState<GeminiKeyStatus>({
+    configured: false,
+    source: 'none',
+    maskedKey: null,
+  });
+  const [geminiKeyInput, setGeminiKeyInput] = useState('');
+  const [geminiTesting, setGeminiTesting] = useState(false);
+  const [geminiTestResult, setGeminiTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleSaveGeminiKey = async (apiKeyToSave: string) => {
+    setSaving(true);
+    setErrorMsg(null);
+    setGeminiTestResult(null);
+    try {
+      const res = await api.post<{ ok: boolean; geminiKeyStatus: GeminiKeyStatus }>(
+        '/api/v1/settings/gemini-key',
+        { apiKey: apiKeyToSave }
+      );
+      setGeminiKeyStatus(res.geminiKeyStatus);
+      setGeminiKeyInput('');
+      showSuccess(
+        apiKeyToSave
+          ? 'Vlastní Google Gemini API klíč byl bezpečně uložen.'
+          : 'Vlastní Google Gemini API klíč byl odstraněn.'
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message ?? 'Uložení Google Gemini API klíče selhalo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestGeminiKey = async () => {
+    setGeminiTesting(true);
+    setGeminiTestResult(null);
+    try {
+      const res = await api.post<{ ok: boolean; message?: string; error?: string }>(
+        '/api/v1/settings/gemini-key/test',
+        { apiKey: geminiKeyInput.trim() || undefined }
+      );
+      if (res.ok) {
+        setGeminiTestResult({
+          ok: true,
+          text: res.message ?? 'Připojení k Google Gemini 2.5 Flash funguje.',
+        });
+      } else {
+        setGeminiTestResult({
+          ok: false,
+          text: res.error ?? 'Test připojení selhal.',
+        });
+      }
+    } catch (err: any) {
+      setGeminiTestResult({
+        ok: false,
+        text: err?.message ?? 'Test připojení k Google Gemini selhal.',
+      });
+    } finally {
+      setGeminiTesting(false);
+    }
+  };
 
   const generateStrongPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$';
@@ -357,6 +426,7 @@ export const SettingsPage: React.FC<{
     try {
       const res = await api.get<SettingsPayload>('/api/v1/settings');
       setSettings(res.settings);
+      if (res.geminiKeyStatus) setGeminiKeyStatus(res.geminiKeyStatus);
       setLocations(res.locations);
       setTeamUsers(res.users);
       setSessions(res.sessions);
@@ -2463,13 +2533,113 @@ export const SettingsPage: React.FC<{
                     </div>
                     <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginBottom: 12 }}>
                       {applyCzechTypography(
-                        'Volitelný rozšiřující modul pro hlasové diktování návštěv, automatické strukturování SOAP zpráv, GPS kontext a klinické souhrny. Data se nikdy neodesílají bez vědomí lékaře.'
+                        'Volitelný rozšiřující modul pro hlasové diktování návštěv, automatické strukturování SOAP zpráv, čtení vyfocených faktur a klinické souhrny. Data se nikdy neodesílají bez vědomí lékaře.'
                       )}
                     </div>
                     <Button size="sm" variant="secondary" onClick={() => onToggleModule('M11')}>
                       {modules.M11 ? 'Vypnout AI asistenta' : 'Zapnout AI asistenta'}
                     </Button>
                   </div>
+                </div>
+
+                {/* BYOK: Vlastní Google Gemini API klíč praxe */}
+                <div style={{ marginTop: 20, marginBottom: 24, maxWidth: 680 }}>
+                  <Card
+                    title="Vlastní Google Gemini API klíč (BYOK)"
+                    subtitle="Napojte svůj vlastní účet Google AI Studio – veškerá AI spotřeba (čtení faktur z fotky, ÚSKVBL poradce, hlasové SOAP) jde přímo na účet ordinace."
+                    actions={
+                      <Badge tone={geminiKeyStatus.configured ? 'success' : 'neutral'}>
+                        {geminiKeyStatus.configured
+                          ? geminiKeyStatus.source === 'practice'
+                            ? `Připojeno · ${geminiKeyStatus.maskedKey ?? 'klíč praxe'}`
+                            : 'Připojeno (serverový klíč)'
+                          : 'Nepřipojeno – lokální režim'}
+                      </Badge>
+                    }
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <div style={{ fontSize: 'var(--vet-font-size-sm)', color: 'var(--vet-text-muted)', lineHeight: 1.55 }}>
+                        Klíč získáte zdarma během minuty v{' '}
+                        <a
+                          href="https://aistudio.google.com/apikey"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: 'var(--vet-iris)', fontWeight: 600 }}
+                        >
+                          Google AI Studio (aistudio.google.com/apikey)
+                        </a>
+                        . Model <strong>Gemini 2.5 Flash</strong> nabízí štědrý bezplatný režim, který běžné veterinární praxi zpravidla plně postačí. Klíč se ukládá na server a do prohlížeče se již nikdy nezobrazí celý.
+                      </div>
+
+                      {isAdmin && (
+                        <>
+                          <Field label="Google Gemini API klíč">
+                            <Input
+                              type="password"
+                              autoComplete="off"
+                              value={geminiKeyInput}
+                              onChange={(e) => {
+                                setGeminiKeyInput(e.target.value);
+                                setGeminiTestResult(null);
+                              }}
+                              placeholder={
+                                geminiKeyStatus.source === 'practice'
+                                  ? `Uloženo (${geminiKeyStatus.maskedKey}) – vložte nový klíč pro přepsání…`
+                                  : 'AIzaSy…'
+                              }
+                            />
+                          </Field>
+
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <Button
+                              size="sm"
+                              disabled={saving || geminiKeyInput.trim().length < 20}
+                              onClick={() => void handleSaveGeminiKey(geminiKeyInput.trim())}
+                            >
+                              Uložit klíč
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={geminiTesting || (!geminiKeyInput.trim() && !geminiKeyStatus.configured)}
+                              onClick={() => void handleTestGeminiKey()}
+                            >
+                              {geminiTesting ? 'Testuji připojení…' : 'Otestovat připojení'}
+                            </Button>
+                            {geminiKeyStatus.source === 'practice' && (
+                              <Button
+                                size="sm"
+                                variant="tertiary"
+                                disabled={saving}
+                                onClick={() => void handleSaveGeminiKey('')}
+                              >
+                                <Trash2 size={14} /> Odebrat klíč
+                              </Button>
+                            )}
+                          </div>
+
+                          {geminiTestResult && (
+                            <div
+                              style={{
+                                padding: '10px 14px',
+                                borderRadius: 10,
+                                background: geminiTestResult.ok
+                                  ? 'var(--vet-success-soft)'
+                                  : 'var(--vet-danger-soft)',
+                                color: geminiTestResult.ok
+                                  ? 'var(--vet-success)'
+                                  : 'var(--vet-danger)',
+                                fontSize: 13.5,
+                                fontWeight: 500,
+                              }}
+                            >
+                              {geminiTestResult.text}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </Card>
                 </div>
 
                 <div className="vet-brevo-narrow-stack">
