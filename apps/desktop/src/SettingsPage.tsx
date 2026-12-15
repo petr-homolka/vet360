@@ -758,7 +758,7 @@ export const SettingsPage: React.FC<{
       group: 'Systém a integrace',
       items: [
         { id: 'modules', label: 'Moduly systému' },
-        { id: 'ai_control', label: 'AI asistent (M11)' },
+        { id: 'ai_control', label: 'AI asistent' },
         { id: 'smtp_api', label: 'E-mail, API a registry' },
         { id: 'security', label: 'Zabezpečení a zálohy' },
       ],
@@ -2031,7 +2031,7 @@ export const SettingsPage: React.FC<{
               <div>
                 <div className="vet-brevo-page-header">
                   <div>
-                    <h1 className="vet-brevo-page-h1">AI asistent (M11)</h1>
+                    <h1 className="vet-brevo-page-h1">AI asistent</h1>
                     <p style={{ margin: '6px 0 0 0', fontSize: 14, color: 'var(--vet-text-muted)' }}>
                       Řízení volitelných AI funkcí pro hlasové diktování a úpravu klinických záznamů.
                     </p>
@@ -2045,8 +2045,8 @@ export const SettingsPage: React.FC<{
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700, marginBottom: 4 }}>
                       {modules.M11
-                        ? 'Modul AI asistent (M11) je aktivní'
-                        : 'Modul AI asistent (M11) je momentálně vypnutý'}
+                        ? 'Modul AI asistent je aktivní'
+                        : 'Modul AI asistent je momentálně vypnutý'}
                     </div>
                     <div style={{ fontSize: 14, color: 'var(--vet-text-muted)', marginBottom: 12 }}>
                       {applyCzechTypography(

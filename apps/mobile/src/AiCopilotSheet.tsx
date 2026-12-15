@@ -210,7 +210,7 @@ export const AiCopilotSheet: React.FC<AiCopilotSheetProps> = ({
       open={open}
       onClose={onClose}
       title="AI asistent"
-      subtitle={aiEnabled ? 'Modul M11 aktivní' : 'Volitelný rozšiřující modul (M11)'}
+      subtitle={aiEnabled ? 'AI asistent aktivní' : 'Volitelný rozšiřující modul'}
       width={430}
     >
       {!aiEnabled ? (
@@ -289,7 +289,7 @@ export const AiCopilotSheet: React.FC<AiCopilotSheetProps> = ({
                 }}
               >
                 <Sparkles size={16} />
-                {activating ? 'Aktivuji Pro AI…' : 'Aktivovat placený modul Pro AI (M11)'}
+                {activating ? 'Aktivuji AI asistenta…' : 'Aktivovat AI asistenta'}
               </Button>
             ) : (
               <div
