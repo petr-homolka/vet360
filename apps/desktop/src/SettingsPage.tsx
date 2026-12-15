@@ -2054,7 +2054,7 @@ export const SettingsPage: React.FC<{
                       )}
                     </div>
                     <Button size="sm" variant="secondary" onClick={() => onToggleModule('M11')}>
-                      {modules.M11 ? 'Vypnout modul M11' : 'Zapnout modul M11'}
+                      {modules.M11 ? 'Vypnout AI asistenta' : 'Zapnout AI asistenta'}
                     </Button>
                   </div>
                 </div>

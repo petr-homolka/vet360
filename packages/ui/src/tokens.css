@@ -208,15 +208,22 @@ h3,
 }
 
 .vet-btn-secondary {
-  background: linear-gradient(0deg, var(--vet-iris-tint) 0%, var(--vet-surface) 100%);
+  background: var(--vet-surface);
   color: var(--vet-text);
   border-color: var(--vet-iris-border);
-  box-shadow: 0 1px 2px rgba(99, 88, 222, 0.06);
+  box-shadow: 0 1px 2px rgba(48, 41, 118, 0.06);
 }
 .vet-btn-secondary:hover:not(:disabled) {
-  background: var(--vet-iris-soft);
-  border-color: var(--vet-iris);
-  color: var(--vet-iris);
+  background: #e6e3fb;
+  border-color: #c8c1f6;
+  color: #4b3fc9;
+  box-shadow: 0 2px 6px rgba(99, 88, 222, 0.12);
+}
+.vet-btn-secondary:active:not(:disabled) {
+  background: #dad5f9;
+  border-color: #b7aef2;
+  color: #3f34b5;
+  box-shadow: none;
 }
 
 .vet-btn-danger {
