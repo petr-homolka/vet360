@@ -143,23 +143,34 @@ export function applyAppearancePreferences(prefs: UiAppearancePreferences): void
   const white: [number, number, number] = [255, 255, 255];
   const black: [number, number, number] = [12, 12, 24];
 
-  const primaryHex = rgbToHex(...baseRgb);
-  const hoverHex = rgbToHex(...mixRgb(baseRgb, black, 0.14));
-  const activeHex = rgbToHex(...mixRgb(baseRgb, black, 0.25));
-  const lightGradHex = rgbToHex(...mixRgb(baseRgb, white, 0.12));
+  // Fill color for primary buttons & solid surfaces
+  const fillHex = rgbToHex(...baseRgb);
+  const fillLum = relativeLuminance(baseRgb);
+  // Crisp white text on mid/dark fills (Iris, Emerald, Teal, Sapphire, Plum, Slate);
+  // Crisp dark text on genuinely light fills (yellow, pastel, cyan, lime)
+  const accentText = fillLum > 0.38 ? '#11111a' : '#ffffff';
+
+  // Contrast-safe shade for colored TEXT & icons on white / soft backgrounds (guarantees >= 4.6:1 on white)
+  let safeRgb: [number, number, number] = baseRgb;
+  let safeHex = fillHex;
+  for (let step = 0.08; step <= 0.85 && computeContrastRatio(safeHex, '#ffffff') < 4.6; step += 0.06) {
+    safeRgb = mixRgb(baseRgb, black, step);
+    safeHex = rgbToHex(...safeRgb);
+  }
+
+  const primaryHex = safeHex;
+  const hoverHex = rgbToHex(...mixRgb(baseRgb, black, fillLum > 0.38 ? 0.1 : 0.14));
+  const activeHex = rgbToHex(...mixRgb(baseRgb, black, fillLum > 0.38 ? 0.18 : 0.24));
+  const lightGradHex = rgbToHex(...mixRgb(baseRgb, white, fillLum > 0.38 ? 0.16 : 0.1));
   const softHex = rgbToHex(...mixRgb(baseRgb, white, 0.89));
   const tintHex = rgbToHex(...mixRgb(baseRgb, white, 0.945));
-  const borderHex = rgbToHex(...mixRgb(baseRgb, white, 0.72));
+  const borderHex = rgbToHex(...mixRgb(safeRgb, white, 0.68));
   const sidebarBg = rgbToHex(...mixRgb(baseRgb, white, 0.955));
-  const sidebarHover = rgbToHex(...mixRgb(baseRgb, white, 0.9));
-  const sidebarActive = rgbToHex(...mixRgb(baseRgb, white, 0.84));
-  const sidebarBorder = rgbToHex(...mixRgb(baseRgb, white, 0.82));
-  const btnHoverBg = rgbToHex(...mixRgb(baseRgb, white, 0.83));
-  const btnHoverBorder = rgbToHex(...mixRgb(baseRgb, white, 0.65));
-
-  // WCAG 2.1/2.2 guardrail: automatically choose white or dark text on primary buttons
-  const whiteContrast = computeContrastRatio(primaryHex, '#ffffff');
-  const accentText = whiteContrast >= 4.2 ? '#ffffff' : '#11111a';
+  const sidebarHover = rgbToHex(...mixRgb(baseRgb, white, 0.89));
+  const sidebarActive = rgbToHex(...mixRgb(baseRgb, white, 0.82));
+  const sidebarBorder = rgbToHex(...mixRgb(safeRgb, white, 0.78));
+  const btnHoverBg = rgbToHex(...mixRgb(baseRgb, white, 0.82));
+  const btnHoverBorder = rgbToHex(...mixRgb(safeRgb, white, 0.58));
 
   // Typography scale: 100% = 15.5px base (95% = ~14.7px, 85% = ~13.2px, 115% = ~17.8px)
   const basePx = Number((15.5 * (prefs.fontScalePct / 100)).toFixed(2));
@@ -167,6 +178,7 @@ export function applyAppearancePreferences(prefs: UiAppearancePreferences): void
   const xsPx = Number(Math.max(10.5, basePx * 0.78).toFixed(2));
 
   root.style.setProperty('--vet-iris', primaryHex);
+  root.style.setProperty('--vet-iris-fill', fillHex);
   root.style.setProperty('--vet-iris-hover', hoverHex);
   root.style.setProperty('--vet-iris-soft', softHex);
   root.style.setProperty('--vet-iris-tint', tintHex);
@@ -174,15 +186,15 @@ export function applyAppearancePreferences(prefs: UiAppearancePreferences): void
   root.style.setProperty('--vet-iris-grad-top', lightGradHex);
   root.style.setProperty('--vet-iris-rgb', `${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]}`);
 
-  root.style.setProperty('--vet-accent', primaryHex);
+  root.style.setProperty('--vet-accent', fillHex);
   root.style.setProperty('--vet-accent-hover', hoverHex);
   root.style.setProperty('--vet-accent-active', activeHex);
   root.style.setProperty('--vet-accent-soft', softHex);
   root.style.setProperty('--vet-accent-text', accentText);
 
   root.style.setProperty('--vet-brand-green', primaryHex);
-  root.style.setProperty('--vet-brand-green-dark', hoverHex);
-  root.style.setProperty('--vet-info', hoverHex);
+  root.style.setProperty('--vet-brand-green-dark', primaryHex);
+  root.style.setProperty('--vet-info', primaryHex);
   root.style.setProperty('--vet-info-soft', softHex);
 
   root.style.setProperty('--vet-sidebar-bg', sidebarBg);
